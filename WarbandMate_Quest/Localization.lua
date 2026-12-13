@@ -4,7 +4,7 @@ local addonName, ns = ...
 local locale = GetLocale()
 
 local enUS = {
-    WM_QUEST_MODULE_NAME = "Quest",
+    WM_QUEST_MODULE_NAME = "Quest Automation",
     WM_QUEST_MODULE_DESC = "Automatically accept and turn in quests with conservative defaults.",
     WM_QUEST_FEATURE_GLOW = "Combat quest tracker glow",
     WM_QUEST_FEATURE_GLOW_DESC = "Adds a pulsing gold highlight around the quest tracker while you are in combat.",
@@ -28,7 +28,7 @@ local enUS = {
 }
 
 local zhCN = {
-    WM_QUEST_MODULE_NAME = "任务",
+    WM_QUEST_MODULE_NAME = "任务自动化",
     WM_QUEST_MODULE_DESC = "使用保守默认值自动接取和交付任务。",
     WM_QUEST_FEATURE_GLOW = "战斗中任务追踪发光",
     WM_QUEST_FEATURE_GLOW_DESC = "进入战斗时，在任务追踪框周围显示脉动的金色高亮。",

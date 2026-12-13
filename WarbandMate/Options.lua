@@ -24,20 +24,22 @@ Options.deferRegistration = false
 -- AGENTS.md ("Settings and tab organization").
 local PAGE_GROUP_RANK = {
     interface = 1,
-    character = 2,
-    quest = 3,
-    profession = 4,
-    other = 5,
-    settings = 6,
+    control = 2,
+    character = 3,
+    social = 4,
+    quest = 5,
+    profession = 6,
+    other = 7,
+    settings = 8,
 }
 
 local PAGE_GROUP_BY_OWNER = {
-    loot = "interface",
+    loot = "control",
+    vendor = "control",
     macros = "interface",
-    vendor = "interface",
-    chat = "interface",
     tooltip = "interface",
     ui = "interface",
+    chat = "social",
     gold = "character",
     teleport = "quest",
     quest = "quest",

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.22
+
+- Module taxonomy reworked into a 3-layer architecture (docs/MODULE_ARCHITECTURE.md): new Control and Social groups; Loot and Vendor move to Control > Basic
+- Renames to official terms: Profile → Profiles （配置文件）, Sync → Data Sync （数据同步）, Activities → Weekly Activities （每周活动）
+
 ## 1.5.21
 
 - UI standard review: subTitle/emptyState sanctioned as tokens, GameFontNormal restricted to sub-titles/symbols/measurement, repeated color literals replaced by UI.Style tokens (section/header/label/value), CreateLabel defaults to body style

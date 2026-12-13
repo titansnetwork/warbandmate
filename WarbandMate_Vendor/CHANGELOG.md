@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.4
+
+- Moved to the Control > Basic group (automation behaviors live there)
+
 ## 1.2.3
 
 - Table header color taken from the host UI standard tokens

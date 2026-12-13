@@ -4,7 +4,7 @@ local addonName, ns = ...
 local locale = GetLocale()
 
 local enUS = {
-    WM_CHAT_MODULE_NAME = "Chat",
+    WM_CHAT_MODULE_NAME = "Chat & Social",
     WM_CHAT_MODULE_DESC = "Copy chat windows and add copy entries to the chat menu.",
     WM_CHAT_FEATURE_TIMESTAMP = "Chat timestamps",
     WM_CHAT_FEATURE_TIMESTAMP_DESC = "Prefix chat messages with the local time.",
@@ -27,7 +27,7 @@ local enUS = {
 }
 
 local zhCN = {
-    WM_CHAT_MODULE_NAME = "聊天",
+    WM_CHAT_MODULE_NAME = "聊天与社交",
     WM_CHAT_MODULE_DESC = "复制聊天窗口，并在聊天菜单添加入口。",
     WM_CHAT_FEATURE_TIMESTAMP = "聊天时间戳",
     WM_CHAT_FEATURE_TIMESTAMP_DESC = "在聊天消息前显示本地时间。",

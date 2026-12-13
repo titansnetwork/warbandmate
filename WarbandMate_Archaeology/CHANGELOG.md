@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Tab renamed 考古 → 考古学 (official profession name)
+
 ## 1.0.2
 
 - Tab is now a sub-tab of the host Professions module (third, after Fishing and Cooking); `/wm arch` opens it there

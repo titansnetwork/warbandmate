@@ -5,7 +5,7 @@ local locale = GetLocale()
 
 local enUS = {
     WM_TIP_CORE_ADDON_NAME = "TipMate",
-    WM_TIP_CORE_ADDON_TITLE = "TipMate · Tooltips",
+    WM_TIP_CORE_ADDON_TITLE = "Tooltips",
     WM_TIP_FEATURE_INVENTORY = "Inventory on item tooltips",
     WM_TIP_FEATURE_INVENTORY_DESC = "Show the account-wide item count from InventoryMate on item tooltips.",
     WM_TIP_FEATURE_ITEM_ID = "Item ID on tooltips",
@@ -18,7 +18,7 @@ local enUS = {
 
 local zhCN = {
     WM_TIP_CORE_ADDON_NAME = "TipMate",
-    WM_TIP_CORE_ADDON_TITLE = "TipMate · 提示助手",
+    WM_TIP_CORE_ADDON_TITLE = "提示信息",
     WM_TIP_FEATURE_INVENTORY = "物品提示显示库存",
     WM_TIP_FEATURE_INVENTORY_DESC = "在物品 Tooltip 中显示 InventoryMate 统计的账号总数。",
     WM_TIP_FEATURE_ITEM_ID = "物品提示显示 ID",

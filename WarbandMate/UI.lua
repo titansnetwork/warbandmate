@@ -29,16 +29,20 @@ local TAB_GROUP_GAP = 14
 -- Interface, Character, Quest, Profession, Other, Settings. See AGENTS.md.
 local TAB_GROUP_RANK = {
     interface = 1,
-    character = 2,
-    quest = 3,
-    profession = 4,
-    other = 5,
-    settings = 6,
+    control = 2,
+    character = 3,
+    social = 4,
+    quest = 5,
+    profession = 6,
+    other = 7,
+    settings = 8,
 }
 
 local TAB_GROUP_LABEL_KEYS = {
     interface = "WM_GROUP_INTERFACE",
+    control = "WM_GROUP_CONTROL",
     character = "WM_GROUP_CHARACTER",
+    social = "WM_GROUP_SOCIAL",
     quest = "WM_GROUP_QUEST",
     profession = "WM_GROUP_PROFESSION",
     other = "WM_GROUP_OTHER",

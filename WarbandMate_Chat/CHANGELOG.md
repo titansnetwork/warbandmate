@@ -2,6 +2,10 @@
 
 Older changes are listed in `WarbandMate/CHANGELOG.md`.
 
+## 1.1.3
+
+- Renamed to Chat & Social （聊天与社交） and grouped under Social
+
 ## 1.1.2
 
 - Addon compartment button and settings now open this module's own ESC settings page (the Enhance tab was removed)

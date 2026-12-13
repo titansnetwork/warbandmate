@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 ns.name = addonName
-ns.version = "1.5.21"
+ns.version = "1.5.22"
 ns.errorCommand = "/wm errors"
 ns.API = { version = 2, pluginVersion = 3 }
 ns.API.ErrorLog = ns.ErrorLog

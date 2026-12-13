@@ -64,9 +64,12 @@ as `wow-runtime-logs`.
 
 - One taxonomy drives both surfaces — the main window tab strip and the
   `ESC > AddOns` page list — sorted by this priority (official WoW terms):
-  **界面 Interface → 角色 Character → 任务 Quests → 专业 Professions →
-  其他 Other → 设置 Settings**. Group keys: `interface`, `character`,
-  `quest`, `profession`, `other`, `settings`.
+  **界面 Interface → 控制 Control → 角色 Character → 社交 Social →
+  任务 Quests → 专业 Professions → 其他 Other → 设置 Settings**. Group
+  keys: `interface`, `control`, `character`, `social`, `quest`,
+  `profession`, `other`, `settings`. Full architecture:
+  `docs/MODULE_ARCHITECTURE.md` (3 layers: official top category → group →
+  module); new modules must be placed there first.
 - Every tab declares its group: host tabs in `WarbandMate/UI.lua`
   (`TAB_GROUP_BY_ID`), plugin tabs via `group = "..."` in the tab spec
   passed to `RegisterPlugin`. Every ESC page owner declares its group in

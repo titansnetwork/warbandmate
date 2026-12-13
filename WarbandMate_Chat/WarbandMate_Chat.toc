@@ -2,7 +2,7 @@
 ## Title: ChatMate |cff00ff98聊天助手|r
 ## Notes: WarbandMate 聊天模块：复制聊天窗口、聊天菜单复制入口。
 ## Author: Jason
-## Version: 1.1.2
+## Version: 1.1.3
 ## SavedVariables: WarbandMate_ChatDB
 ## Dependencies: WarbandMate
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga

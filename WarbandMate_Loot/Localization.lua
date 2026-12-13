@@ -30,11 +30,11 @@ local enUS = {
 
 local zhCN = {
     WM_LOOT_CORE_ADDON_NAME = "LootMate",
-    WM_LOOT_CORE_ADDON_TITLE = "LootMate · 拾取助手",
-    WM_LOOT_TITLE = "拾取",
-    WM_LOOT_TAB = "拾取",
+    WM_LOOT_CORE_ADDON_TITLE = "LootMate · 战利品助手",
+    WM_LOOT_TITLE = "战利品",
+    WM_LOOT_TAB = "战利品",
     WM_LOOT_SUMMARY = "最近 %d 件物品",
-    WM_LOOT_RECENT = "最近拾取",
+    WM_LOOT_RECENT = "最近战利品",
     WM_LOOT_EMPTY = "还没有记录拾取。",
     WM_LOOT_QUICK = "快速拾取",
     WM_LOOT_TOAST = "自定义拾取提示",
@@ -48,7 +48,7 @@ local zhCN = {
     WM_LOOT_QUALITY_4 = "史诗",
     WM_LOOT_QUALITY_5 = "传说",
     WM_LOOT_CLEAR = "清空记录",
-    WM_LOOT_COMMANDS_OPEN = "打开拾取标签页",
+    WM_LOOT_COMMANDS_OPEN = "打开战利品标签页",
     WM_LOOT_TOAST_FORMAT = "%s x%d",
     WM_LOOT_UNKNOWN = "未知物品",
 }

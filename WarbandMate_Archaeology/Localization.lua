@@ -28,7 +28,7 @@ local zhCN = {
     WM_ARCH_CORE_ADDON_TITLE = "ArchaeologyMate · 考古助手",
 
     WM_ARCH_TITLE = "考古",
-    WM_ARCH_TAB = "考古",
+    WM_ARCH_TAB = "考古学",
     WM_ARCH_SUMMARY = "%s · %d 个挖掘点 · %d 个种族",
     WM_ARCH_SCAN = "立即扫描",
     WM_ARCH_SCANNED = "考古已扫描：%d 个挖掘点。",

@@ -192,7 +192,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
         {
             id = "vendor",
             name = L.WM_VENDOR_TAB,
-            group = "interface",
+            group = "control",
             create = CreateVendorTab,
         },
     },

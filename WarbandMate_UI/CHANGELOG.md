@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- Renamed to Interface Enhancements （界面增强） to distinguish the module from the Interface top category
+
 ## 1.1.1
 
 - `/wm ui` and the addon compartment button now open this module's own ESC settings page (the Enhance tab was removed)

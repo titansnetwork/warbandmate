@@ -2,7 +2,7 @@
 ## Title: TipMate |cff00ff98提示助手|r
 ## Notes: 在物品 Tooltip 中显示战团库存与物品 ID。
 ## Author: Jason
-## Version: 1.0.1
+## Version: 1.0.2
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
 ## SavedVariables: WarbandMate_TooltipDB
 ## Dependencies: WarbandMate

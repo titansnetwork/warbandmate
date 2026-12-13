@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+
+- Renamed from 拾取 to 战利品 (official loot term) and moved to the Control > Basic group
+
 ## 1.0.4
 
 - Toast item name uses the standard strong body style

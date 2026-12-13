@@ -2,7 +2,7 @@
 ## Title: LootMate |cff00ff98拾取助手|r
 ## Notes: 自定义拾取提示、快速拾取与掉落记录。
 ## Author: Jason
-## Version: 1.0.4
+## Version: 1.0.5
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
 ## SavedVariables: WarbandMate_LootDB
 ## Dependencies: WarbandMate

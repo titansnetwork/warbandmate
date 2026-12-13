@@ -4,7 +4,7 @@ local addonName, ns = ...
 local locale = GetLocale()
 
 local enUS = {
-    WM_UI_MODULE_NAME = "Interface",
+    WM_UI_MODULE_NAME = "Interface Enhancements",
     WM_UI_MODULE_DESC = "Small improvements to the default interface, including movable windows, talking heads, and cinematics.",
     WM_UI_FEATURE_FRAME_MOVER = "Move interface frames",
     WM_UI_FEATURE_FRAME_MOVER_DESC = "Shift-drag supported Blizzard windows to move them. Positions are remembered; protected frames are skipped.",
@@ -28,7 +28,7 @@ local enUS = {
 }
 
 local zhCN = {
-    WM_UI_MODULE_NAME = "界面",
+    WM_UI_MODULE_NAME = "界面增强",
     WM_UI_MODULE_DESC = "对默认界面的改进：窗口移动、对话头像、过场动画。",
     WM_UI_FEATURE_FRAME_MOVER = "界面移动",
     WM_UI_FEATURE_FRAME_MOVER_DESC = "按住 Shift 拖动支持的暴雪窗口；位置会被记住，受保护框架会自动跳过。",

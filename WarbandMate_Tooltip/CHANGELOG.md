@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Settings page renamed to the short title 提示信息 / Tooltips
+
 ## 1.0.1
 
 - `/wm tip` now opens this module's own ESC settings page (the Enhance tab was removed)
