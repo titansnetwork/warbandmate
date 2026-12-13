@@ -499,8 +499,8 @@ local function CreateSavedPage(host)
     page.totalText:SetText("")
 
     local detail = CreateFrame("Frame", nil, page, "BackdropTemplate")
-    detail:SetPoint("TOPLEFT", 480, -28)
-    detail:SetSize(468, 426)
+    detail:SetPoint("TOPLEFT", 492, -28)
+    detail:SetSize(456, 426)
     detail:SetBackdrop(PROFILE_BACKDROP)
     page.detail = detail
 
@@ -704,8 +704,8 @@ local function CreateBackupsPage(host)
     page.totalText:SetText("")
 
     local detail = CreateFrame("Frame", nil, page, "BackdropTemplate")
-    detail:SetPoint("TOPLEFT", 480, -88)
-    detail:SetSize(468, 366)
+    detail:SetPoint("TOPLEFT", 492, -88)
+    detail:SetSize(456, 366)
     detail:SetBackdrop(PROFILE_BACKDROP)
     page.detail = detail
 

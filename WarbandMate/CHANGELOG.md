@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.19
+
+- Main tabs now use Blizzard's native PanelTabButtonTemplate (retail) with text-sized widths; the active tab is highlighted with the template's selected state plus a gold label. Hub sub-tabs share the same highlight
+- Two-column pages use a wider 24px mid gutter around the divider (Overview, Characters, Profile, Fishing, Names, Macros) so columns no longer feel cramped
+
 ## 1.5.18
 
 - Native UI audit: filter dropdowns now use Blizzard's UIDropDownMenu when available (custom popup retained only as fallback)

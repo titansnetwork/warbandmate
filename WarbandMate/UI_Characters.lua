@@ -335,8 +335,8 @@ local function CreateCharacters(panel)
     panel.showing:SetPoint("LEFT", panel.pageText, "RIGHT", 12, 0)
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    detail:SetPoint("TOPLEFT", 480, 0)
-    detail:SetSize(468, 479)
+    detail:SetPoint("TOPLEFT", 492, 0)
+    detail:SetSize(456, 479)
     detail:SetBackdrop(DETAIL_BACKDROP)
     panel.detail = detail
 
@@ -387,10 +387,10 @@ local function CreateCharacters(panel)
     local function CreateDetailScroll(contentHeight)
         local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
         scroll:SetPoint("TOPLEFT", 14, -118)
-        scroll:SetSize(440, 352)
+        scroll:SetSize(428, 352)
         scroll:EnableMouseWheel(true)
         local content = CreateFrame("Frame", nil, scroll)
-        content:SetSize(412, contentHeight)
+        content:SetSize(400, contentHeight)
         scroll:SetScrollChild(content)
         scroll.content = content
         scroll:SetScript("OnMouseWheel", function(self, delta)
@@ -408,7 +408,7 @@ local function CreateCharacters(panel)
         title:SetTextColor(0.85, 0.7, 0.35)
         local line = parent:CreateTexture(nil, "ARTWORK")
         line:SetColorTexture(1, 1, 1, 0.14)
-        line:SetSize(412, 1)
+        line:SetSize(400, 1)
         line:SetPoint("TOPLEFT", 0, y - 16)
         return title
     end
@@ -428,7 +428,7 @@ local function CreateCharacters(panel)
         labelText:SetText(label)
         local value = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         value:SetPoint("TOPLEFT", x + 68, y)
-        value:SetWidth(138)
+        value:SetWidth(132)
         value:SetWordWrap(false)
         value:SetJustifyH("LEFT")
         value:SetText("--")
@@ -437,11 +437,11 @@ local function CreateCharacters(panel)
     end
 
     AddStat(infoPage, 0, -22, "level", L.WM_SHARED_LEVEL)
-    AddStat(infoPage, 206, -22, "ilvl", L.WM_SHARED_ITEM_LEVEL)
+    AddStat(infoPage, 200, -22, "ilvl", L.WM_SHARED_ITEM_LEVEL)
     AddStat(infoPage, 0, -40, "gold", L.WM_SHARED_GOLD)
-    AddStat(infoPage, 206, -40, "lastSeen", L.WM_SHARED_LAST_SEEN)
+    AddStat(infoPage, 200, -40, "lastSeen", L.WM_SHARED_LAST_SEEN)
     local zoneValue = AddStat(infoPage, 0, -58, "lastZone", L.WM_SHARED_LAST_ZONE)
-    zoneValue:SetWidth(344)
+    zoneValue:SetWidth(332)
 
     AddSectionTitle(infoPage, -86, L.WM_SHARED_PROFESSIONS)
 
@@ -467,7 +467,7 @@ local function CreateCharacters(panel)
     AddSectionTitle(infoPage, -212, L.WM_SHARED_NOTES)
 
     local notes = CreateFrame("EditBox", nil, infoPage, "BackdropTemplate")
-    notes:SetSize(412, 44)
+    notes:SetSize(400, 44)
     notes:SetPoint("TOPLEFT", 0, -232)
     notes:SetMultiLine(true)
     notes:SetAutoFocus(false)
@@ -491,7 +491,7 @@ local function CreateCharacters(panel)
     for index = 1, 5 do
         local row = infoPage:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         row:SetPoint("TOPLEFT", 0, -310 - (index - 1) * 15)
-        row:SetWidth(412)
+        row:SetWidth(400)
         row:SetJustifyH("LEFT")
         row:Hide()
         panel.lockRows[index] = row
@@ -503,7 +503,7 @@ local function CreateCharacters(panel)
 
     panel.snapshotText = snapshotPage:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.snapshotText:SetPoint("TOPLEFT", 0, 0)
-    panel.snapshotText:SetWidth(412)
+    panel.snapshotText:SetWidth(400)
     panel.snapshotText:SetJustifyH("LEFT")
     panel.snapshotText:SetSpacing(2)
 
@@ -626,8 +626,8 @@ local function CreateCharacters(panel)
 
     function panel:SelectDetailTab(tab)
         self.detailTab = tab
-        self.infoButton:SetButtonState(tab == "info" and "PUSHED" or "NORMAL")
-        self.snapshotButton:SetButtonState(tab == "snapshot" and "PUSHED" or "NORMAL")
+        ns.UI:HighlightTabButton(self.infoButton, tab == "info")
+        ns.UI:HighlightTabButton(self.snapshotButton, tab == "snapshot")
         local key = ns.UI.selectedCharKey
         self:UpdateDetail(key and ns.Roster:GetCharacter(key) or nil)
     end
@@ -834,8 +834,8 @@ local function CreateCharacters(panel)
         self.favoriteButton:Show()
         self.infoButton:Show()
         self.snapshotButton:Show()
-        self.infoButton:SetButtonState(self.detailTab == "info" and "PUSHED" or "NORMAL")
-        self.snapshotButton:SetButtonState(self.detailTab == "snapshot" and "PUSHED" or "NORMAL")
+        ns.UI:HighlightTabButton(self.infoButton, self.detailTab == "info")
+        ns.UI:HighlightTabButton(self.snapshotButton, self.detailTab == "snapshot")
         self.infoPage:SetShown(self.detailTab == "info")
         self.snapshotPage:SetShown(self.detailTab == "snapshot")
         self.snapshotText:SetText(self:BuildSnapshotText(char))
@@ -1012,7 +1012,7 @@ local function CreateCharactersHub(panel)
             frame:SetShown(subKey == key)
         end
         for subKey, button in pairs(self.subButtons) do
-            button:SetButtonState(subKey == key and "PUSHED" or "NORMAL")
+            ns.UI:HighlightTabButton(button, subKey == key)
         end
         ns.UI:RestoreSubTabScroll(self, key)
         local frame = self.subFrames[key]

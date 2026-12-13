@@ -508,7 +508,7 @@ function UI:UpdateTabLayout()
     end
 
     local rows = math.max(1, self.tabRows or 1)
-    local holderHeight = rows * (TAB_HEIGHT + TAB_ROW_GAP)
+    local holderHeight = rows * ((self.tabButtonHeight or TAB_HEIGHT) + TAB_ROW_GAP)
     self.tabHolder:SetHeight(holderHeight)
 
     if self.contentScroll then
@@ -523,64 +523,78 @@ function UI:UpdateTabLayout()
 end
 
 -- Reflow every tab button. Called whenever a tab is registered so late plugin
--- tabs get the same width and rows as the host tabs.
+-- tabs get the same width and rows as the host tabs. Native tab buttons size
+-- to their label via PanelTemplates_TabResize; the flow below wraps them into
+-- at most two rows by shrinking the text padding first.
 function UI:LayoutTabs()
     if not self.tabHolder then
         return
     end
-
-    local longest = 0
-    for _, id in ipairs(self.tabOrder) do
-        local tab = self.tabs[id]
-        if tab then
-            longest = math.max(longest, MeasureText(tab.name))
-        end
-    end
-
-    local width = math.min(TAB_MAX_WIDTH, math.max(TAB_MIN_WIDTH, longest + 26))
 
     local available = self.tabHolder:GetWidth()
     if not available or available <= 1 then
         available = self.tabMaxWidth
     end
 
-    local function PerRowFor(candidate)
-        return math.max(1, math.floor((available + TAB_GAP) / (candidate + TAB_GAP)))
-    end
-
-    -- Prefer two rows: shrink the buttons a little before adding a third row.
-    local needed = math.max(1, math.ceil(#self.tabOrder / 2))
-    while width > TAB_MIN_WIDTH and PerRowFor(width) < needed do
-        width = width - 4
-    end
-
-    self.tabWidth = width
-
-    -- Flow layout in group-sorted order: a wider gap marks a group change,
-    -- wrapping to the next row when the current one runs out of width.
     local sortedOrder = self:GetSortedTabOrder()
-    local rows = 1
-    local x = 0
-    local row = 0
-    local previousGroup = nil
+
+    local function WidthFor(tab, padding)
+        return math.min(TAB_MAX_WIDTH, math.max(TAB_MIN_WIDTH, MeasureText(tab.name) + padding))
+    end
+
+    local function EstimateRows(padding)
+        local rows, x, previous = 1, 0, nil
+        for _, id in ipairs(sortedOrder) do
+            local tab = self.tabs[id]
+            if tab then
+                local w = WidthFor(tab, padding)
+                local gap = 0
+                if x > 0 then
+                    gap = tab.group ~= previous and TAB_GROUP_GAP or TAB_GAP
+                    if x + gap + w > available then
+                        rows = rows + 1
+                        x = 0
+                        gap = 0
+                    end
+                end
+                x = x + gap + w
+                previous = tab.group
+            end
+        end
+        return rows
+    end
+
+    local padding = 36
+    while padding > 16 and EstimateRows(padding) > 2 do
+        padding = padding - 4
+    end
+
+    local buttonHeight = self.tabButtonHeight or TAB_HEIGHT
+    local rows, x, row, previousGroup = 1, 0, 0, nil
     for _, id in ipairs(sortedOrder) do
         local button = self.tabButtons[id]
         if button then
             local tab = self.tabs[id]
+            local w = WidthFor(tab, padding)
             local gap = 0
             if x > 0 then
                 gap = tab.group ~= previousGroup and TAB_GROUP_GAP or TAB_GAP
-                if x + gap + width > available then
+                if x + gap + w > available then
                     x = 0
                     gap = 0
                     row = row + 1
                 end
             end
-            button:SetSize(width, TAB_HEIGHT)
+            if button._wmNativeTab and PanelTemplates_TabResize then
+                PanelTemplates_TabResize(button, padding, TAB_MIN_WIDTH, TAB_MAX_WIDTH)
+                w = button:GetWidth() or w
+            else
+                button:SetSize(w, TAB_HEIGHT)
+            end
             button:ClearAllPoints()
             button:SetPoint("TOPLEFT", self.tabHolder, "TOPLEFT",
-                x + gap, -row * (TAB_HEIGHT + TAB_ROW_GAP))
-            x = x + gap + width
+                x + gap, -row * (buttonHeight + TAB_ROW_GAP))
+            x = x + gap + w
             previousGroup = tab.group
             rows = math.max(rows, row + 1)
         end
@@ -696,18 +710,66 @@ function UI:RestoreSubTabScroll(panel, key)
     self.contentScroll:SetVerticalScroll(saved or 0)
 end
 
+-- Selected-tab highlight shared by the main strip and hub sub-tabs: gold
+-- label plus the template's own selected state where available.
+function UI:HighlightTabButton(button, active)
+    if not button then
+        return
+    end
+    local fontString = button.Text or (button.GetFontString and button:GetFontString())
+    if fontString and fontString.SetTextColor then
+        if active then
+            fontString:SetTextColor(1, 0.85, 0.3)
+        else
+            fontString:SetTextColor(1, 1, 1)
+        end
+    end
+    if button._wmNativeTab and PanelTemplates_SelectTab and PanelTemplates_DeselectTab then
+        if active then
+            PanelTemplates_SelectTab(button)
+        else
+            PanelTemplates_DeselectTab(button)
+        end
+    elseif button.SetButtonState then
+        button:SetButtonState(active and "PUSHED" or "NORMAL")
+    end
+end
+
 function UI:CreateTabButton(tab)
     if not self.tabHolder or self.tabButtons[tab.id] then
         return
     end
 
-    local button = self:CreateButton(self.tabHolder, tab.name, TAB_MIN_WIDTH, TAB_HEIGHT, function()
-        UI:SelectTab(tab.id)
-    end)
+    -- Blizzard's native tab template (retail) when available; falls back to
+    -- the generic panel button.
+    local button
+    local okNative, nativeButton = pcall(CreateFrame, "Button", "WarbandMateTab_" .. tab.id, self.tabHolder, "PanelTabButtonTemplate")
+    if okNative and nativeButton then
+        button = nativeButton
+        button._wmNativeTab = true
+        if button.Text and button.Text.SetText then
+            button.Text:SetText(tab.name)
+        else
+            button:SetText(tab.name)
+        end
+        button:SetScript("OnClick", function()
+            UI:SelectTab(tab.id)
+        end)
+    else
+        button = self:CreateButton(self.tabHolder, tab.name, TAB_MIN_WIDTH, TAB_HEIGHT, function()
+            UI:SelectTab(tab.id)
+        end)
+    end
+
+    local height = button:GetHeight()
+    if height and height > 0 then
+        self.tabButtonHeight = height
+    end
 
     -- Labels are truncated by the button; the tooltip keeps the full name
-    -- and its group, like the official category lists do.
-    button:SetScript("OnEnter", function(self)
+    -- and its group, like the official category lists do. HookScript keeps
+    -- the template's own enter/leave highlight working.
+    local function OnEnter(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         local labelKey = TAB_GROUP_LABEL_KEYS[tab.group]
         local groupLabel = labelKey and L[labelKey] or nil
@@ -717,12 +779,20 @@ function UI:CreateTabButton(tab)
             GameTooltip:SetText(tab.name or tab.id or "")
         end
         GameTooltip:Show()
-    end)
-    button:SetScript("OnLeave", function()
+    end
+    local function OnLeave()
         GameTooltip:Hide()
-    end)
+    end
+    if button.HookScript then
+        button:HookScript("OnEnter", OnEnter)
+        button:HookScript("OnLeave", OnLeave)
+    else
+        button:SetScript("OnEnter", OnEnter)
+        button:SetScript("OnLeave", OnLeave)
+    end
 
     self.tabButtons[tab.id] = button
+    self:HighlightTabButton(button, UI.activeTab == tab.id)
     self:LayoutTabs()
     return button
 end
@@ -921,7 +991,7 @@ function UI:SelectTab(id)
     self.activeTab = id
 
     for tabID, button in pairs(self.tabButtons) do
-        button:SetButtonState(tabID == id and "PUSHED" or "NORMAL")
+        self:HighlightTabButton(button, tabID == id)
     end
 
     for _, otherID in ipairs(self.tabOrder) do

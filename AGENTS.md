@@ -92,7 +92,8 @@ as `wow-runtime-logs`.
   splits are 1:1 (6+6 columns, 468px each); menu-style list+detail pages
   (Macros, Names) are 1:3 (3+9 columns, 228px / 708px). Full-width tables
   and single-column pages span all 12 columns. Weekly task tracking lives
-  on the Activities page only — not in character details.
+  on the Activities page only — not in character details. Two-column pages
+  use a wider 24px mid gutter so the divider breathes.
 - Pagination is unified everywhere a list pages: Prev | Next | Page n/m |
   Total n/m items (`WM_SHARED_PREV/NEXT/PAGE_OF/TOTAL_OF`) on one row;
   sub-tab scroll offsets are per sub-page, never module-level.

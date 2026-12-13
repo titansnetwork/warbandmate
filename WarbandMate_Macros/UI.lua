@@ -217,14 +217,14 @@ local function CreateMacros(panel)
 
     -- Left list : right detail = 1 : 3 of the content width.
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    detail:SetPoint("TOPLEFT", 240, -114)
-    detail:SetSize(708, 364)
+    detail:SetPoint("TOPLEFT", 252, -114)
+    detail:SetSize(696, 364)
     detail:SetBackdrop(MACRO_BACKDROP)
     panel.detail = detail
 
     panel.detailEmpty = detail:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     panel.detailEmpty:SetPoint("CENTER", 0, 20)
-    panel.detailEmpty:SetWidth(640)
+    panel.detailEmpty:SetWidth(628)
     panel.detailEmpty:SetJustifyH("CENTER")
     panel.detailEmpty:SetText(L.WM_MACROS_SELECT)
 
@@ -234,24 +234,24 @@ local function CreateMacros(panel)
 
     panel.detailName = content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     panel.detailName:SetPoint("TOPLEFT", 14, -14)
-    panel.detailName:SetWidth(680)
+    panel.detailName:SetWidth(668)
     panel.detailName:SetJustifyH("LEFT")
 
     panel.detailTags = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.detailTags:SetPoint("TOPLEFT", 14, -40)
-    panel.detailTags:SetWidth(680)
+    panel.detailTags:SetWidth(668)
     panel.detailTags:SetJustifyH("LEFT")
 
     panel.detailDescription = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.detailDescription:SetPoint("TOPLEFT", 14, -62)
-    panel.detailDescription:SetWidth(680)
+    panel.detailDescription:SetWidth(668)
     panel.detailDescription:SetJustifyH("LEFT")
 
     local bodyLabel = content:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     bodyLabel:SetPoint("TOPLEFT", 14, -108)
     bodyLabel:SetText(L.WM_MACROS_BODY_LABEL)
 
-    panel.bodyBox = CreateBodyBox(content, 14, -126, 680, 150)
+    panel.bodyBox = CreateBodyBox(content, 14, -126, 668, 150)
 
     panel.bodyCount = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.bodyCount:SetPoint("TOPRIGHT", -14, -108)
@@ -276,7 +276,7 @@ local function CreateMacros(panel)
 
     panel.detailNotes = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.detailNotes:SetPoint("TOPLEFT", 14, -304)
-    panel.detailNotes:SetWidth(680)
+    panel.detailNotes:SetWidth(668)
     panel.detailNotes:SetJustifyH("LEFT")
 
     panel.copyButton = ns.UI:CreateButton(content, L.WM_MACROS_COPY, 100, 22, function()

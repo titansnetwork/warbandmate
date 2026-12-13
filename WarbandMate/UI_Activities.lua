@@ -390,7 +390,7 @@ local function CreateActivities(panel)
             category.frame:SetShown(categoryKey == key)
         end
         for buttonKey, button in pairs(self.subButtons) do
-            button:SetButtonState(buttonKey == key and "PUSHED" or "NORMAL")
+            ns.UI:HighlightTabButton(button, buttonKey == key)
         end
         ns.UI:RestoreSubTabScroll(self, key)
         local category = self.categoryPages[key]

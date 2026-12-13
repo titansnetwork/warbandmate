@@ -2,6 +2,10 @@
 
 Older changes are listed in `WarbandMate/CHANGELOG.md`.
 
+## 1.1.7
+
+- Mid gutter widened to 24px between list and detail
+
 ## 1.1.6
 
 - Result count moved into the unified pagination row as Total n/m items

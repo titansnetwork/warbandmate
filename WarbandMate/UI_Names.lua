@@ -204,14 +204,14 @@ local function CreateNames(panel)
     panel.countText:SetPoint("LEFT", panel.pageText, "RIGHT", 12, 0)
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    detail:SetPoint("TOPLEFT", 240, -86)
-    detail:SetSize(708, 396)
+    detail:SetPoint("TOPLEFT", 252, -86)
+    detail:SetSize(696, 396)
     detail:SetBackdrop(DETAIL_BACKDROP)
     panel.detail = detail
 
     panel.detailEmpty = detail:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     panel.detailEmpty:SetPoint("CENTER", 0, 20)
-    panel.detailEmpty:SetWidth(640)
+    panel.detailEmpty:SetWidth(628)
     panel.detailEmpty:SetJustifyH("CENTER")
     panel.detailEmpty:SetText(L.WM_NAMES_SELECT)
 
@@ -221,17 +221,17 @@ local function CreateNames(panel)
 
     panel.detailName = content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     panel.detailName:SetPoint("TOPLEFT", 14, -14)
-    panel.detailName:SetWidth(680)
+    panel.detailName:SetWidth(668)
     panel.detailName:SetJustifyH("LEFT")
 
     panel.detailZh = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     panel.detailZh:SetPoint("TOPLEFT", 14, -40)
-    panel.detailZh:SetWidth(680)
+    panel.detailZh:SetWidth(668)
     panel.detailZh:SetJustifyH("LEFT")
 
     panel.detailMeta = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.detailMeta:SetPoint("TOPLEFT", 14, -62)
-    panel.detailMeta:SetWidth(680)
+    panel.detailMeta:SetWidth(668)
     panel.detailMeta:SetJustifyH("LEFT")
 
     local reasonTitle = content:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
@@ -240,7 +240,7 @@ local function CreateNames(panel)
 
     panel.detailReason = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.detailReason:SetPoint("TOPLEFT", 14, -186)
-    panel.detailReason:SetWidth(680)
+    panel.detailReason:SetWidth(668)
     panel.detailReason:SetJustifyH("LEFT")
     panel.detailReason:SetSpacing(2)
 

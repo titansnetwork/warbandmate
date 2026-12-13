@@ -74,7 +74,7 @@ local function CreateProfessionsHub(panel)
             frame:SetShown(subKey == key)
         end
         for subKey, button in pairs(self.subButtons) do
-            button:SetButtonState(subKey == key and "PUSHED" or "NORMAL")
+            ns.UI:HighlightTabButton(button, subKey == key)
         end
         ns.UI:RestoreSubTabScroll(self, key)
         local frame = self.subFrames[key]
