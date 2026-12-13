@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.10
+
+- Settings registration uses the host native settings API only; canvas/legacy ESC registration fallbacks removed (standalone window unchanged)
+
 ## 1.2.9
 
 - Panel/toast text aligned to the host UI standard tokens (label/value colors, strong toast title)

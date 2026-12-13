@@ -170,15 +170,6 @@ local function MeasureText(text)
     return width
 end
 
-local BACKDROP = {
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    tile = true,
-    tileSize = 16,
-    edgeSize = 16,
-    insets = { left = 4, right = 4, top = 4, bottom = 4 },
-}
-
 function UI:RegisterTab(id, name, createFn, group)
     self.tabs[id] = {
         id = id,
@@ -330,33 +321,11 @@ function UI:CreateCheckbox(parent, text, checked, onClick)
     return checkbox
 end
 
-local DROPDOWN_ROW_HEIGHT = 20
-local DROPDOWN_MAX_ROWS = 12
-local DROPDOWN_BACKDROP = {
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    tile = true,
-    tileSize = 16,
-    edgeSize = 16,
-    insets = { left = 4, right = 4, top = 4, bottom = 4 },
-}
-
-local function AnchorDropdownText(button)
-    local fontString = button:GetFontString()
-    if not fontString then
-        return
-    end
-    fontString:ClearAllPoints()
-    fontString:SetPoint("LEFT", 8, 0)
-    fontString:SetPoint("RIGHT", -20, 0)
-    fontString:SetJustifyH("LEFT")
-end
 
 local nativeDropdownCounter = 0
 
--- Preferred dropdown: Blizzard's native UIDropDownMenu (button, arrow,
--- checkmarks and menu are all stock UI). Falls back to the custom popup
--- below when the native API is unavailable.
+-- Blizzard's native UIDropDownMenu (button, arrow, checkmarks and menu are
+-- all stock UI). This is the only dropdown implementation.
 local function CreateNativeDropdown(parent, width, getItems, onSelect)
     nativeDropdownCounter = nativeDropdownCounter + 1
     local dropdown = CreateFrame("Frame", "WarbandMateDropdown" .. nativeDropdownCounter, parent, "UIDropDownMenuTemplate")
@@ -411,184 +380,7 @@ end
 -- current state (specs depend on class, cultures on data, ...).
 -- Returns { { value = ..., text = ..., selected = true|false }, ... }.
 function UI:CreateDropdown(parent, width, getItems, onSelect)
-    if UIDropDownMenu_Initialize ~= nil and UIDropDownMenu_AddButton ~= nil and UIDropDownMenu_SetWidth ~= nil then
-        local ok, dropdown = pcall(CreateNativeDropdown, parent, width, getItems, onSelect)
-        if ok and dropdown then
-            return dropdown
-        end
-    end
-    local dropdown = self:CreateButton(parent, "", width or 150, 22, function(self)
-        -- A click that dismisses the open list via the catcher arrives here
-        -- right after: swallow it instead of reopening immediately.
-        if self.suppressNextToggle then
-            self.suppressNextToggle = nil
-            return
-        end
-        UI:ToggleDropdown(self)
-    end)
-    AnchorDropdownText(dropdown)
-
-    local arrow = dropdown:CreateTexture(nil, "ARTWORK")
-    arrow:SetTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
-    arrow:SetSize(16, 16)
-    arrow:SetPoint("RIGHT", -3, 0)
-    arrow:SetVertexColor(1, 0.82, 0.2)
-    dropdown.arrow = arrow
-
-    dropdown.getItems = getItems
-    dropdown.onSelect = onSelect
-
-    -- The list must not live inside the content scroll frame (it would be
-    -- clipped), and it must inherit the window scale, so it is parented to the
-    -- button itself. Strata still controls what it covers.
-    local menu = CreateFrame("Frame", nil, dropdown, "BackdropTemplate")
-    menu:SetFrameStrata("FULLSCREEN_DIALOG")
-    menu:SetClampedToScreen(true)
-    menu:SetBackdrop(DROPDOWN_BACKDROP)
-    menu:SetBackdropColor(1, 1, 1, 0.97)
-    menu:SetBackdropBorderColor(1, 1, 1, 0.95)
-    menu:Hide()
-
-    local scroll = CreateFrame("ScrollFrame", nil, menu, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 4, -4)
-    scroll:SetPoint("BOTTOMRIGHT", -22, 4)
-    scroll:EnableMouseWheel(true)
-    menu.scroll = scroll
-
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(1, 1)
-    scroll:SetScrollChild(content)
-    menu.content = content
-
-    scroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = math.max(0, (self:GetVerticalScrollRange() or 0))
-        local value = (self:GetVerticalScroll() or 0) - delta * DROPDOWN_ROW_HEIGHT * 2
-        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
-    end)
-
-    local catcher = CreateFrame("Frame", nil, UIParent)
-    catcher:SetAllPoints(UIParent)
-    catcher:SetFrameStrata("FULLSCREEN")
-    catcher:EnableMouse(true)
-    catcher:Hide()
-    catcher:SetScript("OnMouseDown", function()
-        dropdown.suppressNextToggle = true
-        UI:CloseDropdown(dropdown)
-    end)
-    menu.catcher = catcher
-
-    menu.rows = {}
-    local function AcquireRow(index)
-        local row = menu.rows[index]
-        if row then
-            return row
-        end
-        row = CreateFrame("Button", nil, content)
-        row:SetHeight(DROPDOWN_ROW_HEIGHT)
-        local highlight = row:CreateTexture(nil, "HIGHLIGHT")
-        highlight:SetAllPoints()
-        highlight:SetColorTexture(1, 1, 1, 0.14)
-        local check = row:CreateTexture(nil, "ARTWORK")
-        check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-        check:SetSize(16, 16)
-        check:SetPoint("LEFT", 4, 0)
-        row.check = check
-        local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        text:SetPoint("LEFT", 24, 0)
-        text:SetPoint("RIGHT", -4, 0)
-        text:SetJustifyH("LEFT")
-        row.text = text
-        row:SetScript("OnClick", function(self)
-            local value = self.value
-            UI:CloseDropdown(dropdown)
-            if dropdown.onSelect and value ~= nil then
-                dropdown.onSelect(value)
-            end
-        end)
-        menu.rows[index] = row
-        return row
-    end
-    dropdown.AcquireRow = AcquireRow
-
-    dropdown.menu = menu
-    menu:SetScript("OnHide", function()
-        catcher:Hide()
-        if UI.openDropdown == dropdown then
-            UI.openDropdown = nil
-        end
-    end)
-    dropdown:SetScript("OnHide", function()
-        if UI.openDropdown == dropdown then
-            UI:CloseDropdown(dropdown)
-        end
-    end)
-    return dropdown
-end
-
-function UI:ToggleDropdown(dropdown)
-    if not dropdown then
-        return
-    end
-    if self.openDropdown == dropdown then
-        self:CloseDropdown(dropdown)
-        return
-    end
-    self:CloseDropdown(self.openDropdown)
-    self:OpenDropdown(dropdown)
-end
-
-function UI:OpenDropdown(dropdown)
-    local menu = dropdown and dropdown.menu
-    if not menu then
-        return
-    end
-
-    local items = dropdown.getItems and dropdown.getItems() or {}
-    for _, row in ipairs(menu.rows) do
-        row:Hide()
-    end
-
-    local count = #items
-    local visible = math.max(1, math.min(count, DROPDOWN_MAX_ROWS))
-    local menuWidth = dropdown:GetWidth() or 150
-    local contentWidth = menuWidth - 8 - 18
-
-    menu.content:SetSize(contentWidth, math.max(1, count) * DROPDOWN_ROW_HEIGHT)
-    for index = 1, count do
-        local item = items[index]
-        local row = dropdown.AcquireRow(index)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 0, -((index - 1) * DROPDOWN_ROW_HEIGHT))
-        row:SetSize(contentWidth, DROPDOWN_ROW_HEIGHT)
-        row.value = item.value
-        row.text:SetText(item.text or tostring(item.value or ""))
-        if row.check.SetShown then
-            row.check:SetShown(item.selected and true or false)
-        else
-            row.check:SetAlpha(item.selected and 1 or 0)
-        end
-        row:Show()
-    end
-
-    menu:ClearAllPoints()
-    menu:SetPoint("TOPLEFT", dropdown, "BOTTOMLEFT", 0, -2)
-    menu:SetSize(menuWidth, visible * DROPDOWN_ROW_HEIGHT + 8)
-    menu.scroll:SetVerticalScroll(0)
-    menu:Show()
-    menu.catcher:Show()
-    self.openDropdown = dropdown
-end
-
-function UI:CloseDropdown(dropdown)
-    dropdown = dropdown or self.openDropdown
-    if not dropdown or not dropdown.menu then
-        return
-    end
-    dropdown.menu:Hide()
-    dropdown.menu.catcher:Hide()
-    if self.openDropdown == dropdown then
-        self.openDropdown = nil
-    end
+    return CreateNativeDropdown(parent, width, getItems, onSelect)
 end
 
 function UI:UpdateTabLayout()
@@ -674,12 +466,8 @@ function UI:LayoutTabs()
                     row = row + 1
                 end
             end
-            if button._wmNativeTab and PanelTemplates_TabResize then
-                PanelTemplates_TabResize(button, padding, TAB_MIN_WIDTH, TAB_MAX_WIDTH)
-                w = button:GetWidth() or w
-            else
-                button:SetSize(w, TAB_HEIGHT)
-            end
+            PanelTemplates_TabResize(button, padding, TAB_MIN_WIDTH, TAB_MAX_WIDTH)
+            w = button:GetWidth() or w
             button:ClearAllPoints()
             button:SetPoint("TOPLEFT", self.tabHolder, "TOPLEFT",
                 x + gap, -row * (buttonHeight + TAB_ROW_GAP))
@@ -813,14 +601,10 @@ function UI:HighlightTabButton(button, active)
             fontString:SetTextColor(1, 1, 1)
         end
     end
-    if button._wmNativeTab and PanelTemplates_SelectTab and PanelTemplates_DeselectTab then
-        if active then
-            PanelTemplates_SelectTab(button)
-        else
-            PanelTemplates_DeselectTab(button)
-        end
-    elseif button.SetButtonState then
-        button:SetButtonState(active and "PUSHED" or "NORMAL")
+    if active then
+        PanelTemplates_SelectTab(button)
+    else
+        PanelTemplates_DeselectTab(button)
     end
 end
 
@@ -829,26 +613,16 @@ function UI:CreateTabButton(tab)
         return
     end
 
-    -- Blizzard's native tab template (retail) when available; falls back to
-    -- the generic panel button.
-    local button
-    local okNative, nativeButton = pcall(CreateFrame, "Button", "WarbandMateTab_" .. tab.id, self.tabHolder, "PanelTabButtonTemplate")
-    if okNative and nativeButton then
-        button = nativeButton
-        button._wmNativeTab = true
-        if button.Text and button.Text.SetText then
-            button.Text:SetText(tab.name)
-        else
-            button:SetText(tab.name)
-        end
-        button:SetScript("OnClick", function()
-            UI:SelectTab(tab.id)
-        end)
+    -- Blizzard's native retail tab template, sized to its label.
+    local button = CreateFrame("Button", "WarbandMateTab_" .. tab.id, self.tabHolder, "PanelTabButtonTemplate")
+    if button.Text and button.Text.SetText then
+        button.Text:SetText(tab.name)
     else
-        button = self:CreateButton(self.tabHolder, tab.name, TAB_MIN_WIDTH, TAB_HEIGHT, function()
-            UI:SelectTab(tab.id)
-        end)
+        button:SetText(tab.name)
     end
+    button:SetScript("OnClick", function()
+        UI:SelectTab(tab.id)
+    end)
 
     local height = button:GetHeight()
     if height and height > 0 then
@@ -966,12 +740,8 @@ function UI:ApplyWindowStyle()
     alpha = math.max(0.2, math.min(1, alpha))
     local scale = tonumber(ns.settings.windowScale) or 1
     scale = math.max(0.8, math.min(1.3, scale))
-    if self.nativeFrame then
-        -- Template frames have no backdrop color API; fade the whole frame.
-        self.frame:SetAlpha(alpha)
-    else
-        self.frame:SetBackdropColor(1, 1, 1, alpha)
-    end
+    -- Template frames have no backdrop color API; fade the whole frame.
+    self.frame:SetAlpha(alpha)
     self.frame:SetScale(scale)
 end
 
@@ -981,20 +751,8 @@ function UI:EnsureFrame()
     end
 
     -- Native character-panel chrome (portrait medallion, centered title,
-    -- stone border, built-in close button) like the default UI frames. If
-    -- the template is unavailable on this client, fall back to the custom
-    -- backdrop so the window always works.
-    local okNative, nativeFrame = pcall(CreateFrame, "Frame", "WarbandMateFrame", UIParent, "PortraitFrameTemplate")
-    local native = okNative and nativeFrame ~= nil
-    local frame
-    if native then
-        frame = nativeFrame
-        self.nativeFrame = true
-    else
-        frame = CreateFrame("Frame", "WarbandMateFrame", UIParent, "BackdropTemplate")
-        frame:SetBackdrop(BACKDROP)
-        frame:SetBackdropBorderColor(1, 1, 1, 0.95)
-    end
+    -- stone border, built-in close button) like the default UI frames.
+    local frame = CreateFrame("Frame", "WarbandMateFrame", UIParent, "PortraitFrameTemplate")
     frame:SetSize(1000, 650)
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
@@ -1004,30 +762,22 @@ function UI:EnsureFrame()
     self.frame = frame
     self:ApplyWindowStyle()
 
-    if not native then
-        local accent = frame:CreateTexture(nil, "ARTWORK")
-        accent:SetPoint("TOPLEFT", 18, -34)
-        accent:SetPoint("TOPRIGHT", -18, -34)
-        accent:SetHeight(1)
-        accent:SetColorTexture(0.75, 0.58, 0.25, 0.55)
-    else
-        local titleText = frame.TitleText or _G["WarbandMateFrameTitleText"]
-        if titleText and titleText.SetText then
-            titleText:SetText(L.WM_CORE_ADDON_TITLE)
-        end
-        local portrait = frame.Portrait or _G["WarbandMateFramePortrait"]
-        if portrait and portrait.SetTexture then
-            portrait:SetTexture("Interface\\AddOns\\WarbandMate\\media\\icon.tga")
-        end
-        -- Template decoration frames (inset/title container) must not
-        -- swallow clicks meant for our tabs and content; only the native
-        -- close button keeps the mouse.
-        local templateChildren = frame.GetChildren and frame:GetChildren() or {}
-        for _, child in ipairs(templateChildren) do
-            local childName = child.GetName and child:GetName() or ""
-            if not childName:find("CloseButton", 1, true) and child.EnableMouse then
-                child:EnableMouse(false)
-            end
+    local titleText = frame.TitleText or _G["WarbandMateFrameTitleText"]
+    if titleText and titleText.SetText then
+        titleText:SetText(L.WM_CORE_ADDON_TITLE)
+    end
+    local portrait = frame.Portrait or _G["WarbandMateFramePortrait"]
+    if portrait and portrait.SetTexture then
+        portrait:SetTexture("Interface\\AddOns\\WarbandMate\\media\\icon.tga")
+    end
+    -- Template decoration frames (inset/title container) must not
+    -- swallow clicks meant for our tabs and content; only the native
+    -- close button keeps the mouse.
+    local templateChildren = frame.GetChildren and frame:GetChildren() or {}
+    for _, child in ipairs(templateChildren) do
+        local childName = child.GetName and child:GetName() or ""
+        if not childName:find("CloseButton", 1, true) and child.EnableMouse then
+            child:EnableMouse(false)
         end
     end
 
@@ -1046,32 +796,9 @@ function UI:EnsureFrame()
         ns.db.settings.window.y = y
     end)
 
-    if not native then
-        local icon = frame:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(28, 28)
-        icon:SetPoint("TOPLEFT", 16, -8)
-        icon:SetTexture("Interface\\AddOns\\WarbandMate\\media\\icon.tga")
-        frame.icon = icon
-
-        local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-        title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-        title:SetText(L.WM_CORE_ADDON_TITLE)
-        frame.title = title
-
-        local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-        close:SetPoint("TOPRIGHT", -2, -2)
-        close:SetScript("OnClick", function()
-            frame:Hide()
-        end)
-    end
-
     local tabHolder = CreateFrame("Frame", nil, frame)
-    if native then
-        -- Start right of the portrait medallion so tabs clear it.
-        tabHolder:SetPoint("TOPLEFT", 72, -40)
-    else
-        tabHolder:SetPoint("TOPLEFT", 18, -40)
-    end
+    -- Start right of the portrait medallion so tabs clear it.
+    tabHolder:SetPoint("TOPLEFT", 72, -40)
     tabHolder:SetPoint("TOPRIGHT", -18, -40)
     tabHolder:SetHeight(28)
     frame.tabHolder = tabHolder

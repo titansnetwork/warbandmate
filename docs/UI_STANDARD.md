@@ -8,11 +8,12 @@
 
 ## 1. 原则
 
-1. **原生优先**：窗口、按钮、滚动条、关闭按钮、对话框纹理一律使用暴雪模板与贴图
+1. **原生优先、无回退**：窗口、按钮、滚动条、关闭按钮、对话框纹理一律使用暴雪模板与贴图
    （`PortraitFrameTemplate`、`PanelTabButtonTemplate`、`UIPanelButtonTemplate`、
    `UIPanelScrollFrameTemplate`、`UI-DialogBox-*`、`StaticPopup`、`GameTooltip`）。
-   自绘控件仅限官方无公开模板的部分（下拉备选实现、列表行、复选框、多行编辑框），
-   且必须用官方贴图与字体拼装。下拉框优先 `UIDropDownMenuTemplate`，不可用才回退自绘。
+   自绘控件仅限官方无公开模板的部分（列表行、复选框、多行编辑框），
+   且必须用官方贴图与字体拼装。原生 API 直接使用，不保留回退实现；
+   出问题就修原生路径本身，不要再加兜底分支。
 2. **语义优先于装饰**：颜色只表达语义（小节、数值、状态、阵营），不做装饰性发挥。
 3. **栅格对齐**：左右布局按 12 栅格（948px = 12×68 + 11×12 间距槽）；默认 1:1
    （6+6 列），菜单类列表+详情 1:3（3+9 列）；双列页中间沟槽 24px。
@@ -75,10 +76,10 @@
 
 | 组件 | 结论 |
 |---|---|
-| 主窗口外框 | 原生 `PortraitFrameTemplate`（不可用时回退自绘对话框纹理） |
-| 选项卡 | 原生 `PanelTabButtonTemplate`（不可用回退 `UIPanelButtonTemplate`）；选中态用模板选中样式 + 金色标签 |
+| 主窗口外框 | 原生 `PortraitFrameTemplate`（唯一实现，无回退） |
+| 选项卡 | 原生 `PanelTabButtonTemplate`（唯一实现）；选中态用模板选中样式 + 金色标签 |
 | 按钮 | 原生 `UIPanelButtonTemplate` |
-| 下拉框 | 原生 `UIDropDownMenuTemplate` 优先，自绘弹出菜单仅作回退 |
+| 下拉框 | 原生 `UIDropDownMenuTemplate`（唯一实现） |
 | 滚动条 | 原生 `UIPanelScrollFrameTemplate`（全局唯一外层滚动 + 页内详情滚动） |
 | 区域边框/背景 | 原生 `UI-DialogBox-Background/Border` 纹理；禁止扁平纯色大面积背景 |
 | 复选框 | 自绘装配官方 CheckBox 贴图（无公开模板） |

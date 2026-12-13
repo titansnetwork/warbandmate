@@ -71,46 +71,6 @@ local function HasPendingOwner(pending, ownerId)
     return false
 end
 
-function Options:RegisterSubcategory(name, frame, ownerId)
-    if type(frame) ~= "table" or type(name) ~= "string" or name == "" then
-        return false
-    end
-    if ownerId and self.ownerPages[ownerId] then
-        return false
-    end
-    if ownerId and HasPendingOwner(self.pendingSubcategories, ownerId) then
-        return false
-    end
-
-    -- Mark the owner immediately: the generic plugin page must not be added on
-    -- top of a page the plugin registered itself, even while queued.
-    if ownerId and ns.plugins and ns.plugins[ownerId] then
-        ns.plugins[ownerId].settingsPage = true
-    end
-
-    if self.deferRegistration or not self.category or not Settings or not Settings.RegisterCanvasLayoutSubcategory then
-        self.pendingSubcategories[#self.pendingSubcategories + 1] = {
-            name = name,
-            frame = frame,
-            ownerId = ownerId,
-            seq = self:NextPageSeq(),
-        }
-        -- Deferred pages are accepted and created by the sorted flush.
-        return self.deferRegistration and true or false
-    end
-
-    local sub = Settings.RegisterCanvasLayoutSubcategory(self.category, frame, name)
-    if not sub then
-        return false
-    end
-    if ownerId then
-        self.ownerPages[ownerId] = true
-        self.pageHandles[ownerId] = sub
-        self.pageIds[ownerId] = sub.GetID and sub:GetID() or sub.ID
-    end
-    self.subcategories[#self.subcategories + 1] = sub
-    return true
-end
 
 function Options:FlushPendingSubcategories()
     if not self.category then
@@ -130,11 +90,7 @@ function Options:FlushPendingSubcategories()
     end)
     for index = 1, #pending do
         local entry = pending[index]
-        if entry.vertical and entry.build then
-            self:RegisterVerticalSubcategory(entry.name, entry.build, entry.ownerId)
-        else
-            self:RegisterSubcategory(entry.name, entry.frame, entry.ownerId)
-        end
+        self:RegisterVerticalSubcategory(entry.name, entry.build, entry.ownerId)
     end
 end
 

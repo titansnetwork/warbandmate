@@ -159,8 +159,7 @@ end
 local function CreateSettingsPage()
     local settings = ns.Loot:EnsureDB().settings
 
-    if WarbandMateAPI.RegisterSettingsOptions then
-        WarbandMateAPI:RegisterSettingsOptions(L.WM_LOOT_TITLE, {
+    WarbandMateAPI:RegisterSettingsOptions(L.WM_LOOT_TITLE, {
             {
                 type = "button",
                 name = L.WM_LOOT_TITLE,
@@ -199,32 +198,6 @@ local function CreateSettingsPage()
                 set = function(value) settings.includePets = value end,
             },
         }, "loot")
-        return
-    end
-
-    local hostUI = WarbandMateAPI:GetUI()
-    if not hostUI then
-        return
-    end
-    local panel = CreateFrame("Frame")
-
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText(L.WM_LOOT_TITLE)
-
-    local function AddToggle(label, key, y)
-        local check = hostUI:CreateCheckbox(panel, label, settings[key], function(_, checked)
-            settings[key] = checked
-        end)
-        check:SetPoint("TOPLEFT", 16, y)
-    end
-
-    AddToggle(L.WM_LOOT_QUICK, "quickLoot", -60)
-    AddToggle(L.WM_LOOT_TOAST, "toast", -88)
-    AddToggle(L.WM_LOOT_MOUNTS, "includeMounts", -116)
-    AddToggle(L.WM_LOOT_PETS, "includePets", -144)
-
-    WarbandMateAPI:RegisterSettingsPage(L.WM_LOOT_TITLE, panel, "loot")
 end
 
 CreateSettingsPage()

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.25
+
+- No-fallback refactor: main window, tabs and dropdowns now use the native templates/APIs directly (PortraitFrameTemplate, PanelTabButtonTemplate, UIDropDownMenu); custom popup, frame/tab/dropdown fallbacks and the canvas settings registration API removed. Public RegisterSettingsPage API deleted in favor of RegisterSettingsOptions
+
 ## 1.5.24
 
 - Spacing unified via UI.Style.spacing tokens (stat/class/list/table/matrix pitches); overview class rows widened from 16px to the standard 18px pitch

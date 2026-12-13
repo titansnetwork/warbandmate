@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 ns.name = addonName
-ns.version = "1.5.24"
+ns.version = "1.5.25"
 ns.errorCommand = "/wm errors"
 ns.API = { version = 2, pluginVersion = 3 }
 ns.API.ErrorLog = ns.ErrorLog
@@ -851,13 +851,6 @@ end
 
 function ns.API:SetFeatureOption(moduleID, featureID, key, value)
     return ns.FeatureModules:SetFeatureOption(moduleID, featureID, key, value)
-end
-
-function ns.API:RegisterSettingsPage(name, frame, ownerId)
-    if ns.Options then
-        return ns.Options:RegisterSubcategory(name, frame, ownerId)
-    end
-    return false
 end
 
 function ns.API:GetPanels()

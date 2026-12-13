@@ -130,11 +130,13 @@ Two surfaces, two jobs — never mix them:
   guarded optional globals. No legacy fallbacks for clients we do not ship
   on (classic canvas panels, `InterfaceOptions_*`); when a native API is
   unavailable, log via ErrorLog (`settings:*` stays chat-silent) and stop.
-- Native first: prefer Blizzard templates/textures/fonts
+- Native first, no fallbacks: prefer Blizzard templates/textures/fonts
   (`PortraitFrameTemplate`, `PanelTabButtonTemplate`,
   `UIPanelButtonTemplate`, `UIPanelScrollFrameTemplate`, `UIDropDownMenu`,
-  DialogBox textures, `GameFont*`). Custom widgets only where no public
-  template exists, built from native pieces, with a guarded fallback.
+  DialogBox textures, `GameFont*`) and use them directly — delete fallback
+  implementations instead of keeping them around; fix breakage in the
+  native path itself. Custom widgets only where no public template exists,
+  built from native pieces.
 - One implementation per concern: shared helpers in `UI.lua`
   (`CreateButton/Checkbox/Dropdown`, `MakeLabel`, `AddSectionTitle`,
   `CreateViewerWindow`, `HighlightTabButton`, scroll-memory helpers) —

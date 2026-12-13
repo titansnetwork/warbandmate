@@ -430,27 +430,8 @@ function Options:OnEnable()
         end
     end
 
-    local panel = self:CreatePanel()
-
-    if WarbandMateAPI and WarbandMateAPI.RegisterSettingsPage then
-        WarbandMateAPI:RegisterSettingsPage(L.WM_FISH_OPTIONS_TITLE, panel, "fishing")
-        self.usingHostSettings = true
-        return
-    end
-
-    if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
-        local category = Settings.RegisterCanvasLayoutCategory(panel, L.WM_FISH_OPTIONS_TITLE)
-        Settings.RegisterAddOnCategory(category)
-        self.category = category
-        if category.GetID then
-            self.categoryID = category:GetID()
-        else
-            self.categoryID = category.ID
-        end
-    elseif InterfaceOptions_AddCategory then
-        panel.name = L.WM_FISH_OPTIONS_TITLE
-        InterfaceOptions_AddCategory(panel)
-    end
+    -- Standalone (no host): own window only, no ESC category registration.
+    self:CreatePanel()
 end
 
 function Options:Open()

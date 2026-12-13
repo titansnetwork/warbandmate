@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6
+
+- Settings page registers through the native descriptor API only; canvas fallback page removed
+
 ## 1.0.5
 
 - Renamed from 拾取 to 战利品 (official loot term) and moved to the Control > Basic group

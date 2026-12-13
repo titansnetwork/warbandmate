@@ -364,6 +364,14 @@ CreateSettingsListSectionHeaderInitializer = function(name)
     return { kind = "header", name = name }
 end
 MinimalSliderWithSteppersMixin = { Label = { Right = 1 } }
+PanelTemplates_TabResize = function() end
+PanelTemplates_SelectTab = function() end
+PanelTemplates_DeselectTab = function() end
+UIDropDownMenu_Initialize = function() end
+UIDropDownMenu_AddButton = function() end
+UIDropDownMenu_SetWidth = function() end
+UIDropDownMenu_SetText = function() end
+CloseDropDownMenus = function() end
 Settings = {
     RegisterCanvasLayoutCategory = function(frame, name)
         return { ID = 9001, name = name, GetID = function() return 9001 end }
@@ -454,7 +462,9 @@ assert(WarbandMateAPI:RegisterPlugin({
     name = "Late",
     tabs = { { id = "late", name = "Late", create = function() end } },
 }), "late plugin registration failed")
-assert(WarbandMateAPI:RegisterSettingsPage("Late", CreateFrame("Frame"), "late-plugin"), "custom page registration failed")
+assert(WarbandMateAPI:RegisterSettingsOptions("Late", {
+    { type = "boolean", variable = "late_test", name = "Late toggle", get = function() return true end, set = function() end },
+}, "late-plugin"), "custom page registration failed")
 ns.Options:CreatePluginPages()
 local latePages = 0
 for _, sub in ipairs(settingsSubs) do
