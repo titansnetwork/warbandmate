@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Fixed the loot toast erroring every catch on retail 12.x: item quality color now uses `C_Item.GetItemQualityColor` with a guarded fallback
+
 ## 1.2.0
 
 - Fishing stats panel joins the unified HUD system: `/wm edit`, resize, scale and saved geometry

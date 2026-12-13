@@ -20,10 +20,6 @@
 | `WarbandMate_Vendor` | VendorMate 商人助手 | 可用 | 修理、出售灰色垃圾、商人状态 |
 | `WarbandMate_Teleport` | TeleportMate 传送助手 | 可用 | 传送法术/物品汇总与点击使用 |
 | `WarbandMate_Loot` | LootMate 拾取助手 | 可用 | 拾取提示、快速拾取、掉落记录 |
-| `WarbandMate_Quest` | QuestMate 任务助手 | 可用 | 自动任务模块（FeatureModule） |
-| `WarbandMate_Chat` | ChatMate 聊天助手 | 可用 | 复制聊天模块（FeatureModule） |
-| `WarbandMate_UI` | UIMate 界面助手 | 可用 | 界面增强：窗口移动、过场动画、Talking Head |
-| `WarbandMate_Macros` | MacroMate 宏助手 | 可用 | 宏库模块 |
 
 > 专业插件统一使用 `WarbandMate_*` 技术 ID，界面保留 `FishingMate / CookingMate / ArchaeologyMate` 品牌。  
 > FishingMate 必须与 WarbandMate 宿主一起安装。
@@ -110,16 +106,40 @@ World of Warcraft/_retail_/Interface/AddOns/
 
 没有 WoW 客户端时，语法与无头 UI 测试通过 luaparse/fengari stub 完成；真实 API 仍需在游戏内验证。
 
+## Windows 工具
+
+`tools/` 提供一组 PowerShell 脚本，不依赖 git 或 bash，用于更新、部署和读取运行日志：
+
+| 脚本 | 作用 |
+|---|---|
+| `tools/update.ps1` | 从 GitHub 下载 main 分支最新源码并部署到游戏目录；覆盖本地修改前会备份 |
+| `tools/deploy.ps1` | 把当前工作区同步到 `_retail_\Interface\AddOns`，并清理上游已删除的文件 |
+| `tools/Get-WarbandMateLog.ps1` | 读取 `WarbandMateDB.errors`，按时间倒序输出运行错误 |
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\update.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\Get-WarbandMateLog.ps1 -Last 20
+```
+
+日志参数：`-Full` 输出完整堆栈，`-Json` 输出机器可读格式，`-Since 60` 只看最近 60 分钟。WoW 只在 `/reload` 或退出时写入 SavedVariables，读到旧文件时先在游戏内 `/reload`。部署后同样需要 `/reload` 才会加载新代码。
+
+在 OpenCode 中可直接使用 `/wowlog` 命令或 `wow-runtime-logs` 技能读取日志。
+
 ## 版本
 
 - 宿主版本：`1.5.4`
-- 钓鱼插件版本：`1.0.1`
-- 库存插件版本：`1.0.0`
+- 任务插件版本：`1.1.0`
+- 聊天插件版本：`1.1.0`
+- 界面插件版本：`1.1.0`
+- 宏插件版本：`1.1.0`
+- 钓鱼插件版本：`1.2.1`
+- 库存插件版本：`1.1.0`
 - 烹饪插件版本：`1.0.0`
 - 考古插件版本：`1.0.0`
 - 提示插件版本：`1.0.0`
 - 金币插件版本：`1.0.0`
-- 商人插件版本：`1.0.0`
-- 传送插件版本：`1.0.0`
-- 拾取插件版本：`1.0.0`
+- 商人插件版本：`1.2.0`
+- 传送插件版本：`1.1.1`
+- 拾取插件版本：`1.0.1`
 - 套件包版本取宿主版本

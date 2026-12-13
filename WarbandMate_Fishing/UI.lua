@@ -247,7 +247,11 @@ function UI:ShowCatch(itemID, name, link, quantity, value, quality)
     toast.sub:SetText(string.format("%s x%d", link or name or "", quantity or 1))
     toast.value:SetText(ns:FormatMoney(value or 0))
 
-    local r, g, b = GetItemQualityColor(quality or 1)
+    local qualityColor = (C_Item and C_Item.GetItemQualityColor) or GetItemQualityColor
+    local r, g, b = 1, 1, 1
+    if qualityColor then
+        r, g, b = qualityColor(quality or 1)
+    end
     toast.title:SetTextColor(r or 1, g or 1, b or 1)
     toast.sub:SetTextColor(1, 1, 1)
 

@@ -202,8 +202,9 @@ function Loot:ShowToast(name, quantity, quality, icon)
     toast.name:SetText(name or L.WM_LOOT_UNKNOWN)
     toast.quantity:SetText(string.format(L.WM_LOOT_TOAST_FORMAT, name or L.WM_LOOT_UNKNOWN, quantity or 1))
 
-    if GetItemQualityColor then
-        local r, g, b = GetItemQualityColor(quality or 1)
+    local qualityColor = (C_Item and C_Item.GetItemQualityColor) or GetItemQualityColor
+    if qualityColor then
+        local r, g, b = qualityColor(quality or 1)
         toast.name:SetTextColor(r or 1, g or 1, b or 1)
     end
 
