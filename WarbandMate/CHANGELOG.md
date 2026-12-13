@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.30
+
+- Class sync completion (docs/CLASS_SYNC.md): templates now capture per-specialization action bars (re-marking a template while on another spec accumulates that spec's bars; apply prefers the current spec), Edit Mode layout by name, and a conservative CVar whitelist; character list shows a Pending sync badge for same-class characters that have not applied the current template, and template changes announce the pending count
+
 ## 1.5.29
 
 - Class templates for warband-wide sync (see docs/CLASS_SYNC.md): a saved profile can be marked as the template for its class/specialization; other same-class characters auto-apply it on login (and on specialization change), once per template version, with an automatic backup first

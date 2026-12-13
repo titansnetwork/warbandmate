@@ -585,7 +585,6 @@ local function CreateSavedPage(host)
         self.loadButton:Show()
         self.exportButton:Show()
         self.deleteButton:Show()
-        self.templateButton:SetEnabled(not record.isTemplate)
         self.templateButton:Show()
     end
 

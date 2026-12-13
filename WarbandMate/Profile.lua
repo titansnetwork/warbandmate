@@ -200,6 +200,104 @@ local function CaptureBindings()
     }
 end
 
+-- Per-character/system settings worth cloning to same-class characters.
+-- Account-wide CVars are harmless to set (they already match); the list is
+-- deliberately conservative: display/camera/nameplate/interaction.
+local CVAR_WHITELIST = {
+    "nameplateMotion",
+    "nameplateScale",
+    "nameplateMaxDistance",
+    "nameplateOccludedAlphaMult",
+    "SoftTargetInteract",
+    "SoftTargetInteractArc",
+    "SoftTargetInteractRange",
+    "SoftTargetIconInteract",
+    "SoftTargetIconGameObject",
+    "autoLootDefault",
+    "expandBagBar",
+    "cameraBobbingSmooth",
+    "rotationInterpolationAmount",
+    "MouseRawSpeed",
+    "TurnSpeed",
+    "cameraYawMoveSpeed",
+    "cameraPitchMoveSpeed",
+    "groundClutter",
+    "particleDensity",
+    "spellFlash",
+}
+
+local function CaptureCVars()
+    local result = {}
+    if not GetCVar then
+        return result
+    end
+    for _, name in ipairs(CVAR_WHITELIST) do
+        local ok, value = pcall(GetCVar, name)
+        if ok and type(value) == "string" then
+            result[name] = value
+        end
+    end
+    return result
+end
+
+local function ApplyCVars(source)
+    local applied = 0
+    if type(source) ~= "table" or not SetCVar then
+        return applied
+    end
+    for _, name in ipairs(CVAR_WHITELIST) do
+        local value = source[name]
+        if type(value) == "string" then
+            if pcall(SetCVar, name, value) then
+                applied = applied + 1
+            end
+        end
+    end
+    return applied
+end
+
+-- Edit Mode layouts are account-wide definitions; only the active layout
+-- choice is per character, so templates carry the layout by name.
+local function CaptureEditModeLayout()
+    if not C_EditMode or not C_EditMode.GetLayouts or not C_EditMode.GetActiveLayout then
+        return nil
+    end
+    local ok, layouts = pcall(C_EditMode.GetLayouts)
+    if not ok or type(layouts) ~= "table" then
+        return nil
+    end
+    local okActive, active = pcall(C_EditMode.GetActiveLayout)
+    if not okActive or type(active) ~= "number" then
+        return nil
+    end
+    local entry = layouts[active]
+    if type(entry) == "table" then
+        return entry.layoutName or entry.name
+    end
+    if type(entry) == "string" then
+        return entry
+    end
+    return nil
+end
+
+local function ApplyEditModeLayout(name)
+    if not name or not C_EditMode or not C_EditMode.GetLayouts or not C_EditMode.SetActiveLayout then
+        return false
+    end
+    local ok, layouts = pcall(C_EditMode.GetLayouts)
+    if not ok or type(layouts) ~= "table" then
+        return false
+    end
+    for index, entry in ipairs(layouts) do
+        local layoutName = type(entry) == "table" and (entry.layoutName or entry.name) or entry
+        if layoutName == name then
+            local applied = pcall(C_EditMode.SetActiveLayout, index)
+            return applied and true or false
+        end
+    end
+    return false
+end
+
 function Profile:Capture(sections)
     sections = sections or {}
     local result = {
@@ -208,11 +306,20 @@ function Profile:Capture(sections)
     if sections.actionBars ~= false then
         result.actionBars = CaptureActionBars()
     end
+    if sections.specBars == true and result.character.specID then
+        result.specBars = { [result.character.specID] = CaptureActionBars() }
+    end
     if sections.bindings ~= false then
         result.bindings = CaptureBindings()
     end
     if sections.macros ~= false then
         result.macros = CaptureMacros()
+    end
+    if sections.cvars ~= false then
+        result.cvars = CaptureCVars()
+    end
+    if sections.editMode ~= false then
+        result.editModeLayout = CaptureEditModeLayout()
     end
     return result
 end
@@ -244,8 +351,11 @@ local function BuildPayload(data, sections, templateInfo)
             macros = sections.macros ~= false,
         },
         actionBars = data.actionBars,
+        specBars = data.specBars,
         bindings = data.bindings,
         macros = data.macros,
+        cvars = data.cvars,
+        editModeLayout = data.editModeLayout,
         summary = summary,
     }
 end
@@ -371,6 +481,39 @@ local function SanitizeBindings(source)
     return result
 end
 
+local function SanitizeSpecBars(source)
+    local result = {}
+    if type(source) ~= "table" then
+        return result
+    end
+    local count = 0
+    for key, bars in pairs(source) do
+        local specID = tonumber(key)
+        if specID then
+            result[specID] = SanitizeActionBars(bars)
+            count = count + 1
+            if count >= 4 then
+                break
+            end
+        end
+    end
+    return result
+end
+
+local function SanitizeCVars(source)
+    local result = {}
+    if type(source) ~= "table" then
+        return result
+    end
+    for _, name in ipairs(CVAR_WHITELIST) do
+        local value = source[name]
+        if type(value) == "string" and #value <= 64 then
+            result[name] = value
+        end
+    end
+    return result
+end
+
 local function SanitizePayload(payload)
     if type(payload) ~= "table" or payload.kind ~= Profile.KIND or tonumber(payload.v) ~= Profile.VERSION then
         return nil, L.WM_PROFILE_IMPORT_BAD
@@ -380,6 +523,9 @@ local function SanitizePayload(payload)
         templateClass = type(payload.templateClass) == "string" and payload.templateClass or nil,
         templateSpecID = tonumber(payload.templateSpecID) or nil,
         isTemplate = payload.isTemplate == true,
+        specBars = SanitizeSpecBars(payload.specBars),
+        cvars = SanitizeCVars(payload.cvars),
+        editModeLayout = type(payload.editModeLayout) == "string" and #payload.editModeLayout <= 64 and payload.editModeLayout or nil,
         actionBars = SanitizeActionBars(payload.actionBars),
         bindings = SanitizeBindings(payload.bindings),
         macros = SanitizeMacros(payload.macros),
@@ -705,12 +851,29 @@ function Profile:ApplyData(data, options)
 
     local actionSummary = { applied = 0, skipped = 0, failed = 0, cleared = 0 }
     if options.actionBars ~= false then
-        actionSummary = ApplyActionBars(data.actionBars, options, macroSummary.map)
+        local barsSource = data.actionBars
+        if type(data.specBars) == "table" then
+            local specID = GetCharacterInfo().specID
+            if specID and data.specBars[specID] then
+                barsSource = data.specBars[specID]
+            end
+        end
+        actionSummary = ApplyActionBars(barsSource, options, macroSummary.map)
     end
 
     local bindingSummary = { applied = 0, skipped = 0, failed = 0, cleared = 0 }
     if options.bindings ~= false then
         bindingSummary = ApplyBindings(data.bindings, options, macroSummary.map)
+    end
+
+    local cvarApplied = 0
+    if options.cvars ~= false and data.cvars then
+        cvarApplied = ApplyCVars(data.cvars)
+    end
+
+    local editModeApplied = false
+    if options.editMode ~= false and data.editModeLayout then
+        editModeApplied = ApplyEditModeLayout(data.editModeLayout)
     end
 
     if ns.UI then
@@ -721,6 +884,8 @@ function Profile:ApplyData(data, options)
         macros = macroSummary,
         actionBars = actionSummary,
         bindings = bindingSummary,
+        cvars = cvarApplied,
+        editMode = editModeApplied,
         skipped = macroSummary.skipped + actionSummary.skipped + bindingSummary.skipped,
     }
 end
@@ -916,6 +1081,21 @@ end
 -- automatically on login (TryAutoApplyTemplate), so visiting each character
 -- once is enough to clone bars/bindings/macros everywhere.
 
+function Profile:GetPendingTemplateChars(record)
+    if not record or not record.templateClass or not ns.Roster then
+        return 0
+    end
+    local settings = self:GetSettings()
+    local applied = settings.appliedTemplates or {}
+    local count = 0
+    for _, char in ipairs(ns.Roster:GetAllCharacters()) do
+        if char.classFile == record.templateClass and applied[char.key] ~= record.id then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 function Profile:MarkAsTemplate(id)
     local record = self:GetSaved(id)
     if not record then
@@ -934,6 +1114,25 @@ function Profile:MarkAsTemplate(id)
     record.isTemplate = true
     record.templateClass = classFile
     record.templateSpecID = specID
+
+    -- Refresh spec-scoped bars/CVars/Edit Mode from the current character
+    -- when it is the template's class, so re-marking after a spec switch
+    -- accumulates that specialization's bars into the same template.
+    local current = GetCharacterInfo()
+    if current.class == classFile then
+        record.data = record.data or {}
+        record.data.specBars = record.data.specBars or {}
+        if current.specID then
+            record.data.specBars[current.specID] = CaptureActionBars()
+        end
+        record.data.cvars = CaptureCVars()
+        record.data.editModeLayout = CaptureEditModeLayout()
+    end
+
+    local pending = self:GetPendingTemplateChars(record)
+    if pending > 0 then
+        ns:Print(string.format(L.WM_PROFILE_TEMPLATE_PENDING_COUNT, pending))
+    end
     return record
 end
 
@@ -1032,6 +1231,10 @@ function Profile:SaveImportedTemplate(data)
     table.insert(saved, 1, record)
     while #saved > self.MAX_SAVED do
         table.remove(saved)
+    end
+    local pending = self:GetPendingTemplateChars(record)
+    if pending > 0 then
+        ns:Print(string.format(L.WM_PROFILE_TEMPLATE_PENDING_COUNT, pending))
     end
     return record
 end

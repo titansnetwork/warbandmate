@@ -885,6 +885,12 @@ local function CreateCharacters(panel)
                 if role then
                     infoParts[#infoParts + 1] = ns.Data:GetRoleName(role)
                 end
+                local pendingTemplate = ns.Profile and ns.Profile:GetClassTemplate(char.classFile, char.specID)
+                local appliedTemplates = ns.db and ns.db.profiles and ns.db.profiles.settings
+                    and ns.db.profiles.settings.appliedTemplates or {}
+                if pendingTemplate and appliedTemplates[char.key] ~= pendingTemplate.id then
+                    infoParts[#infoParts + 1] = L.WM_PROFILE_TEMPLATE_PENDING
+                end
                 row.info:SetText(table.concat(infoParts, " | "))
 
                 local levelText = tostring(char.level or 0)
