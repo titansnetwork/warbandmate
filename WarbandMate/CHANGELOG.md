@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.13
+
+- Character stats panel: top edge now aligns with the action bar top (falling back to bottom alignment when the bar is too low for the panel height), and the gap on its right side widened from 18px to 36px; saved panel position resets once so the new default applies
+
 ## 1.5.12
 
 - Main window now uses Blizzard's native PortraitFrameTemplate chrome (portrait medallion, centered title, built-in close button, stone border) instead of the custom flat backdrop; automatically falls back to the previous custom frame if the template is unavailable. Window opacity now fades the whole frame on the native path

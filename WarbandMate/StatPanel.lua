@@ -133,13 +133,14 @@ function StatPanel:Create()
     local settings = GetSettings()
     local height = TOP_PADDING * 2 + #ROWS * ROW_HEIGHT
 
-    -- One-time migration: the panel moved from the player frame to the left of
-    -- the main action bar and became a transparent HUD.
+    -- One-time migrations: v2 moved the panel from the player frame to the
+    -- left of the main action bar; v3 aligns its top with the action bar top
+    -- and widens the gap on its right side instead of hugging the bar.
     settings.ui = settings.ui or {}
-    if (settings.ui.panelVersion or 0) < 2 then
+    if (settings.ui.panelVersion or 0) < 3 then
         settings.ui.hud = settings.ui.hud or {}
         settings.ui.hud.statsPanel = nil
-        settings.ui.panelVersion = 2
+        settings.ui.panelVersion = 3
     end
 
     local hudState = settings.ui.hud and settings.ui.hud.statsPanel
@@ -199,18 +200,27 @@ function StatPanel:Create()
                 return true
             end,
             defaults = function()
-                local x, y = 20, 180
+                local x, y, point = 20, 180, "BOTTOMLEFT"
                 local bar = _G.MainMenuBar or _G.MainActionBar
                 if bar and bar.GetLeft and bar:IsShown() then
-                    local left, bottom = bar:GetLeft(), bar:GetBottom()
+                    local left, bottom, top = bar:GetLeft(), bar:GetBottom(), bar:GetTop()
                     local scale = bar:GetEffectiveScale() / UIParent:GetEffectiveScale()
                     if left and bottom and scale then
-                        x = left * scale - WIDTH - 18
-                        y = bottom * scale
+                        -- 36px of breathing room on the right instead of
+                        -- hugging the action bar.
+                        x = left * scale - WIDTH - 36
+                        local screenHeight = UIParent:GetHeight()
+                        if top and screenHeight and top * scale >= height + 8 then
+                            -- Top edge level with the action bar top.
+                            point = "TOPLEFT"
+                            y = top * scale - screenHeight
+                        else
+                            y = bottom * scale
+                        end
                     end
                 end
                 return {
-                    point = "BOTTOMLEFT",
+                    point = point,
                     x = x,
                     y = y,
                     width = WIDTH,
