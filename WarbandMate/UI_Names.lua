@@ -160,9 +160,9 @@ local function CreateNames(panel)
     panel.classButton:SetPoint("LEFT", panel.cultureDropdown, "RIGHT", 6, 0)
 
     panel.countText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.countText:SetPoint("TOPRIGHT", 0, -58)
-    panel.countText:SetWidth(200)
-    panel.countText:SetJustifyH("RIGHT")
+    panel.countText:SetPoint("BOTTOMLEFT", 240, 6)
+    panel.countText:SetWidth(220)
+    panel.countText:SetJustifyH("LEFT")
 
     local list = CreateFrame("Frame", nil, panel)
     list:SetPoint("TOPLEFT", 0, -86)
@@ -198,6 +198,10 @@ local function CreateNames(panel)
     panel.pageText = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.pageText:SetPoint("BOTTOMLEFT", 160, 6)
     panel.pageText:SetText("")
+
+    -- Unified pagination row: Prev | Next | Page n/m | Total n/m items.
+    panel.countText:ClearAllPoints()
+    panel.countText:SetPoint("LEFT", panel.pageText, "RIGHT", 12, 0)
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 240, -86)
@@ -314,7 +318,7 @@ local function CreateNames(panel)
             self.page = 1
         end
 
-        self.countText:SetText(string.format(L.WM_NAMES_RESULTS, #entries))
+        self.countText:SetText(string.format(L.WM_SHARED_TOTAL_OF, #entries, #(ns.Names.entries or {})))
         self.pageText:SetText(string.format(L.WM_SHARED_PAGE_OF, self.page, pageCount))
         self.prev:SetEnabled(self.page > 1)
         self.next:SetEnabled(self.page < pageCount)

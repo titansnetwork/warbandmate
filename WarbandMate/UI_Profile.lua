@@ -494,6 +494,10 @@ local function CreateSavedPage(host)
     page.pageText:SetPoint("BOTTOMLEFT", 160, 6)
     page.pageText:SetText("")
 
+    page.totalText = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    page.totalText:SetPoint("LEFT", page.pageText, "RIGHT", 12, 0)
+    page.totalText:SetText("")
+
     local detail = CreateFrame("Frame", nil, page, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 480, -28)
     detail:SetSize(468, 426)
@@ -601,6 +605,7 @@ local function CreateSavedPage(host)
         end
 
         self.pageText:SetText(string.format(L.WM_SHARED_PAGE_OF, self.page, pageCount))
+        self.totalText:SetText(string.format(L.WM_SHARED_TOTAL_OF, #saved, #saved))
         self.prev:SetEnabled(self.page > 1)
         self.next:SetEnabled(self.page < pageCount)
 
@@ -661,7 +666,7 @@ local function CreateBackupsPage(host)
 
     local list = CreateFrame("Frame", nil, page)
     list:SetPoint("TOPLEFT", 0, -88)
-    list:SetSize(450, 366)
+    list:SetSize(468, 366)
     page.list = list
 
     page.rows = {}
@@ -694,9 +699,13 @@ local function CreateBackupsPage(host)
     page.pageText:SetPoint("BOTTOMLEFT", 160, 6)
     page.pageText:SetText("")
 
+    page.totalText = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    page.totalText:SetPoint("LEFT", page.pageText, "RIGHT", 12, 0)
+    page.totalText:SetText("")
+
     local detail = CreateFrame("Frame", nil, page, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 480, -88)
-    detail:SetSize(450, 366)
+    detail:SetSize(468, 366)
     detail:SetBackdrop(PROFILE_BACKDROP)
     page.detail = detail
 
@@ -788,6 +797,7 @@ local function CreateBackupsPage(host)
         end
 
         self.pageText:SetText(string.format(L.WM_SHARED_PAGE_OF, self.page, pageCount))
+        self.totalText:SetText(string.format(L.WM_SHARED_TOTAL_OF, #backups, #backups))
         self.prev:SetEnabled(self.page > 1)
         self.next:SetEnabled(self.page < pageCount)
 

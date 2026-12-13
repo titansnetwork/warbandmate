@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.17
+
+- Pagination unified on one row everywhere (Characters, Activities, Names, Profile saved/backups lists): Prev | Next | Page n/m | Total n/m items; counts moved out of assorted corners into the pagination row
+
 ## 1.5.16
 
 - Sub-tab scrolling is now per page: switching sub-tabs in the Characters/Professions hubs and Activities categories saves and restores each sub-page's own scroll offset instead of carrying one module-level offset (which could leave the new page scrolled out of view)

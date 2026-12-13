@@ -172,9 +172,9 @@ local function CreateMacros(panel)
     panel.onlyCurrentCheck:SetPoint("TOPLEFT", 0, -80)
 
     panel.countText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.countText:SetPoint("TOPRIGHT", 0, -86)
+    panel.countText:SetPoint("BOTTOMLEFT", 240, 6)
     panel.countText:SetWidth(220)
-    panel.countText:SetJustifyH("RIGHT")
+    panel.countText:SetJustifyH("LEFT")
 
     local list = CreateFrame("Frame", nil, panel)
     list:SetPoint("TOPLEFT", 0, -114)
@@ -210,6 +210,10 @@ local function CreateMacros(panel)
     panel.pageText = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.pageText:SetPoint("BOTTOMLEFT", 160, 6)
     panel.pageText:SetText("")
+
+    -- Unified pagination row: Prev | Next | Page n/m | Total n/m items.
+    panel.countText:ClearAllPoints()
+    panel.countText:SetPoint("LEFT", panel.pageText, "RIGHT", 12, 0)
 
     -- Left list : right detail = 1 : 3 of the content width.
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
@@ -349,7 +353,7 @@ local function CreateMacros(panel)
         self.classDropdown:SetEnabled(not self.onlyCurrent)
         self.specDropdown:SetEnabled(not self.onlyCurrent)
         self.onlyCurrentCheck:SetChecked(self.onlyCurrent)
-        self.countText:SetText(string.format(L.WM_MACROS_RESULTS, #self.entries))
+        self.countText:SetText(string.format(L.WM_SHARED_TOTAL_OF, #self.entries, #(ns.Macros.entries or {})))
     end
 
     function panel:UpdateDetail(entry)

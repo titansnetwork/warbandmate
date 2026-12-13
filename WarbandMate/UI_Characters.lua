@@ -330,6 +330,10 @@ local function CreateCharacters(panel)
     panel.pageText:SetPoint("BOTTOMLEFT", 160, 6)
     panel.pageText:SetText("")
 
+    -- Unified pagination row: Prev | Next | Page n/m | Total n/m items.
+    panel.showing:ClearAllPoints()
+    panel.showing:SetPoint("LEFT", panel.pageText, "RIGHT", 12, 0)
+
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 480, 0)
     detail:SetSize(468, 479)
@@ -858,7 +862,7 @@ local function CreateCharacters(panel)
         self.pageText:SetText(string.format(L.WM_SHARED_PAGE_OF, self.page, pageCount))
         self.prev:SetEnabled(self.page > 1)
         self.next:SetEnabled(self.page < pageCount)
-        self.showing:SetText(string.format(L.WM_CHARACTERS_SHOWING, #chars, total))
+        self.showing:SetText(string.format(L.WM_SHARED_TOTAL_OF, #chars, total))
 
         local factionLabel = self.factionFilter == "All" and L.WM_CHARACTERS_FACTION_ALL or ns.Data:GetFactionName(self.factionFilter)
         self.factionButton:SetText(string.format("%s: %s", L.WM_CHARACTERS_FILTER_FACTION, factionLabel))

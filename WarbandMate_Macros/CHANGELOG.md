@@ -2,6 +2,10 @@
 
 Older changes are listed in `WarbandMate/CHANGELOG.md`.
 
+## 1.1.6
+
+- Result count moved into the unified pagination row as Total n/m items
+
 ## 1.1.5
 
 - Columns snapped to the exact 12-grid 3+9 span (228px list / 708px detail)

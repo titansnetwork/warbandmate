@@ -320,6 +320,10 @@ local function CreateActivities(panel)
     panel.pageText:SetPoint("BOTTOMLEFT", 160, 6)
     panel.pageText:SetText("")
 
+    panel.totalText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    panel.totalText:SetPoint("LEFT", panel.pageText, "RIGHT", 12, 0)
+    panel.totalText:SetText("")
+
     panel.nextUp = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.nextUp:SetPoint("BOTTOMLEFT", 0, 34)
     panel.nextUp:SetWidth(900)
@@ -348,6 +352,7 @@ local function CreateActivities(panel)
         end
 
         self.pageText:SetText(string.format(L.WM_SHARED_PAGE_OF, category.page, pageCount))
+        self.totalText:SetText(string.format(L.WM_SHARED_TOTAL_OF, #chars, #chars))
         self.prev:SetEnabled(category.page > 1)
         self.next:SetEnabled(category.page < pageCount)
 
