@@ -186,7 +186,7 @@ local function CreateCharacters(panel)
 
     local list = CreateFrame("Frame", nil, panel)
     list:SetPoint("TOPLEFT", 0, 0)
-    list:SetSize(430, 505)
+    list:SetSize(430, 479)
     panel.list = list
 
     local title = list:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
@@ -323,7 +323,7 @@ local function CreateCharacters(panel)
     end
 
     panel.rows = {}
-    for index = 1, 10 do
+    for index = 1, 9 do
         panel.rows[index] = CreateCharacterRow(list, index)
     end
 
@@ -351,7 +351,7 @@ local function CreateCharacters(panel)
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 450, 0)
-    detail:SetSize(490, 505)
+    detail:SetSize(490, 479)
     detail:SetBackdrop(DETAIL_BACKDROP)
     panel.detail = detail
 
@@ -402,7 +402,7 @@ local function CreateCharacters(panel)
     local function CreateDetailScroll(contentHeight)
         local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
         scroll:SetPoint("TOPLEFT", 14, -118)
-        scroll:SetSize(462, 370)
+        scroll:SetSize(462, 352)
         scroll:EnableMouseWheel(true)
         local content = CreateFrame("Frame", nil, scroll)
         content:SetSize(440, contentHeight)
@@ -549,7 +549,7 @@ local function CreateCharacters(panel)
     panel.deleteButton = deleteButton
 
     panel.page = 1
-    panel.pageSize = 10
+    panel.pageSize = 9
 
     function panel:SaveView()
         local settings = ns.db and ns.db.settings
@@ -997,4 +997,84 @@ local function CreateCharacters(panel)
     panel:Refresh()
 end
 
-ns.UI:RegisterTab("characters", L.WM_UI_TAB_CHARACTERS, CreateCharacters)
+-- Characters hub: Overview, character list and name recommendations used to
+-- be three top-level tabs; they are now sub-tabs of the Character module,
+-- defaulting to the overview. The sub-pages keep their own builders and
+-- refresh through their frames' OnShow handlers.
+local function CreateCharactersHub(panel)
+    ns.UI.CharactersHub = panel
+
+    local subTabs = {
+        { key = "overview", label = L.WM_HUB_TAB_OVERVIEW, create = function(frame)
+            if ns.UI.CreateOverviewPanel then
+                ns.UI.CreateOverviewPanel(frame)
+            end
+        end },
+        { key = "characters", label = L.WM_HUB_TAB_LIST, create = CreateCharacters },
+        { key = "names", label = L.WM_HUB_TAB_NAMES, create = function(frame)
+            if ns.UI.CreateNamesPanel then
+                ns.UI.CreateNamesPanel(frame)
+            end
+        end },
+    }
+
+    panel.subFrames = {}
+    panel.subButtons = {}
+
+    local previous
+    for _, sub in ipairs(subTabs) do
+        local button = ns.UI:CreateButton(panel, sub.label, 110, 22, function()
+            panel:SelectSubTab(sub.key)
+        end)
+        if previous then
+            button:SetPoint("LEFT", previous, "RIGHT", 8, 0)
+        else
+            button:SetPoint("TOPLEFT", 0, 0)
+        end
+        panel.subButtons[sub.key] = button
+        previous = button
+
+        local frame = CreateFrame("Frame", nil, panel)
+        frame:SetPoint("TOPLEFT", 0, -28)
+        frame:SetSize(948, 486)
+        frame:Hide()
+        sub.create(frame)
+        panel.subFrames[sub.key] = frame
+    end
+
+    function panel:SelectSubTab(key)
+        self.activeSubTab = key
+        for subKey, frame in pairs(self.subFrames) do
+            frame:SetShown(subKey == key)
+        end
+        for subKey, button in pairs(self.subButtons) do
+            button:SetButtonState(subKey == key and "PUSHED" or "NORMAL")
+        end
+        local frame = self.subFrames[key]
+        if frame and frame.refresh then
+            ns:SafeCall("characters:subtab:" .. key, frame.refresh, frame)
+        end
+    end
+
+    panel.refresh = function(self)
+        local frame = self.subFrames and self.subFrames[self.activeSubTab or "overview"]
+        if frame and frame.refresh then
+            frame.refresh(frame)
+        end
+    end
+
+    panel:SetScript("OnShow", function(self)
+        self:SelectSubTab(self.activeSubTab or "overview")
+    end)
+
+    panel:SelectSubTab("overview")
+end
+
+function ns.UI:SelectCharactersSubTab(key)
+    local hub = ns.UI.CharactersHub
+    if hub and hub.SelectSubTab then
+        hub:SelectSubTab(key)
+    end
+end
+
+ns.UI:RegisterTab("characters", L.WM_UI_TAB_CHARACTERS, CreateCharactersHub)

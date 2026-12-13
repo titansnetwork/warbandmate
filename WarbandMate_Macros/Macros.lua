@@ -21,6 +21,172 @@ Macros.categories = {
 Macros.specs = ns.Data.specs
 Macros.specByID = ns.Data.specByID
 
+-- Macro bodies are stored with English spell names. On a zhCN client those
+-- names do not resolve, so at display/copy time they are rewritten to the
+-- client's localized spell names through this English-name -> spell-ID map
+-- (longest names first so e.g. "Cleanse Spirit" wins over "Cleanse").
+local SPELL_IDS = {
+    ["Pummel"] = 6552,
+    ["Rebuke"] = 96231,
+    ["Kick"] = 1766,
+    ["Counterspell"] = 2139,
+    ["Mind Freeze"] = 47528,
+    ["Wind Shear"] = 57994,
+    ["Spear Hand Strike"] = 116705,
+    ["Spell Lock"] = 200174,
+    ["Silence"] = 15487,
+    ["Disrupt"] = 183752,
+    ["Quell"] = 351338,
+    ["Muzzle"] = 207777,
+    ["Skull Bash"] = 106839,
+    ["Solar Beam"] = 78675,
+    ["Blood Fury"] = 20572,
+    ["Berserking"] = 26297,
+    ["Arcane Torrent"] = 25046,
+    ["Escape Artist"] = 20589,
+    ["Stoneform"] = 20594,
+    ["Shadowmeld"] = 20580,
+    ["Rocket Jump"] = 69070,
+    ["Darkflight"] = 68992,
+    ["Gift of the Naaru"] = 59543,
+    ["War Stomp"] = 20549,
+    ["Quaking Palm"] = 107079,
+    ["Haymaker"] = 291944,
+    ["Fireblood"] = 265221,
+    ["Ancestral Call"] = 274738,
+    ["Bag of Tricks"] = 312411,
+    ["Will of the Forsaken"] = 7744,
+    ["Light's Judgment"] = 255647,
+    ["Spatial Rift"] = 256948,
+    ["Avatar"] = 107574,
+    ["Colossus Smash"] = 167105,
+    ["Recklessness"] = 1719,
+    ["Warbreaker"] = 209803,
+    ["Shield Wall"] = 871,
+    ["Avenging Wrath"] = 31884,
+    ["Crusade"] = 231895,
+    ["Divine Toll"] = 375576,
+    ["Holy Light"] = 82326,
+    ["Cleanse"] = 4987,
+    ["Flash Heal"] = 2061,
+    ["Icy Veins"] = 12472,
+    ["Pillar of Frost"] = 51271,
+    ["Combustion"] = 190319,
+    ["Living Flame"] = 172863,
+    ["Arcane Pulse"] = 120954,
+    ["Shadow Blades"] = 121471,
+    ["Adrenaline Rush"] = 13750,
+    ["Vendetta"] = 79140,
+    ["Vanish"] = 1856,
+    ["Cloak of Shadows"] = 31224,
+    ["Berserk"] = 50334,
+    ["Celestial Alignment"] = 194223,
+    ["Incarnation: Chosen of Elune"] = 102543,
+    ["Incarnation: Guardian of Ursoc"] = 102558,
+    ["Incarnation: King of the Jungle"] = 102560,
+    ["Bestial Wrath"] = 19574,
+    ["Trueshot"] = 288613,
+    ["Survival Instincts"] = 61336,
+    ["Feign Death"] = 5384,
+    ["Feral Spirit"] = 51533,
+    ["Stormkeeper"] = 191634,
+    ["Storm, Earth, and Fire"] = 137639,
+    ["Invoke Xuen, the White Tiger"] = 123904,
+    ["Invoke Yu'lon, the Jade Serpent"] = 123945,
+    ["Invoke Niuzao, the Black Ox"] = 123551,
+    ["Touch of Karma"] = 122470,
+    ["Vivify"] = 116670,
+    ["Detox"] = 218164,
+    ["Cleanse Spirit"] = 51886,
+    ["Purify"] = 527,
+    ["Remove Curse"] = 475,
+    ["Riptide"] = 61295,
+    ["Rejuvenation"] = 774,
+    ["Nature's Cure"] = 88423,
+    ["Dark Ascension"] = 191034,
+    ["Void Eruption"] = 228260,
+    ["Summon Darkglare"] = 205180,
+    ["Summon Infernal"] = 1122,
+    ["Summon Demonic Tyrant"] = 265187,
+    ["Dancing Rune Weapon"] = 49028,
+    ["Dark Transformation"] = 63560,
+    ["Icebound Fortitude"] = 48792,
+    ["Blur"] = 198589,
+    ["Power Infusion"] = 10060,
+    ["Ascendance"] = 114050,
+}
+
+local sortedSpellNames = nil
+local function GetSortedSpellNames()
+    if sortedSpellNames then
+        return sortedSpellNames
+    end
+    sortedSpellNames = {}
+    for name in pairs(SPELL_IDS) do
+        sortedSpellNames[#sortedSpellNames + 1] = name
+    end
+    table.sort(sortedSpellNames, function(a, b)
+        return #a > #b
+    end)
+    return sortedSpellNames
+end
+
+local function ReplacePlain(text, from, to)
+    local parts = {}
+    local pos = 1
+    while true do
+        local startPos = text:find(from, pos, true)
+        if not startPos then
+            parts[#parts + 1] = text:sub(pos)
+            break
+        end
+        parts[#parts + 1] = text:sub(pos, startPos - 1)
+        parts[#parts + 1] = to
+        pos = startPos + #from
+    end
+    return table.concat(parts)
+end
+
+local function LocalizedSpellName(english)
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, name = pcall(C_Spell.GetSpellName, SPELL_IDS[english])
+        if ok and type(name) == "string" and name ~= "" then
+            return name
+        end
+    end
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, english)
+        if ok and type(info) == "table" and type(info.name) == "string" and info.name ~= "" then
+            return info.name
+        end
+    end
+    return nil
+end
+
+-- Body text as shown/copied/created on this client: spell names localized
+-- for zhCN, untouched otherwise. The stored body is never mutated.
+function Macros:GetBodyText(entry)
+    local body = entry and entry.body or ""
+    if GetLocale() ~= "zhCN" or body == "" then
+        return body
+    end
+    for _, english in ipairs(GetSortedSpellNames()) do
+        if body:find(english, 1, true) then
+            local localized = LocalizedSpellName(english)
+            if localized and localized ~= english then
+                body = ReplacePlain(body, english, localized)
+            end
+        end
+    end
+    if body:find("Hearthstone", 1, true) and C_Item and C_Item.GetItemInfo then
+        local ok, itemName = pcall(C_Item.GetItemInfo, 6948)
+        if ok and type(itemName) == "string" and itemName ~= "" then
+            body = ReplacePlain(body, "Hearthstone", itemName)
+        end
+    end
+    return body
+end
+
 Macros.entries = {
     {
         id = "stopcast",

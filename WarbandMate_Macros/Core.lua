@@ -1,6 +1,6 @@
 local addonName, ns = ...
 
-ns.version = "1.1.3"
+ns.version = "1.1.4"
 
 ns.Data = WarbandMateAPI.Data
 ns.UI = WarbandMateAPI:GetUI()

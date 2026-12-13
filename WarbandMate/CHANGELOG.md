@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.11
+
+- Overview, Characters and Names merged into the Character module as sub-tabs （总览 / 角色列表 / 命名推荐）, defaulting to Overview; `/wm tab overview|list|names` routes to the matching sub-tab
+- Activities split into official categories （地下堡 / 世界任务 / 地下城 / 团队副本 / 每周宝库）, each listing every character with item level, weekly checkboxes, vault progress, reward item level, claimable state and lockout summaries
+
 ## 1.5.10
 
 - Overview: fixed stat and class-count values sitting half a panel too low (center "RIGHT" anchor used with a y offset; now top-right anchored like their labels)

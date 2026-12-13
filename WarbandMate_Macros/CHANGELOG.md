@@ -2,6 +2,11 @@
 
 Older changes are listed in `WarbandMate/CHANGELOG.md`.
 
+## 1.1.4
+
+- Layout is now 1:3 (narrow list, wide detail); the macro body uses a widened fixed-height box
+- On zhCN clients, macro bodies rewrite English spell names to the client's Chinese spell names via a spell-ID map (unmapped spells keep their English name)
+
 ## 1.1.3
 
 - Tab declared in the Interface group for the grouped tab strip and ESC page order

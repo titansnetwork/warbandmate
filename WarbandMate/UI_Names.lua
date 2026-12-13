@@ -391,4 +391,4 @@ local function CreateNames(panel)
     panel:Refresh()
 end
 
-ns.UI:RegisterTab("names", L.WM_UI_TAB_NAMES, CreateNames)
+ns.UI.CreateNamesPanel = CreateNames

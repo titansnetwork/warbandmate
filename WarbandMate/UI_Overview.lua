@@ -20,7 +20,7 @@ end
 local function CreateOverview(panel)
     local left = CreateFrame("Frame", nil, panel)
     left:SetPoint("TOPLEFT", 0, 0)
-    left:SetSize(300, 505)
+    left:SetSize(300, 479)
     panel.left = left
 
     local title = left:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
@@ -321,4 +321,4 @@ local function CreateOverview(panel)
     panel.refresh(panel)
 end
 
-ns.UI:RegisterTab("overview", L.WM_UI_TAB_OVERVIEW, CreateOverview)
+ns.UI.CreateOverviewPanel = CreateOverview

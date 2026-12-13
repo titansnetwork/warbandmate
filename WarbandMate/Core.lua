@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 ns.name = addonName
-ns.version = "1.5.10"
+ns.version = "1.5.11"
 ns.errorCommand = "/wm errors"
 ns.API = { version = 2, pluginVersion = 3 }
 ns.API.ErrorLog = ns.ErrorLog
@@ -577,11 +577,17 @@ ns:RegisterCommand("options", {
 })
 
 ns:RegisterCommand("tab", {
-    usage = "/wm tab <overview|characters|activities|names|macros|profile|sync|enhance>",
+    usage = "/wm tab <characters|activities|macros|profile|sync|overview|list|names>",
     help = ns.L.WM_COMMANDS_TAB,
     run = function(rest)
         local id = strtrim(rest or ""):lower()
-        if ns.UI and id ~= "" and ns.UI.tabs[id] then
+        if ns.UI and (id == "overview" or id == "list" or id == "names") then
+            -- Overview/Names are sub-tabs of the Characters hub now.
+            ns.UI:ShowTab("characters")
+            if ns.UI.SelectCharactersSubTab then
+                ns.UI:SelectCharactersSubTab(id == "list" and "characters" or id)
+            end
+        elseif ns.UI and id ~= "" and ns.UI.tabs[id] then
             ns.UI:ShowTab(id)
         else
             ns:PrintHelp()

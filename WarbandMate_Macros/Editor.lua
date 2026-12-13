@@ -331,7 +331,7 @@ function Editor:Open(entry)
 
     self.entry = entry
     self.nameBox:SetText(entry and ns.Macros:GetMacroName(entry) or "")
-    self.bodyBox:SetText(entry and entry.body or "")
+    self.bodyBox:SetText(ns.Macros:GetBodyText(entry))
     self:UpdateText(self.bodyBox:GetText())
     self:ApplyPosition()
     frame:Show()

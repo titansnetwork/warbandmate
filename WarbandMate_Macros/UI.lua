@@ -44,7 +44,7 @@ end
 
 local function CreateMacroRow(parent, index)
     local row = CreateFrame("Button", nil, parent)
-    row:SetSize(500, 32)
+    row:SetSize(237, 32)
     row:SetPoint("TOPLEFT", 0, -(index - 1) * 34)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
@@ -54,19 +54,21 @@ local function CreateMacroRow(parent, index)
 
     local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     name:SetPoint("TOPLEFT", 8, -4)
-    name:SetWidth(200)
+    name:SetWidth(128)
+    name:SetWordWrap(false)
     name:SetJustifyH("LEFT")
     row.name = name
 
     local category = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     category:SetPoint("TOPRIGHT", -8, -4)
-    category:SetWidth(180)
+    category:SetWidth(96)
     category:SetJustifyH("RIGHT")
     row.category = category
 
     local tags = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     tags:SetPoint("TOPLEFT", 8, -18)
-    tags:SetWidth(340)
+    tags:SetWidth(221)
+    tags:SetWordWrap(false)
     tags:SetJustifyH("LEFT")
     row.tags = tags
 
@@ -176,7 +178,7 @@ local function CreateMacros(panel)
 
     local list = CreateFrame("Frame", nil, panel)
     list:SetPoint("TOPLEFT", 0, -114)
-    list:SetSize(500, 364)
+    list:SetSize(237, 364)
     panel.list = list
 
     panel.rows = {}
@@ -209,15 +211,16 @@ local function CreateMacros(panel)
     panel.pageText:SetPoint("BOTTOMLEFT", 160, 6)
     panel.pageText:SetText("")
 
+    -- Left list : right detail = 1 : 3 of the content width.
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    detail:SetPoint("TOPLEFT", 520, -114)
-    detail:SetSize(420, 364)
+    detail:SetPoint("TOPLEFT", 249, -114)
+    detail:SetSize(699, 364)
     detail:SetBackdrop(MACRO_BACKDROP)
     panel.detail = detail
 
     panel.detailEmpty = detail:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     panel.detailEmpty:SetPoint("CENTER", 0, 20)
-    panel.detailEmpty:SetWidth(360)
+    panel.detailEmpty:SetWidth(640)
     panel.detailEmpty:SetJustifyH("CENTER")
     panel.detailEmpty:SetText(L.WM_MACROS_SELECT)
 
@@ -227,24 +230,24 @@ local function CreateMacros(panel)
 
     panel.detailName = content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     panel.detailName:SetPoint("TOPLEFT", 14, -14)
-    panel.detailName:SetWidth(392)
+    panel.detailName:SetWidth(671)
     panel.detailName:SetJustifyH("LEFT")
 
     panel.detailTags = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.detailTags:SetPoint("TOPLEFT", 14, -40)
-    panel.detailTags:SetWidth(392)
+    panel.detailTags:SetWidth(671)
     panel.detailTags:SetJustifyH("LEFT")
 
     panel.detailDescription = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.detailDescription:SetPoint("TOPLEFT", 14, -62)
-    panel.detailDescription:SetWidth(392)
+    panel.detailDescription:SetWidth(671)
     panel.detailDescription:SetJustifyH("LEFT")
 
     local bodyLabel = content:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     bodyLabel:SetPoint("TOPLEFT", 14, -108)
     bodyLabel:SetText(L.WM_MACROS_BODY_LABEL)
 
-    panel.bodyBox = CreateBodyBox(content, 14, -126, 392, 150)
+    panel.bodyBox = CreateBodyBox(content, 14, -126, 671, 150)
 
     panel.bodyCount = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.bodyCount:SetPoint("TOPRIGHT", -14, -108)
@@ -269,13 +272,13 @@ local function CreateMacros(panel)
 
     panel.detailNotes = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.detailNotes:SetPoint("TOPLEFT", 14, -304)
-    panel.detailNotes:SetWidth(392)
+    panel.detailNotes:SetWidth(671)
     panel.detailNotes:SetJustifyH("LEFT")
 
     panel.copyButton = ns.UI:CreateButton(content, L.WM_MACROS_COPY, 100, 22, function()
         local entry = panel.selected
         if entry then
-            ns:CopyText(entry.body or "")
+            ns:CopyText(ns.Macros:GetBodyText(entry) or "")
             ns:Print(L.WM_MACROS_COPIED)
         end
     end)
@@ -361,7 +364,7 @@ local function CreateMacros(panel)
         self.detailName:SetText(entry.name)
         self.detailTags:SetText(self:FormatTags(entry))
         self.detailDescription:SetText(entry.description or "")
-        self.bodyBox:SetText(entry.body or "")
+        self.bodyBox:SetText(ns.Macros:GetBodyText(entry))
         self:UpdateBodyCount()
         self.bodyBox:SetCursorPosition(0)
         self.detailNotes:SetText(entry.notes or "")
