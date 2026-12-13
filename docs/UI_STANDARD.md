@@ -40,6 +40,8 @@
 规则：
 
 - 页面标题在 `(0, 0)`；副标题用 `secondary`，距标题 26px（`-26`）；
+- 顶级页面用 `pageTitle`；Hub 子页面不重复大标题，其首个标题统一用
+  `sectionTitle`（金色小字）；页内块标题用 `subTitle`（白色 Normal）；
 - 小节标题金色小字 + 同宽 1px 分隔线（白 alpha 0.14），小节间距 18px（含标题行）；
 - 同一列表内主标题用 `bodyStrong`、次行用 `body`/`secondary`，禁止同行混字号；
 - 状态色统一：好/完成 `(0.4, 1, 0.6)`、警告 `(1, 0.82, 0.2)`、错误/失败 `(1, 0.35, 0.35)`、
@@ -78,6 +80,7 @@
 |---|---|
 | 主窗口外框 | 原生 `PortraitFrameTemplate`（唯一实现，无回退） |
 | 选项卡 | 原生 `PanelTabButtonTemplate`（唯一实现）；选中态用模板选中样式 + 金色标签 |
+| 子选项卡 | 同上原生模板，经 `UI:CreateSubTabButton` 创建，与主选项卡样式一致 |
 | 按钮 | 原生 `UIPanelButtonTemplate` |
 | 下拉框 | 原生 `UIDropDownMenuTemplate`（唯一实现） |
 | 滚动条 | 原生 `UIPanelScrollFrameTemplate`（全局唯一外层滚动 + 页内详情滚动） |

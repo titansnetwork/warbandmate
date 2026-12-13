@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+
+- Sub-page title uses the standard section-title style
+
 ## 1.0.4
 
 - Recipe list is now a native scrolling list instead of a fixed 12-row window

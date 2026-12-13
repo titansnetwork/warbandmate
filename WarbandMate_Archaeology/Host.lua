@@ -11,8 +11,7 @@ local function CreateArchaeologyTab(panel)
         return
     end
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 0, 0)
+    local title = hostUI:MakeLabel(panel, "sectionTitle", 0, 0)
     title:SetText(L.WM_ARCH_TITLE)
 
     panel.summary = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")

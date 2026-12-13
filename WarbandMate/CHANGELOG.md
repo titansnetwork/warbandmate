@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.28
+
+- Unified tab components: hub sub-tabs and detail tabs now use the same native PanelTabButtonTemplate as the main strip via UI:CreateSubTabButton, with gold selected labels
+- Hub sub-page headings unified to sectionTitle gold small (overview/list/names/sync/profile pages); overview stat values anchored to a fixed 268px measure instead of the column edge, labels/values on standard tokens
+
 ## 1.5.27
 
 - Characters hub absorbs Profiles, Data Sync and Gold as sub-tabs （总览/列表/命名推荐/配置文件/数据同步/金币）; top-level tabs for them removed, commands route to hub sub-tabs

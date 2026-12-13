@@ -72,7 +72,7 @@ local function CreateNames(panel)
     panel.pageSize = nil
     panel.selected = nil
 
-    local title = ns.UI:MakeLabel(panel, "pageTitle", 0, 0)
+    local title = ns.UI:MakeLabel(panel, "sectionTitle", 0, 0)
     title:SetText(L.WM_NAMES_TITLE)
 
     local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")

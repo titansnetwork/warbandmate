@@ -606,6 +606,22 @@ function UI:HighlightTabButton(button, active)
     end
 end
 
+-- Hub sub-tab button: the same native tab template as the main strip, so
+-- every level of tabs looks identical. Width follows the label.
+function UI:CreateSubTabButton(parent, label, onClick)
+    local button = CreateFrame("Button", nil, parent, "PanelTabButtonTemplate")
+    if button.Text and button.Text.SetText then
+        button.Text:SetText(label)
+    else
+        button:SetText(label)
+    end
+    button:SetScript("OnClick", onClick)
+    if PanelTemplates_TabResize then
+        PanelTemplates_TabResize(button, 28, 76, 220)
+    end
+    return button
+end
+
 function UI:CreateTabButton(tab)
     if not self.tabHolder or self.tabButtons[tab.id] then
         return

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.11
+
+- Tab title uses the standard section-title style
+
 ## 1.2.10
 
 - Settings registration uses the host native settings API only; canvas/legacy ESC registration fallbacks removed (standalone window unchanged)

@@ -19,7 +19,7 @@ end
 local function CreateSync(panel)
     ns.UI.Sync = panel
 
-    local title = ns.UI:MakeLabel(panel, "pageTitle", 0, 0)
+    local title = ns.UI:MakeLabel(panel, "sectionTitle", 0, 0)
     title:SetText(L.WM_SYNC_SYNC_TITLE)
 
     local help = ns.UI:MakeLabel(panel, "secondary", 0, -28)

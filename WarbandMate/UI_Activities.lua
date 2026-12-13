@@ -198,7 +198,7 @@ local function CreateActivities(panel)
 
     local previousButton
     for _, category in ipairs(categories) do
-        local button = ns.UI:CreateButton(panel, category.label, 118, 22, function()
+        local button = ns.UI:CreateSubTabButton(panel, category.label, function()
             panel:SelectCategory(category.key, true)
         end)
         if previousButton then
@@ -211,7 +211,7 @@ local function CreateActivities(panel)
     end
 
     panel.summary = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.summary:SetPoint("TOPLEFT", 0, -58)
+    panel.summary:SetPoint("TOPLEFT", 0, -66)
     panel.summary:SetWidth(900)
     panel.summary:SetJustifyH("LEFT")
 
@@ -281,8 +281,8 @@ local function CreateActivities(panel)
 
     for _, category in ipairs(categories) do
         local frame = CreateFrame("Frame", nil, panel)
-        frame:SetPoint("TOPLEFT", 0, -82)
-        frame:SetSize(940, 424)
+        frame:SetPoint("TOPLEFT", 0, -90)
+        frame:SetSize(940, 416)
         frame:Hide()
         category.frame = frame
         category.rows = {}

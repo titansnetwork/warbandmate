@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+
+- Sub-page title uses the standard section-title style
+
 ## 1.0.4
 
 - Tab is now a sub-tab of the host Characters module; ledger list is a native scrolling list

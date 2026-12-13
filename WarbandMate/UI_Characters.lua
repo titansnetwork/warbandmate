@@ -189,7 +189,7 @@ local function CreateCharacters(panel)
     list:SetSize(468, 479)
     panel.list = list
 
-    local title = ns.UI:MakeLabel(list, "pageTitle", 0, 0)
+    local title = ns.UI:MakeLabel(list, "sectionTitle", 0, 0)
     title:SetText(L.WM_UI_TAB_CHARACTERS)
 
     panel.factionButton = ns.UI:CreateDropdown(list, 138, function()
@@ -366,13 +366,13 @@ local function CreateCharacters(panel)
     panel.favoriteButton:SetPoint("TOPRIGHT", -14, -38)
     panel.favoriteButton:Hide()
 
-    local infoButton = ns.UI:CreateButton(detail, L.WM_CHARACTERS_TAB_INFO, 84, 22, function()
+    local infoButton = ns.UI:CreateSubTabButton(detail, L.WM_CHARACTERS_TAB_INFO, function()
         panel:SelectDetailTab("info")
     end)
-    infoButton:SetPoint("TOPLEFT", 14, -88)
+    infoButton:SetPoint("TOPLEFT", 14, -84)
     panel.infoButton = infoButton
 
-    local snapshotButton = ns.UI:CreateButton(detail, L.WM_CHARACTERS_TAB_SNAPSHOT, 84, 22, function()
+    local snapshotButton = ns.UI:CreateSubTabButton(detail, L.WM_CHARACTERS_TAB_SNAPSHOT, function()
         panel:SelectDetailTab("snapshot")
     end)
     snapshotButton:SetPoint("LEFT", infoButton, "RIGHT", 6, 0)
@@ -970,7 +970,7 @@ local function CreateCharactersHub(panel)
 
     local previous
     for _, sub in ipairs(subTabs) do
-        local button = ns.UI:CreateButton(panel, sub.label, 110, 22, function()
+        local button = ns.UI:CreateSubTabButton(panel, sub.label, function()
             panel:SelectSubTab(sub.key, true)
         end)
         if previous then
@@ -982,8 +982,8 @@ local function CreateCharactersHub(panel)
         previous = button
 
         local frame = CreateFrame("Frame", nil, panel)
-        frame:SetPoint("TOPLEFT", 0, -28)
-        frame:SetSize(948, 486)
+        frame:SetPoint("TOPLEFT", 0, -36)
+        frame:SetSize(948, 478)
         frame:Hide()
         sub.create(frame)
         panel.subFrames[sub.key] = frame

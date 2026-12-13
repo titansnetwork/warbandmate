@@ -2,7 +2,7 @@
 ## Title: CookingMate |cff00ff98烹饪助手|r
 ## Notes: 烹饪配方浏览、材料清单、可制作数量与技能信息。
 ## Author: Jason
-## Version: 1.0.4
+## Version: 1.0.5
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
 ## SavedVariables: WarbandMate_CookingDB
 ## Dependencies: WarbandMate

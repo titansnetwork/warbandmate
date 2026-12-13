@@ -43,7 +43,7 @@ local function CreateProfessionsHub(panel)
 
     local previous
     for _, sub in ipairs(CollectSubTabs()) do
-        local button = ns.UI:CreateButton(panel, sub.label, 110, 22, function()
+        local button = ns.UI:CreateSubTabButton(panel, sub.label, function()
             panel:SelectSubTab(sub.key, true)
         end)
         if previous then
@@ -55,8 +55,8 @@ local function CreateProfessionsHub(panel)
         previous = button
 
         local frame = CreateFrame("Frame", nil, panel)
-        frame:SetPoint("TOPLEFT", 0, -28)
-        frame:SetSize(948, 486)
+        frame:SetPoint("TOPLEFT", 0, -36)
+        frame:SetSize(948, 478)
         frame:Hide()
         ns:SafeCall("professions:subtab:" .. sub.key, sub.create, frame)
         panel.subFrames[sub.key] = frame

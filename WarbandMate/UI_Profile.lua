@@ -219,8 +219,7 @@ local function CreateTransferPage(host)
     local page = CreateFrame("Frame", nil, host)
     page:SetAllPoints(host)
 
-    local exportTitle = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    exportTitle:SetPoint("TOPLEFT", 0, 0)
+    local exportTitle = ns.UI:MakeLabel(page, "sectionTitle", 0, 0)
     exportTitle:SetText(L.WM_PROFILE_EXPORT_TITLE)
 
     page.exportChecks = {}
@@ -256,8 +255,7 @@ local function CreateTransferPage(host)
     page.exportStatus:SetWidth(450)
     page.exportStatus:SetJustifyH("LEFT")
 
-    local importTitle = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    importTitle:SetPoint("TOPLEFT", 480, 0)
+    local importTitle = ns.UI:MakeLabel(page, "sectionTitle", 480, 0)
     importTitle:SetText(L.WM_PROFILE_IMPORT_TITLE)
 
     page.importBox = CreateEditBox(page, 480, -28, 450, 120, L.WM_PROFILE_IMPORT_PLACEHOLDER, true)
@@ -455,8 +453,7 @@ local function CreateSavedPage(host)
     local page = CreateFrame("Frame", nil, host)
     page:SetAllPoints(host)
 
-    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    title:SetPoint("TOPLEFT", 0, 0)
+    local title = ns.UI:MakeLabel(page, "sectionTitle", 0, 0)
     title:SetText(L.WM_PROFILE_SAVED_TITLE)
 
     local list = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
@@ -625,8 +622,7 @@ local function CreateBackupsPage(host)
     local page = CreateFrame("Frame", nil, host)
     page:SetAllPoints(host)
 
-    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    title:SetPoint("TOPLEFT", 0, 0)
+    local title = ns.UI:MakeLabel(page, "sectionTitle", 0, 0)
     title:SetText(L.WM_PROFILE_BACKUP_TITLE)
 
     local settings = ns.Profile:GetSettings()
@@ -805,8 +801,7 @@ end
 local function CreateProfile(panel)
     ns.UI.Profile = panel
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 0, 0)
+    local title = ns.UI:MakeLabel(panel, "sectionTitle", 0, 0)
     title:SetText(L.WM_PROFILE_TITLE)
 
     local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")

@@ -2,15 +2,12 @@ local addonName, ns = ...
 local L = ns.L
 
 local function CreateStatRow(parent, label, y)
-    local left = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    left:SetPoint("TOPLEFT", 0, y)
+    -- Fixed 268px measure inside the left grid column: label at the left
+    -- edge, value right-aligned at 268 (not stretched to the column edge).
+    local left = ns.UI:MakeLabel(parent, "label", 0, y)
     left:SetText(label)
 
-    local right = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    -- Anchor to the left column's top-right corner. A "RIGHT" (center) point
-    -- would offset from the frame's vertical center and push every value
-    -- half a panel too low.
-    right:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, y)
+    local right = ns.UI:MakeLabel(parent, "value", 98, y)
     right:SetWidth(170)
     right:SetJustifyH("RIGHT")
     right:SetText("--")
@@ -24,7 +21,7 @@ local function CreateOverview(panel)
     left:SetSize(468, 479)
     panel.left = left
 
-    local title = ns.UI:MakeLabel(left, "pageTitle", 0, 0)
+    local title = ns.UI:MakeLabel(left, "sectionTitle", 0, 0)
     title:SetText(L.WM_UI_TAB_OVERVIEW)
 
     local statPitch = ns.UI.Style.spacing.statRowPitch
@@ -58,13 +55,13 @@ local function CreateOverview(panel)
         name:SetText(ns.Data:GetClassName(class.id))
 
         local alliance = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        alliance:SetPoint("TOPRIGHT", left, "TOPRIGHT", -66, y)
+        alliance:SetPoint("TOPRIGHT", left, "TOPLEFT", 240, y)
         alliance:SetWidth(34)
         alliance:SetJustifyH("RIGHT")
         alliance:SetText("0")
 
         local horde = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        horde:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, y)
+        horde:SetPoint("TOPRIGHT", left, "TOPLEFT", 268, y)
         horde:SetWidth(34)
         horde:SetJustifyH("RIGHT")
         horde:SetText("0")
@@ -76,7 +73,7 @@ local function CreateOverview(panel)
     end
 
     local legendA = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    legendA:SetPoint("TOPRIGHT", left, "TOPRIGHT", -66, -214)
+    legendA:SetPoint("TOPRIGHT", left, "TOPLEFT", 240, -214)
     legendA:SetWidth(34)
     legendA:SetJustifyH("RIGHT")
     legendA:SetText("A")
@@ -86,7 +83,7 @@ local function CreateOverview(panel)
     legendA:SetTextColor(allianceColor[1], allianceColor[2], allianceColor[3])
 
     local legendH = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    legendH:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -214)
+    legendH:SetPoint("TOPRIGHT", left, "TOPLEFT", 268, -214)
     legendH:SetWidth(34)
     legendH:SetJustifyH("RIGHT")
     legendH:SetText("H")
@@ -115,8 +112,7 @@ local function CreateOverview(panel)
     divider:SetSize(1, 44 + #ns.Data.races * rowHeight)
     panel.divider = divider
 
-    local gridTitle = right:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    gridTitle:SetPoint("TOPLEFT", 0, 0)
+    local gridTitle = ns.UI:MakeLabel(right, "sectionTitle", 0, 0)
     gridTitle:SetText(L.WM_OVERVIEW_RACE_CLASS_MATRIX)
 
     local headerY = -26

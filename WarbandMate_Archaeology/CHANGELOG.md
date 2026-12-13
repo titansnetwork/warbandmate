@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+
+- Sub-page title uses the standard section-title style
+
 ## 1.0.4
 
 - Dig-site and race fragment lists are now native scrolling lists
