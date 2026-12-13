@@ -6,7 +6,7 @@ local addonName, ns = ...
 local locale = GetLocale()
 
 local enUS = {
-    WM_CORE_ADDON_NAME = "WarbandMate",
+    WM_CORE_ADDON_NAME = "<WM>",
     WM_CORE_ADDON_TITLE = "WarbandMate Warband Assistant",
     WM_CORE_BINDING_HEADER = "WarbandMate",
     WM_CORE_BINDING_TOGGLE = "Toggle WarbandMate",
@@ -408,7 +408,7 @@ local enUS = {
 }
 
 local zhCN = {
-    WM_CORE_ADDON_NAME = "WarbandMate",
+    WM_CORE_ADDON_NAME = "<WM>",
     WM_CORE_ADDON_TITLE = "WarbandMate 战团伙伴",
     WM_CORE_BINDING_HEADER = "WarbandMate",
     WM_CORE_BINDING_TOGGLE = "打开 / 关闭 WarbandMate",

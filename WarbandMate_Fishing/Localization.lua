@@ -12,7 +12,7 @@ local enUS = {
     WM_FISH_CORE_BINDING_CAST = "Cast / Hook",
     WM_FISH_CORE_BINDING_INTERACT = "Reel / Interact",
 
-    WM_FISH_CORE_MSG_PREFIX = "FishingMate",
+    WM_FISH_CORE_MSG_PREFIX = "<WM>",
     WM_FISH_FISHING_IN_COMBAT = "You cannot fish in combat.",
     WM_FISH_FISHING_FLYING = "You cannot fish while flying.",
     WM_FISH_FISHING_CANNOT_NOW = "You cannot fish right now.",
@@ -147,7 +147,7 @@ local zhCN = {
     WM_FISH_CORE_BINDING_CAST = "抛竿 / 收杆",
     WM_FISH_CORE_BINDING_INTERACT = "收杆 / 小范围互动",
 
-    WM_FISH_CORE_MSG_PREFIX = "FishingMate",
+    WM_FISH_CORE_MSG_PREFIX = "<WM>",
     WM_FISH_FISHING_IN_COMBAT = "战斗中不能钓鱼。",
     WM_FISH_FISHING_FLYING = "飞行中不能钓鱼。",
     WM_FISH_FISHING_CANNOT_NOW = "当前状态不能钓鱼。",

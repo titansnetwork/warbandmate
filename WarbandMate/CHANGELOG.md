@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.9
+
+- Chat notifications now use the short `<WM>` prefix instead of the full WarbandMate name everywhere (host and module messages)
+
 ## 1.5.8
 
 - Tabs and ESC settings pages are now grouped in official order — Interface, Character, Quests, Professions, Other, Settings — with matching tooltips and page ordering; see AGENTS.md "Settings and tab organization"

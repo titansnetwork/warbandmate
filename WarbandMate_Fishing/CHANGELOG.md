@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.5
+
+- Chat notifications now use the shared short `<WM>` prefix instead of "FishingMate"
+
 ## 1.2.4
 
 - Tab is now declared in the Professions group, so it sits with Cooking and Archaeology in both the tab strip and the ESC page list

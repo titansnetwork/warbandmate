@@ -2,7 +2,7 @@
 ## Title: FishingMate |cff00ff98钓鱼助手|r
 ## Notes: 合规的一键钓鱼助手：抛竿/收杆、右键双击、上鱼提示、增强音效、鱼竿/鱼饵与统计。
 ## Author: Jason
-## Version: 1.2.4
+## Version: 1.2.5
 ## SavedVariables: WarbandMate_FishingDB
 ## IconTexture: Interface\AddOns\WarbandMate_Fishing\media\icon.tga
 ## AddonCompartmentFunc: WarbandMate_Fishing_OnAddonCompartmentClick
