@@ -124,15 +124,6 @@ local enUS = {
     WM_ACT_REWARD_ILVL = "Reward iLvl",
     WM_ACT_CLAIMABLE = "Claimable",
 
-    WM_GAPS_COL_RACE = "Race",
-    WM_GAPS_COL_CLASS = "Class",
-    WM_GAPS_COL_FACTION = "Faction",
-    WM_GAPS_COL_STATUS = "Status",
-    WM_GAPS_TITLE = "Missing race / class combinations",
-    WM_GAPS_NONE = "Every valid race / class combination has a character.",
-    WM_GAPS_SUMMARY = "%d missing combinations",
-    WM_GAPS_FACTION_FILTER = "Faction",
-    WM_GAPS_CLASS_FILTER = "Class",
 
     WM_NAMES_TITLE = "Character name ideas",
     WM_NAMES_SUBTITLE = "No prefixes · Grounded in Azeroth's kingdoms, tribes and orders",
@@ -203,13 +194,6 @@ local enUS = {
     WM_CHARACTERS_FACTION_ALL = "All",
     WM_CHARACTERS_REALM_ALL = "All realms",
 
-    WM_GAPS_MODE_RACE_CLASS = "Race x class",
-    WM_GAPS_MODE_SPEC_ROLE = "Spec x role",
-    WM_GAPS_SPEC_SUMMARY = "%d/%d specs covered",
-    WM_GAPS_SPEC_NONE = "Every specialization has a character.",
-    WM_GAPS_SPEC_MISSING = "%d specs missing",
-    WM_GAPS_ROLE_TITLE = "Role coverage",
-    WM_GAPS_SPEC_LIST = "Spec coverage",
 
     WM_OVERVIEW_TOTAL_GOLD = "Total gold",
     WM_OVERVIEW_AVG_ILVL = "Average iLvl",
@@ -541,15 +525,6 @@ local zhCN = {
     WM_ACT_REWARD_ILVL = "奖励装等",
     WM_ACT_CLAIMABLE = "可领取",
 
-    WM_GAPS_COL_RACE = "种族",
-    WM_GAPS_COL_CLASS = "职业",
-    WM_GAPS_COL_FACTION = "阵营",
-    WM_GAPS_COL_STATUS = "状态",
-    WM_GAPS_TITLE = "缺失的种族 / 职业组合",
-    WM_GAPS_NONE = "所有有效种族 / 职业组合都有角色。",
-    WM_GAPS_SUMMARY = "缺少 %d 个组合",
-    WM_GAPS_FACTION_FILTER = "阵营",
-    WM_GAPS_CLASS_FILTER = "职业",
 
     WM_NAMES_TITLE = "角色名称推荐",
     WM_NAMES_SUBTITLE = "不含前缀的完整名字 · 取材自艾泽拉斯诸国、部族、职业组织与哈籁恩达尔；可按阵营 / 文化 / 维度 / 职业筛选",
@@ -620,13 +595,6 @@ local zhCN = {
     WM_CHARACTERS_FACTION_ALL = "全部",
     WM_CHARACTERS_REALM_ALL = "全部服务器",
 
-    WM_GAPS_MODE_RACE_CLASS = "种族×职业",
-    WM_GAPS_MODE_SPEC_ROLE = "专精×职责",
-    WM_GAPS_SPEC_SUMMARY = "%d/%d 个专精已有角色",
-    WM_GAPS_SPEC_NONE = "所有专精都有角色。",
-    WM_GAPS_SPEC_MISSING = "缺少 %d 个专精",
-    WM_GAPS_ROLE_TITLE = "职责覆盖",
-    WM_GAPS_SPEC_LIST = "专精覆盖",
 
     WM_OVERVIEW_TOTAL_GOLD = "总金币",
     WM_OVERVIEW_AVG_ILVL = "平均装等",

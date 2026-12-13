@@ -73,14 +73,17 @@ local function CreateOverview(panel)
     legendA:SetWidth(34)
     legendA:SetJustifyH("RIGHT")
     legendA:SetText("A")
-    legendA:SetTextColor(0.3, 0.6, 1)
+    local allianceColor = ns.UI.Style.colors.alliance
+    local hordeColor = ns.UI.Style.colors.horde
+    local neutralColor = ns.UI.Style.colors.warn
+    legendA:SetTextColor(allianceColor[1], allianceColor[2], allianceColor[3])
 
     local legendH = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     legendH:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -214)
     legendH:SetWidth(34)
     legendH:SetJustifyH("RIGHT")
     legendH:SetText("H")
-    legendH:SetTextColor(1, 0.35, 0.35)
+    legendH:SetTextColor(hordeColor[1], hordeColor[2], hordeColor[3])
 
     local dataVersion = left:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     dataVersion:SetPoint("BOTTOMLEFT", 0, 0)
@@ -132,11 +135,11 @@ local function CreateOverview(panel)
         raceLabel:SetJustifyH("LEFT")
         raceLabel:SetText(ns.Data:GetRaceName(race.token))
         if race.faction == "Alliance" then
-            raceLabel:SetTextColor(0.35, 0.65, 1)
+            raceLabel:SetTextColor(allianceColor[1], allianceColor[2], allianceColor[3])
         elseif race.faction == "Horde" then
-            raceLabel:SetTextColor(1, 0.35, 0.35)
+            raceLabel:SetTextColor(hordeColor[1], hordeColor[2], hordeColor[3])
         else
-            raceLabel:SetTextColor(1, 0.82, 0.2)
+            raceLabel:SetTextColor(neutralColor[1], neutralColor[2], neutralColor[3])
         end
 
         panel.gridCells[race.token] = {}

@@ -5,10 +5,8 @@ local Options = {}
 ns.Options = Options
 ns:RegisterModule("Options", Options)
 
-Options.panel = nil
 Options.category = nil
 Options.categoryID = nil
-Options.checkboxes = {}
 Options.subcategories = {}
 Options.pendingSubcategories = {}
 Options.ownerPages = {}
@@ -60,32 +58,6 @@ function Options:NextPageSeq()
     return self.pageSeq
 end
 
-local function CreateCheckbox(parent, label, key, y)
-    local checkbox = CreateFrame("CheckButton", nil, parent)
-    checkbox:SetSize(24, 24)
-    checkbox:SetPoint("TOPLEFT", 20, y)
-    checkbox:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
-    checkbox:SetPushedTexture("Interface\\Buttons\\UI-CheckBox-Down")
-    checkbox:SetHighlightTexture("Interface\\Buttons\\UI-CheckBox-Highlight", "ADD")
-    checkbox:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
-    checkbox:SetDisabledCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check-Disabled")
-    checkbox:SetChecked(ns.settings[key] and true or false)
-
-    local text = checkbox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    text:SetPoint("LEFT", checkbox, "RIGHT", 4, 0)
-    text:SetText(label)
-
-    checkbox:SetScript("OnClick", function(self)
-        ns.settings[key] = self:GetChecked() and true or false
-        if key == "showStatPanel" and ns.StatPanel then
-            ns.StatPanel:SetShown(ns.settings.showStatPanel)
-        end
-        Options:Refresh()
-    end)
-
-    Options.checkboxes[#Options.checkboxes + 1] = { frame = checkbox, key = key }
-    return checkbox
-end
 
 local function HasPendingOwner(pending, ownerId)
     if not ownerId then
@@ -356,105 +328,7 @@ function Options:GetModuleDescriptors(module, plugin)
     return descriptors
 end
 
-local function AddPageToggle(page, label, description, y, getValue, setValue)
-    local checkbox = ns.UI:CreateCheckbox(page, label, getValue() and true or false, function(_, checked)
-        setValue(checked)
-    end)
-    checkbox:SetPoint("TOPLEFT", 20, y)
 
-    local step = 30
-    if description and description ~= "" then
-        local note = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-        note:SetPoint("TOPLEFT", 46, y - 20)
-        note:SetWidth(520)
-        note:SetJustifyH("LEFT")
-        note:SetText(description)
-        step = 48
-    end
-
-    page.toggles[#page.toggles + 1] = { frame = checkbox, getValue = getValue }
-    return step
-end
-
-function Options:RefreshPage(page)
-    for _, entry in ipairs(page.toggles or {}) do
-        entry.frame:SetChecked(entry.getValue() and true or false)
-    end
-end
-
-function Options:CreateModulePage(module, plugin)
-    local page = CreateFrame("Frame")
-    page.toggles = {}
-    page.moduleID = module and module.id or nil
-
-    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText((plugin and plugin.name) or (module and module.name) or (plugin and plugin.id) or "?")
-
-    local description = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    description:SetPoint("TOPLEFT", 16, -44)
-    description:SetWidth(560)
-    description:SetJustifyH("LEFT")
-    description:SetText((module and module.description) or L.WM_OPTIONS_PLUGIN_HINT)
-
-    local y = -80
-
-    local tab = plugin and plugin.tabs and plugin.tabs[1]
-    if tab then
-        local button = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
-        button:SetSize(190, 22)
-        button:SetPoint("TOPLEFT", 16, y)
-        button:SetText(string.format(L.WM_OPTIONS_OPEN_TAB, tab.name or title:GetText() or plugin.id))
-        button:SetScript("OnClick", function()
-            if tab.subOf == "professions" and ns.API and ns.API.OpenProfessionTab then
-                ns.API:OpenProfessionTab(tab.id)
-            elseif ns.UI then
-                ns.UI:ToggleTab(tab.id)
-            end
-        end)
-        y = y - 40
-    end
-
-    if module then
-        for _, feature in ipairs(module.features or {}) do
-            local featureID = feature.id
-            if #(module.features or {}) > 1 then
-                local sectionTitle = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-                sectionTitle:SetPoint("TOPLEFT", 20, y)
-                sectionTitle:SetText(feature.name or featureID)
-                local sectionColor = ns.UI.Style.colors.section
-                sectionTitle:SetTextColor(sectionColor[1], sectionColor[2], sectionColor[3])
-                y = y - 18
-            end
-            y = y - AddPageToggle(page, L.WM_SHARED_ENABLE or feature.name or featureID, feature.description, y,
-                function()
-                    return ns.FeatureModules:IsFeatureEnabled(module.id, featureID)
-                end,
-                function(value)
-                    ns.FeatureModules:SetFeatureEnabled(module.id, featureID, value)
-                    Options:RefreshPage(page)
-                end)
-
-            for _, option in ipairs(feature.options or {}) do
-                if option.type == "boolean" then
-                    local optionKey = option.key
-                    y = y - AddPageToggle(page, option.name or optionKey, option.description, y - 6,
-                        function()
-                            return ns.FeatureModules:GetFeatureOption(module.id, featureID, optionKey)
-                        end,
-                        function(value)
-                            ns.FeatureModules:SetFeatureOption(module.id, featureID, optionKey, value)
-                        end)
-                end
-            end
-        end
-    end
-
-    page:SetScript("OnShow", function(self)
-        Options:RefreshPage(self)
-    end)
-    return page
-end
 
 function Options:CreatePluginPages()
     self.modulePages = self.modulePages or {}
@@ -474,27 +348,11 @@ function Options:CreatePluginPages()
             if not okVertical and ns.ErrorLog then
                 ns.ErrorLog:Add("settings:vertical:" .. tostring(ownerId), tostring(verticalResult))
             end
+        elseif ns.ErrorLog then
+            -- Retail always has the vertical layout API; no canvas fallback.
+            ns.ErrorLog:Add("settings:vertical:" .. tostring(ownerId), "vertical layout API unavailable")
         end
-
-        -- Fallback for clients without the official vertical layout API.
-        local ok, page = pcall(self.CreateModulePage, self, module, plugin)
-        if not ok then
-            if ns.ErrorLog then
-                ns.ErrorLog:Add("settings:" .. tostring(ownerId), tostring(page))
-            end
-            return false
-        end
-        if not page then
-            return false
-        end
-        local registered, result = pcall(self.RegisterSubcategory, self, name, page, ownerId)
-        if not registered or not result then
-            if not registered and ns.ErrorLog then
-                ns.ErrorLog:Add("settings:register:" .. tostring(ownerId), tostring(result))
-            end
-            return false
-        end
-        return true
+        return false
     end
 
     for _, plugin in ipairs(ns.pluginOrder or {}) do
@@ -528,84 +386,10 @@ function Options:OpenSettings()
     self:Open()
 end
 
-function Options:CreatePanel()
-    if self.panel then
-        return self.panel
-    end
-
-    local panel = CreateFrame("Frame")
-    panel:SetSize(600, 420)
-
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText(L.WM_OPTIONS_HEADER)
-
-    local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    subtitle:SetText(string.format("%s %s  |  Interface %s", ns.name, ns.version, tostring(select(4, GetBuildInfo()))))
-
-    CreateCheckbox(panel, L.WM_SHARED_SHOW_ON_LOGIN, "showOnLogin", -60)
-    CreateCheckbox(panel, L.WM_OPTIONS_DEBUG, "debug", -88)
-
-    self.dataVersion = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    self.dataVersion:SetPoint("TOPLEFT", 20, -126)
-    self.dataVersion:SetText("")
-
-    self.charCount = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    self.charCount:SetPoint("TOPLEFT", 20, -148)
-    self.charCount:SetText("")
-
-    self.errorCount = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    self.errorCount:SetPoint("TOPLEFT", 20, -170)
-    self.errorCount:SetText("")
-
-    local openButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    openButton:SetSize(140, 22)
-    openButton:SetPoint("TOPLEFT", 20, -206)
-    openButton:SetText(L.WM_OPTIONS_OPEN)
-    openButton:SetScript("OnClick", function()
-        if ns.UI then
-            ns.UI:Show()
-        end
-    end)
-
-    local copyButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    copyButton:SetSize(140, 22)
-    copyButton:SetPoint("LEFT", openButton, "RIGHT", 12, 0)
-    copyButton:SetText(L.WM_OPTIONS_COPY_DIAGNOSTICS)
-    copyButton:SetScript("OnClick", function()
-        ns.ErrorLog:Copy()
-        Options:Refresh()
-    end)
-
-    local clearButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    clearButton:SetSize(120, 22)
-    clearButton:SetPoint("LEFT", copyButton, "RIGHT", 12, 0)
-    clearButton:SetText(L.WM_OPTIONS_CLEAR_ERRORS)
-    clearButton:SetScript("OnClick", function()
-        ns.ErrorLog:Clear()
-        Options:Refresh()
-        ns:Print(L.WM_OPTIONS_ERRORS_CLEARED)
-    end)
-
-    self.panel = panel
-    self:Refresh()
-    return panel
-end
 
 function Options:Refresh()
-    if not self.panel then
-        return
-    end
-
-    for _, entry in ipairs(self.checkboxes) do
-        entry.frame:SetChecked(ns.settings[entry.key] and true or false)
-    end
-
-    local errors = ns.ErrorLog:GetStore()
-    self.dataVersion:SetText(string.format("%s: %s", L.WM_OPTIONS_DATA_VERSION, ns.Data.version))
-    self.charCount:SetText(string.format("%s: %d", L.WM_OPTIONS_CHAR_COUNT, ns.Roster:GetCharacterCount()))
-    self.errorCount:SetText(string.format("%s: %d", L.WM_OPTIONS_ERROR_COUNT, #errors))
+    -- Kept for callers (e.g. StatPanel toggle); the native settings pages
+    -- refresh themselves, and the legacy custom panel is gone.
 end
 
 function Options:BuildRootVertical(category, layout)
@@ -809,49 +593,15 @@ function Options:OnEnable()
         end
     end
 
-    local panel = self:CreatePanel()
-
-    if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
-        local category = Settings.RegisterCanvasLayoutCategory(panel, L.WM_OPTIONS_TITLE)
-        Settings.RegisterAddOnCategory(category)
-        self.category = category
-        if category.GetID then
-            self.categoryID = category:GetID()
-        else
-            self.categoryID = category.ID
-        end
-        self.deferRegistration = true
-        pcall(self.RegisterDiagnosticsPage, self)
-        -- Plugins enable right after the host modules, so wait one frame before
-        -- creating their pages; custom pages registered by plugins win.
-        if C_Timer and C_Timer.After then
-            C_Timer.After(0.1, function()
-                Options:CreatePluginPages()
-            end)
-            C_Timer.After(0.75, function()
-                Options:CreatePluginPages()
-                Options:FlushPendingSubcategories()
-            end)
-        else
-            self:CreatePluginPages()
-            self:FlushPendingSubcategories()
-        end
-    elseif InterfaceOptions_AddCategory then
-        panel.name = L.WM_OPTIONS_TITLE
-        InterfaceOptions_AddCategory(panel)
+    -- Retail-only: without the vertical layout API there is no settings UI.
+    if ns.ErrorLog then
+        ns.ErrorLog:Add("settings:unavailable", "vertical layout API unavailable")
     end
 end
 
 function Options:Open()
-    if not self.panel and not self.category then
-        self:CreatePanel()
-    end
-    self:Refresh()
     if Settings and Settings.OpenToCategory and Settings.RegisterAddOnCategory and self.categoryID then
         Settings.OpenToCategory(self.categoryID)
-    elseif InterfaceOptionsFrame_OpenToCategory and self.panel then
-        InterfaceOptionsFrame_OpenToCategory(self.panel)
-        InterfaceOptionsFrame_OpenToCategory(self.panel)
     else
         ns:PrintHelp()
     end

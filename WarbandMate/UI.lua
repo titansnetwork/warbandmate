@@ -871,6 +871,78 @@ function UI:CreateTabButton(tab)
     return button
 end
 
+local VIEWER_BACKDROP = {
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    tile = true,
+    tileSize = 16,
+    edgeSize = 16,
+    insets = { left = 4, right = 4, top = 4, bottom = 4 },
+}
+
+-- Shared chrome for read-only text viewer windows (copy dialog, error log):
+-- native dialog backdrop, title, close button, scrollable multiline edit
+-- box and saved window geometry via Panels.
+function UI:CreateViewerWindow(name, titleText, width, height, windowId, scrollTopY, escapeHides)
+    local frame = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
+    frame:SetSize(width, height)
+    frame:SetPoint("CENTER")
+    frame:SetFrameStrata("DIALOG")
+    frame:SetToplevel(true)
+    frame:SetClampedToScreen(true)
+    frame:SetMovable(true)
+    frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetBackdrop(VIEWER_BACKDROP)
+    frame:SetBackdropColor(1, 1, 1, 0.97)
+    frame:SetBackdropBorderColor(1, 1, 1, 1)
+    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        if windowId and ns.Panels then
+            ns.Panels:SaveFrame("window", windowId, self)
+        end
+    end)
+
+    local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -14)
+    title:SetText(titleText)
+    frame.title = title
+
+    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -2, -2)
+
+    local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 18, scrollTopY or -44)
+    scroll:SetPoint("BOTTOMRIGHT", -34, 46)
+
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(true)
+    edit:SetAutoFocus(false)
+    edit:SetFontObject("ChatFontNormal")
+    edit:SetTextInsets(6, 6, 6, 6)
+    edit:SetMaxLetters(0)
+    edit:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+        if escapeHides then
+            frame:Hide()
+        end
+    end)
+    scroll:SetScrollChild(edit)
+    frame.edit = edit
+    frame.scroll = scroll
+
+    if name then
+        table.insert(UISpecialFrames, name)
+    end
+    if windowId and ns.Panels then
+        ns.Panels:RegisterWindow(windowId, frame, {
+            defaults = { point = "CENTER", x = 0, y = 0, width = width, height = height },
+        })
+    end
+    return frame
+end
+
 function UI:ApplyWindowStyle()
     if not self.frame then
         return

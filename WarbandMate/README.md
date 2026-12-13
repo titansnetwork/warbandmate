@@ -268,7 +268,6 @@ MacroMate 在详情页提供“放大编辑”：
 - `WM_OVERVIEW_*`：总览
 - `WM_CHARACTERS_*`：角色详情
 - `WM_ACTIVITIES_*`：周常
-- `WM_GAPS_*`：缺口
 - `WM_NAMES_*`：名称推荐
 - `WM_MACROS_*`：MacroMate 宏库与编辑器（在 `WarbandMate_Macros/Localization.lua`）
 - `WM_PROFILE_*`：配置档与备份
@@ -300,7 +299,6 @@ WarbandMate/
 ├── UI_Overview.lua
 ├── UI_Characters.lua
 ├── UI_Activities.lua
-├── UI_Gaps.lua
 ├── UI_Names.lua
 ├── UI_Profile.lua
 ├── UI_Sync.lua

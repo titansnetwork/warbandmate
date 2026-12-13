@@ -368,12 +368,13 @@ local function CreateNames(panel)
                 row.name:SetTextColor(color[1], color[2], color[3])
 
                 row.faction:SetText(ns.Data:GetFactionName(entry.faction))
+                local factionColors = ns.UI.Style.colors
                 if entry.faction == "Alliance" then
-                    row.faction:SetTextColor(0.35, 0.65, 1)
+                    row.faction:SetTextColor(factionColors.alliance[1], factionColors.alliance[2], factionColors.alliance[3])
                 elseif entry.faction == "Horde" then
-                    row.faction:SetTextColor(1, 0.35, 0.35)
+                    row.faction:SetTextColor(factionColors.horde[1], factionColors.horde[2], factionColors.horde[3])
                 else
-                    row.faction:SetTextColor(1, 0.82, 0.2)
+                    row.faction:SetTextColor(factionColors.warn[1], factionColors.warn[2], factionColors.warn[3])
                 end
 
                 if self.selected and entry.name == self.selected.name then

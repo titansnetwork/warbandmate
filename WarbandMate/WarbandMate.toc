@@ -2,7 +2,7 @@
 ## Title: WarbandMate |cff00ff98战团伙伴|r
 ## Notes: 战团角色总览、周常清单、团本锁定、名称推荐、常用宏库、配置备份、跨账号同步、功能模块（任务/聊天/界面）。
 ## Author: Jason
-## Version: 1.5.22
+## Version: 1.5.23
 ## SavedVariables: WarbandMateDB
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
 ## AddonCompartmentFunc: WarbandMate_OnAddonCompartmentClick
@@ -31,7 +31,6 @@ UI_Overview.lua
 UI_Characters.lua
 UI_Professions.lua
 UI_Activities.lua
-UI_Gaps.lua
 UI_Names.lua
 UI_Profile.lua
 UI_Sync.lua

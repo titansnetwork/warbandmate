@@ -104,3 +104,43 @@ as `wow-runtime-logs`.
   custom components) live in `docs/UI_STANDARD.md`; code tokens are
   `UI.Style` in `UI.lua` — take new text styles from there, don't invent
   new color values or font objects ad hoc.
+
+## Panel responsibilities
+
+Two surfaces, two jobs — never mix them:
+
+- **ESC > Settings > AddOns pages are the addon's settings panels**
+  (the equivalent of Blizzard's own settings categories): persistent
+  booleans/numbers/enums only, grouped per module in the taxonomy order
+  above, built with the native vertical-layout API so Blizzard search,
+  scaling and keybinding-style persistence come free. No live data, no
+  action buttons with side effects, no lists.
+- **The main window is the task panel**: browse/search/filter lists,
+  tables, previews, copy/create/import actions and live status. Anything
+  that reads current game state or triggers an action lives here, never
+  on the ESC page. Module "Settings" buttons deep-link to the module's
+  ESC page via `WarbandMateAPI:OpenSettingsPage(ownerId)`.
+- Decision test for new controls: "Will this still make sense in a week
+  with the window closed?" → ESC page. "Does it act on what I see now?"
+  → main window. Full matrix in `docs/SETTINGS_UX.md`.
+
+## Code standards
+
+- Retail-only: use the native vertical settings API, `C_*` namespaces and
+  guarded optional globals. No legacy fallbacks for clients we do not ship
+  on (classic canvas panels, `InterfaceOptions_*`); when a native API is
+  unavailable, log via ErrorLog (`settings:*` stays chat-silent) and stop.
+- Native first: prefer Blizzard templates/textures/fonts
+  (`PortraitFrameTemplate`, `PanelTabButtonTemplate`,
+  `UIPanelButtonTemplate`, `UIPanelScrollFrameTemplate`, `UIDropDownMenu`,
+  DialogBox textures, `GameFont*`). Custom widgets only where no public
+  template exists, built from native pieces, with a guarded fallback.
+- One implementation per concern: shared helpers in `UI.lua`
+  (`CreateButton/Checkbox/Dropdown`, `MakeLabel`, `AddSectionTitle`,
+  `CreateViewerWindow`, `HighlightTabButton`, scroll-memory helpers) —
+  do not copy-paste a second version into a page or companion addon;
+  companion addons reach host helpers via `WarbandMateAPI:GetUI()`.
+- Dead code is deleted, not parked: retired tabs/files and their loc keys
+  go away together (toc + tests + docs updated in the same commit).
+- Keep `ns` table, 4-space indent, `WM_*` loc keys in `Localization.lua`;
+  bump `*.toc` + `CHANGELOG.md` for every touched addon.

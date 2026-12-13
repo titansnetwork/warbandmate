@@ -138,65 +138,15 @@ function ErrorLog:Copy()
     end
 end
 
-local WINDOW_BACKDROP = {
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    tile = true,
-    tileSize = 16,
-    edgeSize = 16,
-    insets = { left = 4, right = 4, top = 4, bottom = 4 },
-}
-
 function ErrorLog:CreateWindow()
     if self.window then
         return self.window
     end
 
-    local frame = CreateFrame("Frame", "WarbandMateErrorLogFrame", UIParent, "BackdropTemplate")
-    frame:SetSize(760, 520)
-    frame:SetPoint("CENTER")
-    frame:SetFrameStrata("DIALOG")
-    frame:SetClampedToScreen(true)
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetBackdrop(WINDOW_BACKDROP)
-    frame:SetBackdropColor(1, 1, 1, 0.97)
-    frame:SetBackdropBorderColor(1, 1, 1, 1)
-    frame:SetScript("OnDragStart", frame.StartMoving)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        if ns.Panels then
-            ns.Panels:SaveFrame("window", "errorLog", self)
-        end
-    end)
-
-    local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -14)
-    title:SetText(L.WM_ERRORS_WINDOW_TITLE)
-    frame.title = title
-
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -2, -2)
-
-    local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -44)
-    scroll:SetPoint("BOTTOMRIGHT", -34, 48)
-
-    local edit = CreateFrame("EditBox", nil, scroll)
-    edit:SetMultiLine(true)
-    edit:SetAutoFocus(false)
-    edit:SetFontObject("ChatFontNormal")
-    edit:SetTextInsets(6, 6, 6, 6)
-    edit:SetMaxLetters(0)
+    local frame = ns.UI:CreateViewerWindow("WarbandMateErrorLogFrame", L.WM_ERRORS_WINDOW_TITLE, 760, 520, "errorLog")
+    local edit = frame.edit
     edit:SetWidth(690)
     edit:SetHeight(420)
-    edit:SetScript("OnEscapePressed", function(self)
-        self:ClearFocus()
-    end)
-    scroll:SetScrollChild(edit)
-    frame.edit = edit
-    frame.scroll = scroll
 
     local copy = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     copy:SetSize(110, 22)
@@ -215,14 +165,6 @@ function ErrorLog:CreateWindow()
         ErrorLog:RefreshWindow()
         ns:Print(L.WM_ERRORS_CLEARED)
     end)
-
-    table.insert(UISpecialFrames, "WarbandMateErrorLogFrame")
-
-    if ns.Panels then
-        ns.Panels:RegisterWindow("errorLog", frame, {
-            defaults = { point = "CENTER", x = 0, y = 0, width = 760, height = 520 },
-        })
-    end
 
     frame:Hide()
     self.window = frame

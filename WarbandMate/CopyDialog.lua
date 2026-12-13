@@ -4,15 +4,6 @@ local L = ns.L
 local CopyDialog = {}
 ns.CopyDialog = CopyDialog
 
-local BACKDROP = {
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    tile = true,
-    tileSize = 16,
-    edgeSize = 16,
-    insets = { left = 4, right = 4, top = 4, bottom = 4 },
-}
-
 local WIDTH = 680
 local HEIGHT = 460
 local FRAME_NAME = "WarbandMateCopyDialog"
@@ -22,30 +13,12 @@ function CopyDialog:Create()
         return self.frame
     end
 
-    local frame = CreateFrame("Frame", FRAME_NAME, UIParent, "BackdropTemplate")
-    frame:SetSize(WIDTH, HEIGHT)
-    frame:SetPoint("CENTER")
-    frame:SetFrameStrata("DIALOG")
-    frame:SetToplevel(true)
-    frame:SetClampedToScreen(true)
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetBackdrop(BACKDROP)
-    frame:SetBackdropColor(1, 1, 1, 0.97)
-    frame:SetBackdropBorderColor(1, 1, 1, 1)
-    frame:SetScript("OnDragStart", frame.StartMoving)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        if ns.Panels then
-            ns.Panels:SaveFrame("window", "copy", self)
-        end
-    end)
+    local frame = ns.UI:CreateViewerWindow(FRAME_NAME, L.WM_COPY_TITLE, WIDTH, HEIGHT, "copy", -58, true)
+    local edit = frame.edit
+    edit:SetWidth(WIDTH - 70)
+    edit:SetHeight(HEIGHT - 110)
 
-    local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -14)
-    title:SetText(L.WM_COPY_TITLE)
-    frame.title = title
+    local title = frame.title
 
     local hint = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
@@ -53,29 +26,6 @@ function CopyDialog:Create()
     hint:SetJustifyH("LEFT")
     hint:SetText(L.WM_COPY_HINT)
     frame.hint = hint
-
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -4, -4)
-
-    local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 18, -58)
-    scroll:SetPoint("BOTTOMRIGHT", -34, 46)
-
-    local edit = CreateFrame("EditBox", nil, scroll)
-    edit:SetMultiLine(true)
-    edit:SetAutoFocus(false)
-    edit:SetFontObject("ChatFontNormal")
-    edit:SetWidth(WIDTH - 70)
-    edit:SetHeight(HEIGHT - 110)
-    edit:SetTextInsets(6, 6, 6, 6)
-    edit:SetMaxLetters(0)
-    edit:SetScript("OnEscapePressed", function(self)
-        self:ClearFocus()
-        frame:Hide()
-    end)
-    scroll:SetScrollChild(edit)
-    frame.edit = edit
-    frame.scroll = scroll
 
     local selectButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     selectButton:SetSize(110, 22)
@@ -95,14 +45,6 @@ function CopyDialog:Create()
         frame:Hide()
     end)
     frame.closeButton = closeButton
-
-    table.insert(UISpecialFrames, FRAME_NAME)
-
-    if ns.Panels then
-        ns.Panels:RegisterWindow("copy", frame, {
-            defaults = { point = "CENTER", x = 0, y = 0, width = WIDTH, height = HEIGHT },
-        })
-    end
 
     frame:Hide()
     self.frame = frame

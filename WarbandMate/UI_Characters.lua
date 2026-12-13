@@ -402,16 +402,7 @@ local function CreateCharacters(panel)
     end
 
     local function AddSectionTitle(parent, y, text)
-        local title = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-        title:SetPoint("TOPLEFT", 0, y)
-        title:SetText(text)
-        local sectionColor = ns.UI.Style.colors.section
-        title:SetTextColor(sectionColor[1], sectionColor[2], sectionColor[3])
-        local line = parent:CreateTexture(nil, "ARTWORK")
-        line:SetColorTexture(1, 1, 1, 0.14)
-        line:SetSize(400, 1)
-        line:SetPoint("TOPLEFT", 0, y - 16)
-        return title
+        return ns.UI:AddSectionTitle(parent, 0, y, text, 400)
     end
 
     local infoScroll, infoPage = CreateDetailScroll(400)

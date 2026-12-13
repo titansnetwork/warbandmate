@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.23
+
+- Codebase refactor: removed the legacy custom settings panel and canvas fallbacks (retail native vertical layout only), deleted the retired Gaps tab and its loc keys, extracted a shared viewer-window helper for the copy dialog and error log, deduplicated section titles onto UI:AddSectionTitle, tokenized faction colors
+- Project rules codified in AGENTS.md: panel responsibilities (ESC settings panels = persistent settings, main window = task operations), code standards (retail-only, native-first, shared helpers, delete dead code)
+
 ## 1.5.22
 
 - Module taxonomy reworked into a 3-layer architecture (docs/MODULE_ARCHITECTURE.md): new Control and Social groups; Loot and Vendor move to Control > Basic
