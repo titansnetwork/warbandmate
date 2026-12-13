@@ -82,7 +82,7 @@ local function MeasureText(text)
 end
 
 local BACKDROP = {
-    bgFile = "Interface\\Buttons\\WHITE8X8",
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
     tile = true,
     tileSize = 16,
@@ -244,12 +244,12 @@ end
 local DROPDOWN_ROW_HEIGHT = 20
 local DROPDOWN_MAX_ROWS = 12
 local DROPDOWN_BACKDROP = {
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
     tile = true,
-    tileSize = 8,
-    edgeSize = 12,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    tileSize = 16,
+    edgeSize = 16,
+    insets = { left = 4, right = 4, top = 4, bottom = 4 },
 }
 
 local function AnchorDropdownText(button)
@@ -263,11 +263,71 @@ local function AnchorDropdownText(button)
     fontString:SetJustifyH("LEFT")
 end
 
+local nativeDropdownCounter = 0
+
+-- Preferred dropdown: Blizzard's native UIDropDownMenu (button, arrow,
+-- checkmarks and menu are all stock UI). Falls back to the custom popup
+-- below when the native API is unavailable.
+local function CreateNativeDropdown(parent, width, getItems, onSelect)
+    nativeDropdownCounter = nativeDropdownCounter + 1
+    local dropdown = CreateFrame("Frame", "WarbandMateDropdown" .. nativeDropdownCounter, parent, "UIDropDownMenuTemplate")
+    UIDropDownMenu_SetWidth(dropdown, math.max(40, (width or 150) - 40))
+    UIDropDownMenu_Initialize(dropdown, function()
+        local items = getItems() or {}
+        for _, item in ipairs(items) do
+            local value = item.value
+            UIDropDownMenu_AddButton({
+                text = item.text or tostring(value or ""),
+                checked = item.selected and true or false,
+                func = function()
+                    if onSelect then
+                        onSelect(value)
+                    end
+                end,
+            })
+        end
+    end)
+
+    -- Callers use the button-style API of the custom dropdown.
+    dropdown.SetText = function(self, text)
+        if UIDropDownMenu_SetText then
+            UIDropDownMenu_SetText(self, text)
+        end
+    end
+    dropdown.SetEnabled = function(self, enabled)
+        if enabled then
+            self:Enable()
+        else
+            self:Disable()
+        end
+        local button = _G[(self:GetName() or "") .. "Button"]
+        if button then
+            if enabled then
+                button:Enable()
+            else
+                button:Disable()
+            end
+        end
+    end
+    dropdown:SetScript("OnHide", function()
+        if CloseDropDownMenus then
+            CloseDropDownMenus()
+        end
+    end)
+    return dropdown
+end
+
 -- Compact combo box used by every filter row: a normal button that opens a
 -- list under itself. getItems() is queried on open, so the list can follow the
 -- current state (specs depend on class, cultures on data, ...).
 -- Returns { { value = ..., text = ..., selected = true|false }, ... }.
 function UI:CreateDropdown(parent, width, getItems, onSelect)
+    if UIDropDownMenu_Initialize ~= nil and UIDropDownMenu_AddButton ~= nil and UIDropDownMenu_SetWidth ~= nil then
+        local ok, dropdown = pcall(CreateNativeDropdown, parent, width, getItems, onSelect)
+        if ok and dropdown then
+            return dropdown
+        end
+    end
     local dropdown = self:CreateButton(parent, "", width or 150, 22, function(self)
         -- A click that dismisses the open list via the catcher arrives here
         -- right after: swallow it instead of reopening immediately.
@@ -296,8 +356,8 @@ function UI:CreateDropdown(parent, width, getItems, onSelect)
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetClampedToScreen(true)
     menu:SetBackdrop(DROPDOWN_BACKDROP)
-    menu:SetBackdropColor(0.05, 0.05, 0.06, 0.97)
-    menu:SetBackdropBorderColor(0.6, 0.5, 0.25, 0.95)
+    menu:SetBackdropColor(1, 1, 1, 0.97)
+    menu:SetBackdropBorderColor(1, 1, 1, 0.95)
     menu:Hide()
 
     local scroll = CreateFrame("ScrollFrame", nil, menu, "UIPanelScrollFrameTemplate")
@@ -679,7 +739,7 @@ function UI:ApplyWindowStyle()
         -- Template frames have no backdrop color API; fade the whole frame.
         self.frame:SetAlpha(alpha)
     else
-        self.frame:SetBackdropColor(0.025, 0.027, 0.032, alpha)
+        self.frame:SetBackdropColor(1, 1, 1, alpha)
     end
     self.frame:SetScale(scale)
 end
@@ -702,7 +762,7 @@ function UI:EnsureFrame()
     else
         frame = CreateFrame("Frame", "WarbandMateFrame", UIParent, "BackdropTemplate")
         frame:SetBackdrop(BACKDROP)
-        frame:SetBackdropBorderColor(0.62, 0.48, 0.22, 0.95)
+        frame:SetBackdropBorderColor(1, 1, 1, 0.95)
     end
     frame:SetSize(1000, 650)
     frame:SetFrameStrata("DIALOG")

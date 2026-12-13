@@ -13,7 +13,7 @@ Panels.editMode = false
 Panels.banner = nil
 
 local BACKDROP = {
-    bgFile = "Interface\\Buttons\\WHITE8X8",
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
     tile = true,
     tileSize = 16,
@@ -316,8 +316,8 @@ function Panels:EnsureBanner()
     banner:SetPoint("TOP", UIParent, "TOP", 0, -120)
     banner:SetFrameStrata("DIALOG")
     banner:SetBackdrop(BACKDROP)
-    banner:SetBackdropColor(0.03, 0.03, 0.04, 0.96)
-    banner:SetBackdropBorderColor(0.75, 0.58, 0.25, 1)
+    banner:SetBackdropColor(1, 1, 1, 0.97)
+    banner:SetBackdropBorderColor(1, 1, 1, 1)
 
     local title = banner:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     title:SetPoint("LEFT", 14, 0)

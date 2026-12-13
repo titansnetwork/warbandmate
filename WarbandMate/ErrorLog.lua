@@ -139,7 +139,7 @@ function ErrorLog:Copy()
 end
 
 local WINDOW_BACKDROP = {
-    bgFile = "Interface\\Buttons\\WHITE8X8",
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
     tile = true,
     tileSize = 16,
@@ -161,8 +161,8 @@ function ErrorLog:CreateWindow()
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetBackdrop(WINDOW_BACKDROP)
-    frame:SetBackdropColor(0.025, 0.027, 0.032, 0.96)
-    frame:SetBackdropBorderColor(0.62, 0.48, 0.22, 0.95)
+    frame:SetBackdropColor(1, 1, 1, 0.97)
+    frame:SetBackdropBorderColor(1, 1, 1, 1)
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()

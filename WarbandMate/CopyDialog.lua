@@ -5,7 +5,7 @@ local CopyDialog = {}
 ns.CopyDialog = CopyDialog
 
 local BACKDROP = {
-    bgFile = "Interface\\Buttons\\WHITE8X8",
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
     tile = true,
     tileSize = 16,
@@ -32,8 +32,8 @@ function CopyDialog:Create()
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
     frame:SetBackdrop(BACKDROP)
-    frame:SetBackdropColor(0.04, 0.05, 0.07, 0.96)
-    frame:SetBackdropBorderColor(0.8, 0.68, 0.32, 1)
+    frame:SetBackdropColor(1, 1, 1, 0.97)
+    frame:SetBackdropBorderColor(1, 1, 1, 1)
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()

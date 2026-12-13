@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.18
+
+- Native UI audit: filter dropdowns now use Blizzard's UIDropDownMenu when available (custom popup retained only as fallback)
+- Region backgrounds/borders switched from flat color fills to the native DialogBox background/border textures (dropdown menus, copy dialog, error log, edit banner, main-frame fallback)
+
 ## 1.5.17
 
 - Pagination unified on one row everywhere (Characters, Activities, Names, Profile saved/backups lists): Prev | Next | Page n/m | Total n/m items; counts moved out of assorted corners into the pagination row
