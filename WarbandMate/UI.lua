@@ -1,0 +1,573 @@
+local addonName, ns = ...
+local L = ns.L
+
+local UI = {}
+ns.UI = UI
+ns:RegisterModule("UI", UI)
+
+UI.frame = nil
+UI.content = nil
+UI.tabs = {}
+UI.tabOrder = {}
+UI.tabFrames = {}
+UI.tabButtons = {}
+UI.activeTab = nil
+UI.refreshQueued = false
+UI.selectedCharKey = nil
+UI.tabRows = 1
+UI.tabMaxWidth = 964
+
+local TAB_WIDTH = 92
+local TAB_HEIGHT = 24
+local TAB_GAP = 4
+local TAB_ROW_GAP = 2
+
+local BACKDROP = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    tile = true,
+    tileSize = 16,
+    edgeSize = 16,
+    insets = { left = 4, right = 4, top = 4, bottom = 4 },
+}
+
+function UI:RegisterTab(id, name, createFn)
+    self.tabs[id] = { id = id, name = name, create = createFn }
+    self.tabOrder[#self.tabOrder + 1] = id
+    if self.frame then
+        self:CreateTabButton(self.tabs[id])
+    end
+end
+
+function UI:CreateLabel(parent, text, template, x, y)
+    local label = parent:CreateFontString(nil, "ARTWORK", template or "GameFontNormal")
+    label:SetPoint("TOPLEFT", x or 0, y or 0)
+    label:SetText(text or "")
+    return label
+end
+
+-- Guard repeated clicks on buttons that start multi-step actions.
+function UI:Throttle(key, seconds)
+    self.throttleUntil = self.throttleUntil or {}
+    local now = GetTime and GetTime() or 0
+    local untilTime = self.throttleUntil[key]
+    if untilTime and now < untilTime then
+        return false
+    end
+    self.throttleUntil[key] = now + (seconds or 0.3)
+    return true
+end
+
+function UI:CreateButton(parent, text, width, height, onClick)
+    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    button:SetSize(width or 90, height or 22)
+    button:SetText(text or "")
+    button:SetScript("OnClick", onClick)
+    return button
+end
+
+-- Multiline edit box inside a fixed viewport. Generated strings can be very
+-- long; a plain multiline EditBox grows with its text and spills out of the
+-- window, so keep the text in a scroll child and size only the child.
+function UI:CreateScrollingEditBox(parent, x, y, width, height, backdrop, multiline)
+    local holder = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    holder:SetSize(width, height)
+    holder:SetPoint("TOPLEFT", x or 0, y or 0)
+    if backdrop then
+        holder:SetBackdrop(backdrop)
+    end
+
+    local scroll = CreateFrame("ScrollFrame", nil, holder, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 4, -4)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+    scroll:EnableMouseWheel(true)
+
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(multiline ~= false)
+    edit:SetAutoFocus(false)
+    edit:SetFontObject("ChatFontNormal")
+    edit:SetTextInsets(6, 6, 6, 6)
+    edit:SetMaxLetters(0)
+    edit:SetWidth(math.max(80, width - 42))
+    edit:SetHeight(math.max(20, height - 10))
+    edit:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    scroll:SetScrollChild(edit)
+
+    local function Resize()
+        local minHeight = math.max(20, height - 10)
+        local textHeight
+        if edit.GetStringHeight then
+            local ok, value = pcall(edit.GetStringHeight, edit)
+            if ok and type(value) == "number" then
+                textHeight = value + 18
+            end
+        end
+        if not textHeight then
+            local text = edit:GetText() or ""
+            local _, explicit = text:gsub("\n", "\n")
+            local charsPerLine = math.max(20, math.floor((width - 46) / 7))
+            local wrapped = math.ceil(#text / charsPerLine)
+            textHeight = (explicit + wrapped) * 16 + 18
+        end
+        edit:SetHeight(math.max(minHeight, textHeight))
+    end
+
+    edit.Resize = Resize
+    edit.holder = holder
+    edit.scroll = scroll
+    edit:SetScript("OnTextChanged", function(self)
+        Resize()
+        if self.onTextChanged then
+            self.onTextChanged(self)
+        end
+    end)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        self:SetVerticalScroll(math.max(0, self:GetVerticalScroll() - delta * 24))
+    end)
+
+    return edit
+end
+
+function UI:CreateCheckbox(parent, text, checked, onClick)
+    local checkbox = CreateFrame("CheckButton", nil, parent)
+    checkbox:SetSize(22, 22)
+    checkbox:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
+    checkbox:SetPushedTexture("Interface\\Buttons\\UI-CheckBox-Down")
+    checkbox:SetHighlightTexture("Interface\\Buttons\\UI-CheckBox-Highlight", "ADD")
+    checkbox:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    checkbox:SetDisabledCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check-Disabled")
+    checkbox:SetChecked(checked and true or false)
+
+    local label = checkbox:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    label:SetPoint("LEFT", checkbox, "RIGHT", 4, 0)
+    label:SetText(text or "")
+    checkbox.label = label
+
+    checkbox:SetScript("OnClick", function(self)
+        if onClick then
+            onClick(self, self:GetChecked() and true or false)
+        end
+    end)
+
+    return checkbox
+end
+
+function UI:UpdateTabLayout()
+    if not self.tabHolder or not self.content then
+        return
+    end
+
+    local rows = math.max(1, self.tabRows or 1)
+    local holderHeight = rows * (TAB_HEIGHT + TAB_ROW_GAP)
+    self.tabHolder:SetHeight(holderHeight)
+
+    if self.contentScroll then
+        self.contentScroll:ClearAllPoints()
+        self.contentScroll:SetPoint("TOPLEFT", 18, -(40 + holderHeight + 8))
+        self.contentScroll:SetPoint("BOTTOMRIGHT", -34, 36)
+        if self.activeTab then
+            self:UpdateTabScroll(self.tabFrames[self.activeTab])
+        end
+    end
+end
+
+function UI:ClearPoints(frame)
+    if frame and frame.ClearAllPoints then
+        frame:ClearAllPoints()
+    end
+end
+
+local function FindLowest(frame, depth)
+    if not frame then
+        return nil
+    end
+    local lowest = frame.GetBottom and frame:GetBottom() or nil
+
+    local children = frame.GetChildren and frame:GetChildren() or nil
+    if children then
+        for _, child in ipairs(children) do
+            local shown = not child.IsShown or child:IsShown()
+            if shown then
+                local bottom = child.GetBottom and child:GetBottom() or nil
+                if bottom and (not lowest or bottom < lowest) then
+                    lowest = bottom
+                end
+                if depth > 0 and child.GetChildren then
+                    local nested = FindLowest(child, depth - 1)
+                    if nested and (not lowest or nested < lowest) then
+                        lowest = nested
+                    end
+                end
+            end
+        end
+    end
+
+    local regions = frame.GetRegions and frame:GetRegions() or nil
+    if regions then
+        for _, region in ipairs(regions) do
+            local shown = not region.IsShown or region:IsShown()
+            if shown then
+                local bottom = region.GetBottom and region:GetBottom() or nil
+                if bottom and (not lowest or bottom < lowest) then
+                    lowest = bottom
+                end
+            end
+        end
+    end
+
+    return lowest
+end
+
+function UI:UpdateTabScroll(panel, reset)
+    if not self.contentScroll or not self.content or not panel then
+        return
+    end
+
+    local scroll = self.contentScroll
+    local previousScroll = (scroll.GetVerticalScroll and scroll:GetVerticalScroll()) or 0
+    local viewportWidth = (scroll.GetWidth and scroll:GetWidth()) or 0
+    local viewportHeight = (scroll.GetHeight and scroll:GetHeight()) or 0
+    if viewportWidth <= 0 or viewportHeight <= 0 then
+        return
+    end
+
+    self.content:SetSize(viewportWidth, viewportHeight)
+    panel:SetAllPoints(self.content)
+
+    if not panel.GetChildren then
+        scroll:SetVerticalScroll(reset and 0 or previousScroll)
+        return
+    end
+
+    local lowest = FindLowest(panel, 3)
+    local overflow = 0
+    if lowest and panel.GetBottom then
+        local panelBottom = panel:GetBottom()
+        if panelBottom and lowest < panelBottom then
+            overflow = panelBottom - lowest
+        end
+    end
+
+    if overflow > 1 then
+        self.content:SetHeight(viewportHeight + overflow + 8)
+    else
+        self.content:SetHeight(viewportHeight)
+    end
+    scroll:SetVerticalScroll(reset and 0 or previousScroll)
+end
+
+function UI:CreateTabButton(tab)
+    if not self.tabHolder or self.tabButtons[tab.id] then
+        return
+    end
+
+    local button = self:CreateButton(self.tabHolder, tab.name, TAB_WIDTH, TAB_HEIGHT, function()
+        UI:SelectTab(tab.id)
+    end)
+
+    local index = 1
+    for position, id in ipairs(self.tabOrder) do
+        if id == tab.id then
+            index = position
+            break
+        end
+    end
+
+    local perRow = math.max(1, math.floor((self.tabMaxWidth + TAB_GAP) / (TAB_WIDTH + TAB_GAP)))
+    local column = (index - 1) % perRow
+    local row = math.floor((index - 1) / perRow)
+    button:SetPoint("TOPLEFT", column * (TAB_WIDTH + TAB_GAP), -row * (TAB_HEIGHT + TAB_ROW_GAP))
+    self.tabRows = math.max(self.tabRows or 1, row + 1)
+
+    self.tabButtons[tab.id] = button
+    self:UpdateTabLayout()
+    return button
+end
+
+function UI:ApplyWindowStyle()
+    if not self.frame then
+        return
+    end
+    local alpha = tonumber(ns.settings.windowAlpha) or 0.94
+    alpha = math.max(0.2, math.min(1, alpha))
+    local scale = tonumber(ns.settings.windowScale) or 1
+    scale = math.max(0.8, math.min(1.3, scale))
+    self.frame:SetBackdropColor(0.025, 0.027, 0.032, alpha)
+    self.frame:SetScale(scale)
+end
+
+function UI:EnsureFrame()
+    if self.frame then
+        return self.frame
+    end
+
+    local frame = CreateFrame("Frame", "WarbandMateFrame", UIParent, "BackdropTemplate")
+    frame:SetSize(1000, 650)
+    frame:SetFrameStrata("DIALOG")
+    frame:SetClampedToScreen(true)
+    frame:SetMovable(true)
+    frame:EnableMouse(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetBackdrop(BACKDROP)
+    frame:SetBackdropBorderColor(0.62, 0.48, 0.22, 0.95)
+    self.frame = frame
+    self:ApplyWindowStyle()
+
+    local accent = frame:CreateTexture(nil, "ARTWORK")
+    accent:SetPoint("TOPLEFT", 18, -34)
+    accent:SetPoint("TOPRIGHT", -18, -34)
+    accent:SetHeight(1)
+    accent:SetColorTexture(0.75, 0.58, 0.25, 0.55)
+
+    local saved = ns.db.settings.window or {}
+    frame:SetPoint(saved.point or "CENTER", UIParent, saved.point or "CENTER", saved.x or 0, saved.y or 0)
+
+    frame:SetScript("OnDragStart", function(self)
+        self:StartMoving()
+    end)
+
+    frame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, _, x, y = self:GetPoint(1)
+        ns.db.settings.window.point = point
+        ns.db.settings.window.x = x
+        ns.db.settings.window.y = y
+    end)
+
+    local icon = frame:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(28, 28)
+    icon:SetPoint("TOPLEFT", 16, -8)
+    icon:SetTexture("Interface\\AddOns\\WarbandMate\\media\\icon.tga")
+    frame.icon = icon
+
+    local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+    title:SetText(L.WM_CORE_ADDON_TITLE)
+    frame.title = title
+
+    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -2, -2)
+    close:SetScript("OnClick", function()
+        frame:Hide()
+    end)
+
+    local tabHolder = CreateFrame("Frame", nil, frame)
+    tabHolder:SetPoint("TOPLEFT", 18, -40)
+    tabHolder:SetPoint("TOPRIGHT", -18, -40)
+    tabHolder:SetHeight(28)
+    frame.tabHolder = tabHolder
+    self.tabHolder = tabHolder
+
+    local contentScroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+    contentScroll:SetPoint("TOPLEFT", 18, -100)
+    contentScroll:SetPoint("BOTTOMRIGHT", -34, 36)
+    if contentScroll.EnableMouseWheel then
+        contentScroll:EnableMouseWheel(true)
+    end
+
+    local content = CreateFrame("Frame", nil, contentScroll)
+    content:SetSize(1, 1)
+    contentScroll:SetScrollChild(content)
+    frame.content = content
+    frame.contentScroll = contentScroll
+    self.content = content
+    self.contentScroll = contentScroll
+
+    local status = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    status:SetPoint("BOTTOMLEFT", 20, 14)
+    status:SetPoint("BOTTOMRIGHT", -20, 14)
+    status:SetJustifyH("LEFT")
+    frame.status = status
+
+    frame:SetScript("OnShow", function()
+        UI:Refresh()
+    end)
+
+    frame:Hide()
+    self.frame = frame
+
+    for _, id in ipairs(self.tabOrder) do
+        self:CreateTabButton(self.tabs[id])
+    end
+    self:UpdateTabLayout()
+
+    if not self.closeRegistered then
+        self.closeRegistered = true
+        table.insert(UISpecialFrames, "WarbandMateFrame")
+    end
+
+    return frame
+end
+
+function UI:EnsureTab(id)
+    if self.tabFrames[id] then
+        return self.tabFrames[id]
+    end
+
+    local tab = self.tabs[id]
+    if not tab or not self.content then
+        return nil
+    end
+
+    local panel = CreateFrame("Frame", nil, self.content)
+    panel:SetAllPoints(self.content)
+    panel:Hide()
+    self.tabFrames[id] = panel
+
+    ns:SafeCall("tab:" .. id, tab.create, panel)
+    return panel
+end
+
+function UI:SelectTab(id)
+    self:EnsureFrame()
+    if not self.tabs[id] then
+        ns:PrintHelp()
+        return
+    end
+
+    if self.activeTab == id and self.tabFrames[id] then
+        self:Refresh()
+        return
+    end
+
+    self.activeTab = id
+
+    for tabID, button in pairs(self.tabButtons) do
+        button:SetButtonState(tabID == id and "PUSHED" or "NORMAL")
+    end
+
+    for _, otherID in ipairs(self.tabOrder) do
+        if otherID ~= id and self.tabFrames[otherID] then
+            self.tabFrames[otherID]:Hide()
+        end
+    end
+
+    local panel = self:EnsureTab(id)
+    if panel then
+        panel:Show()
+        self:UpdateTabScroll(panel, true)
+    end
+    self:Refresh()
+end
+
+function UI:Refresh()
+    if not self.frame then
+        return
+    end
+
+    local dataVersion = ns:GetDataVersion()
+    local charCount = ns.Roster and ns.Roster:GetCharacterCount() or 0
+    local errorCount = ns.db and ns.db.errors and #ns.db.errors or 0
+    self.frame.status:SetText(string.format(
+        "%s: %d  |  %s: %s  |  %s: %d",
+        L.WM_OVERVIEW_TOTAL_CHARS,
+        charCount,
+        L.WM_SHARED_DATA_VERSION,
+        tostring(dataVersion),
+        L.WM_SHARED_ERROR_COUNT or "Errors",
+        errorCount
+    ))
+
+    if not self.activeTab then
+        return
+    end
+
+    local panel = self.tabFrames[self.activeTab]
+    if panel and panel.refresh then
+        ns:SafeCall("refresh:" .. self.activeTab, panel.refresh, panel)
+    end
+    if panel then
+        self:UpdateTabScroll(panel)
+    end
+end
+
+function UI:RequestRefresh()
+    if self.refreshQueued then
+        return
+    end
+    self.refreshQueued = true
+    C_Timer.After(0.15, function()
+        UI.refreshQueued = false
+        if UI.frame and UI.frame:IsShown() then
+            UI:Refresh()
+        end
+    end)
+end
+
+function UI:Show()
+    local frame = self:EnsureFrame()
+    if not self.activeTab then
+        self:SelectTab(self.tabOrder[1])
+    end
+    frame:Show()
+    self:Refresh()
+end
+
+function UI:Hide()
+    if self.frame then
+        self.frame:Hide()
+    end
+end
+
+function UI:Toggle()
+    if self.frame and self.frame:IsShown() then
+        self.frame:Hide()
+    else
+        self:Show()
+    end
+end
+
+function UI:ShowTab(id)
+    self:EnsureFrame()
+    self:SelectTab(id)
+    self.frame:Show()
+    self:Refresh()
+end
+
+function UI:ToggleTab(id)
+    self:EnsureFrame()
+    if self.frame:IsShown() and self.activeTab == id then
+        self.frame:Hide()
+        return false
+    end
+    self:ShowTab(id)
+    return true
+end
+
+function UI:SetSelectedCharacter(charKey)
+    self.selectedCharKey = charKey
+    self:ShowTab("characters")
+end
+
+function UI:GetSelectedCharacter()
+    return self.selectedCharKey
+end
+
+function UI:OnInitialize()
+    -- Plugins that registered before UI.lua loaded are queued here.
+    local pending = ns.pendingPluginTabs
+    if pending and #pending > 0 then
+        for _, tab in ipairs(pending) do
+            self:RegisterTab(tab.id, tab.name or tab.id, tab.create)
+        end
+        ns.pendingPluginTabs = {}
+    end
+end
+
+function UI:OnEnable()
+    if ns.settings.showOnLogin then
+        self:Show()
+    end
+end
+
+function UI:OnDisable()
+    if self.frame then
+        local point, _, _, x, y = self.frame:GetPoint(1)
+        ns.db.settings.window.point = point
+        ns.db.settings.window.x = x
+        ns.db.settings.window.y = y
+        self.frame:Hide()
+    end
+end

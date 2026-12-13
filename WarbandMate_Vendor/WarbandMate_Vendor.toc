@@ -1,0 +1,14 @@
+## Interface: 120107
+## Title: VendorMate |cff00ff98商人助手|r
+## Notes: 修理、出售灰色垃圾与商人状态；所有操作都需要你手动点击。
+## Author: Jason
+## Version: 1.2.0
+## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
+## Dependencies: WarbandMate
+## SavedVariables: WarbandMate_VendorDB
+## Category: Auction & Economy
+## Category-zhCN: 拍卖与经济
+
+Localization.lua
+Vendor.lua
+Host.lua

@@ -1,0 +1,51 @@
+# Changelog
+
+## 1.2.0
+
+- Fishing stats panel joins the unified HUD system: `/wm edit`, resize, scale and saved geometry
+- Fishing toast participates in the shared toast stack
+- Lure priority uses the Blizzard StaticPopup input instead of a custom dialog
+
+## 1.1.0
+
+- Fishing settings now use the official Settings vertical layout inside WarbandMate
+- Added a stats-panel edit mode: drag to move and resize from the lower-right corner
+- Panel size and position are saved; `/wm fish edit` toggles edit mode
+- Lure priority is edited from a dedicated dialog
+
+## 1.0.3
+
+- Fishing options page scrolls inside the Settings window instead of overflowing
+- Fixed stat column alignment in the WarbandMate fishing tab
+
+## 1.0.2
+
+- Transparent, click-through fishing HUD mode (no backdrop, border, title, or buttons)
+- Settings moved into the WarbandMate settings tree when the host is present
+
+## 1.0.1
+
+- Fishing stats panel now shows on login, anchored to the left side by default
+- Added a separate Reel / Interact key binding
+- Added nearby-NPC blocking and a 12-yard interaction range for soft targeting
+- Added the Block nearby NPCs option
+
+## 1.0.0
+
+- Renamed the addon to FishingMate and folder to `WarbandMate_Fishing`
+- Added `## Dependencies: WarbandMate`
+- Registered a Fishing tab and `/wm fish` command through `WarbandMateAPI`
+- Uses the host ErrorLog instead of a duplicate implementation
+- SavedVariables renamed to `WarbandMate_FishingDB`
+- Localization keys renamed to `WM_FISH_*`
+
+## 0.2.0
+
+- Added ErrorLog, SafeCall, `/fm errors`, `/fm errors copy`, `/fm errors clear`
+- Added command registry: `/fm options`, `/fm panel`, `/fm session end|reset|status`, `/fm debug on|off|toggle`, `/fm version`, `/fm help`
+- Kept legacy `/fm end`, `/fm reset`, `/fm debug`, `/fm panel`
+- Added DB schema v2 with a one-time settings/history backup
+- Session panel and catch toast now create lazily
+- Added `GetMouseFoci` compatibility fallback
+- Added gradient addon icon, AddonCompartment entry, and window icon
+- Added `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` logging

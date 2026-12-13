@@ -1,0 +1,14 @@
+## Interface: 120107
+## Title: LootMate |cff00ff98拾取助手|r
+## Notes: 自定义拾取提示、快速拾取与掉落记录。
+## Author: Jason
+## Version: 1.0.0
+## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
+## SavedVariables: WarbandMate_LootDB
+## Dependencies: WarbandMate
+## Category: Bags & Inventory
+## Category-zhCN: 背包与物品
+
+Localization.lua
+Loot.lua
+Host.lua

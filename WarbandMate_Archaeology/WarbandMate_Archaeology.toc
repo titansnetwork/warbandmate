@@ -1,0 +1,14 @@
+## Interface: 120107
+## Title: ArchaeologyMate |cff00ff98考古助手|r
+## Notes: 考古挖掘点、种族碎片、文物进度与 Survey 信息（Retail 遗留内容）。
+## Author: Jason
+## Version: 1.0.0
+## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
+## SavedVariables: WarbandMate_ArchaeologyDB
+## Dependencies: WarbandMate
+## Category: Professions
+## Category-zhCN: 专业
+
+Localization.lua
+Archaeology.lua
+Host.lua

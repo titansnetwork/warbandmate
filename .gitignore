@@ -1,0 +1,11 @@
+.DS_Store
+*.zip
+dist/
+tests/node_modules/
+tests/package-lock.json
+__pycache__/
+*.pyc
+site/
+xxx.png
+archive/
+error-reports/

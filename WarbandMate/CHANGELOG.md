@@ -1,0 +1,185 @@
+# Changelog
+
+## 1.5.4
+
+- Release page error reports can now include a screenshot by file upload or clipboard paste
+- Screenshots are compressed in the browser and stored beside the report JSON
+- Added thumbnail preview and remove-image control
+
+## 1.5.3
+
+- Character stats HUD no longer errors or blanks in combat: secret values are guarded and the last readable values are cached
+- Character stats labels now use full 物品等级 / 移动速度 and the panel is wide enough to show them
+- Removed SavedVariables/chat-log exports; the error log keeps window, copy and clear only
+- Release page now accepts error reports: choose a version, paste the copied log and submit
+- Added a local report endpoint storing submissions under WarbandMate/error-reports
+
+## 1.5.2
+
+- Added `/wm errors export` to store diagnostics in SavedVariables
+- Added `/wm errors log` to write diagnostics through Blizzard's chat log
+- Added `/wm errors path` and settings buttons showing local diagnostic file locations
+- Error log window now has an export button
+
+## 1.5.1
+
+- `/wm errors` now opens a dedicated error-log window instead of only printing to chat
+- Added `/wm diag` alias and a settings-page Error log button
+- Error log window supports copying, clearing and position persistence
+
+## 1.5.0
+
+- Restored the AddOns settings menu and kept every module as a child of WarbandMate
+- Retired the Gaps tab; the overview race/class matrix already covers it
+- Renamed 体验增强 to 增强 and 宏库 to 宏
+- Removed the inventory tab and its settings page; inventory remains a background data provider
+- Added main window opacity and scale controls, plus a minimap icon toggle
+- Fixed overlapping overview, character-filter and sync import controls
+- Throttled repeated import/export and prevented duplicate popups
+- Teleport now skips passive Path spells that caused compatibility errors
+
+## 1.4.6
+
+- Character stats HUD uses full labels: 物品等级 and 移动速度
+- Fishing stats HUD now matches the character stats HUD typography, 16px row spacing, label/value colors and text shadows
+
+## 1.4.5
+
+- Teleport module now includes collected teleport toys
+- Mythic+ dungeon portals named "Path of ..." (Challenger's Path) are now detected
+- Added more teleport keyword coverage for toys, transporters, rifts and Chinese names
+- Teleport list labels spells, toys and items separately
+
+## 1.4.4
+
+- Fixed overlapping loot-tab checkboxes by using fixed two-column positions
+
+## 1.4.3
+
+- Fixed the AddOns settings tree so every module appears as a submenu of WarbandMate
+- Subcategories are no longer registered as top-level addon categories
+- The top-level category is registered after its controls and pending module pages exist
+- Fishing settings is a normal submenu and never creates a separate top-level category when the host is present
+
+## 1.4.2
+
+- Vendor tab no longer exposes manual repair/sell buttons
+- Repair and junk selling are automatic when a merchant opens, configured in the official settings page
+- Vendor tab now shows automatic status, last service result, repair cost and a junk preview
+- Added a shortcut to the automatic vendor settings page
+- Merchant auto-service runs once per merchant open and reports idle results
+
+## 1.4.1
+
+- Settings submenu names now use one language consistently (all localized module names)
+- Character list now uses aligned columns with headers: character, level, item level, gold, last seen, zone
+- Gold history, inventory and coverage-gap lists gained aligned column headers
+- Gold total/current values now share one column
+- Repeated clicks are throttled for repair, junk selling, scanning, gold refresh, session end/reset and export/import
+- Duplicate merchant confirmations and macro overwrite popups are prevented
+- ESC now exits HUD layout edit mode
+- Macro creation refreshes the library list immediately
+
+## 1.4.0
+
+- Added a unified panel registry for HUD panels, tool windows and toasts
+- Fishing stats and character stats now share `/wm edit`, drag/resize/scale and saved geometry
+- Added `/wm panel <fishing|stats>` and `/wm resetlayout`
+- Fishing and loot toasts now stack without overlapping
+- Copy window and macro editor share window geometry persistence
+- Lure priority input now uses the official StaticPopup edit box
+- Main window tab pages now scroll when their content is taller than the viewport
+- All module settings remain under the official WarbandMate settings pages
+
+## 1.3.0
+
+- Vendor: automatic repair (guild funds first) and automatic junk selling when a merchant opens
+- UI: minimap coordinates and realm clock, toggleable per element
+- Chat: optional timestamps and whisper sound alerts
+- Quest: pulsing gold glow around the quest tracker while in combat
+- All new QoL options appear under the official WarbandMate settings pages
+
+## 1.2.0
+
+- Added a toggleable character stats panel (`/wm stats`), shown under the player portrait by default
+- Stats panel is movable and remembers its position; toggle from the settings page too
+- Plugin and feature-module settings now use the official Settings vertical layout controls
+- Inventory, Loot and Fishing settings moved into the WarbandMate settings tree
+- Long-generated strings now scroll inside a fixed viewport instead of stretching the page
+- Settings submodule pages are official, scrollable and deduplicated
+
+## 1.1.4
+
+- Every plugin and feature module now registers a page under WarbandMate in ESC > Settings > Add-ons
+- Deduplicated settings pages so a plugin's own page is never replaced by a generic page
+- Settings pages registered after login are retried so all sub-addons appear
+- Fishing options page is scrollable and no longer runs past the settings window
+- Fixed the Fishing tab's stat columns so values stay inside the window
+
+## 1.1.3
+
+- Brightened the app and minimap icon so it reads better at small sizes
+- Simplified the shield to a flat silhouette with a single gold rim
+- Removed the four corner bracket decorations
+- Regenerated the shared icon for every suite add-on
+
+## 1.1.2
+
+- Copy actions no longer call the protected `CopyToClipboard` API; text opens in a selectable window (press Ctrl+C)
+- Added a shared copy window with automatic selection
+- Minimap button now uses the stock minimap-button frame and icon layout
+- Settings register nested subcategories under ESC > Settings > Add-ons, one page per plugin/module
+- Fishing HUD can be shown as a transparent, click-through overlay
+- Fishing settings page now lives inside the WarbandMate settings tree
+
+## 1.1.1
+
+- Tab bar now wraps to multiple rows so all core and plugin tabs stay inside the window
+- Main panel uses an opaque dark backdrop and a gold accent border
+- Added a minimap button with saved position
+- Updated the host and module icons
+- Tab commands now toggle: opening an already visible tab closes the panel
+
+## 1.1.0
+
+- Added the feature module registry and a host “Experience Enhancements” page (`/wm enhance`; `/wm modules` kept as alias)
+- Added independent module add-ons:
+  - `WarbandMate_UI` / UIMate: move interface frames, hide talking heads, skip cinematics
+  - `WarbandMate_Quest` / QuestMate: auto accept/turn in with safe defaults
+  - `WarbandMate_Chat` / ChatMate: copy chat and chat-menu entries
+- Every module has its own TOC and SavedVariables and registers through `WarbandMateAPI:CreateFeatureModule`
+- Split the macro library and macro UI into `WarbandMate_Macros` / MacroMate, including a larger editor, character counter, highlighted preview, and snippet buttons
+- Bumped plugin API to v3
+- Added DataHub, shared services, and host event bus access to the public API
+
+## 1.0.0
+
+- Unified the addon identity as WarbandMate
+- All localization keys now use the `WM_` prefix
+- All commands now use `/wm`; the previous command alias is removed
+- SavedVariables renamed to `WarbandMateDB`
+- Global functions and frame names now use the WarbandMate prefix
+- Added the `WarbandMateAPI` global entry point for plug-ins
+- Added plugin registry lifecycle, tab contribution, `/wm <name>` command routing, and shared ErrorLog
+- FishingMate now registers a Fishing tab and `/wm fish` command
+
+## 0.5.0
+
+- Character dashboard 2.0: faction/class/role filters, seven sort modes, favorites, and max-level filter
+- Character detail split into Details and Snapshot pages
+- New `Snapshot.lua` captures equipped slots, average item level, lowest slots, tier pieces, missing gems, currencies, Great Vault, renown, Mythic+ score, and PvP ratings
+- Coverage now tracks specialization and role coverage in addition to race/class coverage
+- Gaps tab supports Race x Class and Spec x Role modes
+- Overview adds total gold, average item level, vault-ready count, and role distribution
+- DB schema v4 initializes per-character favorites and persists the character view
+
+## 0.2.0
+
+- Command shortened to `/wm`; `/warbandmate` remains an alias
+- Added command registry: `/wm show|hide|options|tab|scan|export|import|errors|debug|version|help`
+- Added WarbandMate Settings category (`/wm options`)
+- Added ErrorLog, SafeCall, `/wm errors`, diagnostics, and blocked-action logging
+- Main window and tab contents now load lazily
+- Added DB schema v2 with a one-time settings/character backup
+- Added gradient addon icon, AddonCompartment entry, and window icon
+- Preserved the name recommendation tab and cross-account roster sync

@@ -1,0 +1,13 @@
+## Interface: 120107
+## Title: TeleportMate |cff00ff98传送助手|r
+## Notes: 汇总角色可用的传送法术与传送物品，点击使用。
+## Author: Jason
+## Version: 1.1.1
+## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
+## Dependencies: WarbandMate
+## Category: Character Advancement
+## Category-zhCN: 角色发展
+
+Localization.lua
+Teleport.lua
+Host.lua

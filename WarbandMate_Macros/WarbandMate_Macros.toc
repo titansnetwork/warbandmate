@@ -1,0 +1,18 @@
+## Interface: 120107
+## Title: MacroMate |cff00ff98宏助手|r
+## Notes: WarbandMate 宏模块：常用宏库、放大编辑器、字符计数、高亮预览。
+## Author: Jason
+## Version: 1.1.0
+## SavedVariables: WarbandMate_MacrosDB
+## Dependencies: WarbandMate
+## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
+## AddonCompartmentFunc: WarbandMate_Macros_OnAddonCompartmentClick
+## Category: Character Advancement
+## Category-zhCN: 角色发展
+
+Localization.lua
+Core.lua
+Macros.lua
+Editor.lua
+UI.lua
+Host.lua

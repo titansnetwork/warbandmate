@@ -1,0 +1,14 @@
+## Interface: 120107
+## Title: InventoryMate |cff00ff98库存助手|r
+## Notes: 账号级材料与物品账本：背包、银行、战团银行、材料袋数量，供烹饪与 Tooltip 使用。
+## Author: Jason
+## Version: 1.1.0
+## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
+## SavedVariables: WarbandMate_InventoryDB
+## Dependencies: WarbandMate
+## Category: Bags & Inventory
+## Category-zhCN: 背包与物品
+
+Localization.lua
+Inventory.lua
+Host.lua
