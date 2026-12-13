@@ -634,7 +634,12 @@ function UI:ApplyWindowStyle()
     alpha = math.max(0.2, math.min(1, alpha))
     local scale = tonumber(ns.settings.windowScale) or 1
     scale = math.max(0.8, math.min(1.3, scale))
-    self.frame:SetBackdropColor(0.025, 0.027, 0.032, alpha)
+    if self.nativeFrame then
+        -- Template frames have no backdrop color API; fade the whole frame.
+        self.frame:SetAlpha(alpha)
+    else
+        self.frame:SetBackdropColor(0.025, 0.027, 0.032, alpha)
+    end
     self.frame:SetScale(scale)
 end
 
@@ -643,23 +648,46 @@ function UI:EnsureFrame()
         return self.frame
     end
 
-    local frame = CreateFrame("Frame", "WarbandMateFrame", UIParent, "BackdropTemplate")
+    -- Native character-panel chrome (portrait medallion, centered title,
+    -- stone border, built-in close button) like the default UI frames. If
+    -- the template is unavailable on this client, fall back to the custom
+    -- backdrop so the window always works.
+    local okNative, nativeFrame = pcall(CreateFrame, "Frame", "WarbandMateFrame", UIParent, "PortraitFrameTemplate")
+    local native = okNative and nativeFrame ~= nil
+    local frame
+    if native then
+        frame = nativeFrame
+        self.nativeFrame = true
+    else
+        frame = CreateFrame("Frame", "WarbandMateFrame", UIParent, "BackdropTemplate")
+        frame:SetBackdrop(BACKDROP)
+        frame:SetBackdropBorderColor(0.62, 0.48, 0.22, 0.95)
+    end
     frame:SetSize(1000, 650)
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
     frame:SetMovable(true)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
-    frame:SetBackdrop(BACKDROP)
-    frame:SetBackdropBorderColor(0.62, 0.48, 0.22, 0.95)
     self.frame = frame
     self:ApplyWindowStyle()
 
-    local accent = frame:CreateTexture(nil, "ARTWORK")
-    accent:SetPoint("TOPLEFT", 18, -34)
-    accent:SetPoint("TOPRIGHT", -18, -34)
-    accent:SetHeight(1)
-    accent:SetColorTexture(0.75, 0.58, 0.25, 0.55)
+    if not native then
+        local accent = frame:CreateTexture(nil, "ARTWORK")
+        accent:SetPoint("TOPLEFT", 18, -34)
+        accent:SetPoint("TOPRIGHT", -18, -34)
+        accent:SetHeight(1)
+        accent:SetColorTexture(0.75, 0.58, 0.25, 0.55)
+    else
+        local titleText = frame.TitleText or _G["WarbandMateFrameTitleText"]
+        if titleText and titleText.SetText then
+            titleText:SetText(L.WM_CORE_ADDON_TITLE)
+        end
+        local portrait = frame.Portrait or _G["WarbandMateFramePortrait"]
+        if portrait and portrait.SetTexture then
+            portrait:SetTexture("Interface\\AddOns\\WarbandMate\\media\\icon.tga")
+        end
+    end
 
     local saved = ns.db.settings.window or {}
     frame:SetPoint(saved.point or "CENTER", UIParent, saved.point or "CENTER", saved.x or 0, saved.y or 0)
@@ -676,25 +704,32 @@ function UI:EnsureFrame()
         ns.db.settings.window.y = y
     end)
 
-    local icon = frame:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(28, 28)
-    icon:SetPoint("TOPLEFT", 16, -8)
-    icon:SetTexture("Interface\\AddOns\\WarbandMate\\media\\icon.tga")
-    frame.icon = icon
+    if not native then
+        local icon = frame:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(28, 28)
+        icon:SetPoint("TOPLEFT", 16, -8)
+        icon:SetTexture("Interface\\AddOns\\WarbandMate\\media\\icon.tga")
+        frame.icon = icon
 
-    local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-    title:SetText(L.WM_CORE_ADDON_TITLE)
-    frame.title = title
+        local title = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+        title:SetText(L.WM_CORE_ADDON_TITLE)
+        frame.title = title
 
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -2, -2)
-    close:SetScript("OnClick", function()
-        frame:Hide()
-    end)
+        local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", -2, -2)
+        close:SetScript("OnClick", function()
+            frame:Hide()
+        end)
+    end
 
     local tabHolder = CreateFrame("Frame", nil, frame)
-    tabHolder:SetPoint("TOPLEFT", 18, -40)
+    if native then
+        -- Start right of the portrait medallion so tabs clear it.
+        tabHolder:SetPoint("TOPLEFT", 72, -40)
+    else
+        tabHolder:SetPoint("TOPLEFT", 18, -40)
+    end
     tabHolder:SetPoint("TOPRIGHT", -18, -40)
     tabHolder:SetHeight(28)
     frame.tabHolder = tabHolder

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.12
+
+- Main window now uses Blizzard's native PortraitFrameTemplate chrome (portrait medallion, centered title, built-in close button, stone border) instead of the custom flat backdrop; automatically falls back to the previous custom frame if the template is unavailable. Window opacity now fades the whole frame on the native path
+
 ## 1.5.11
 
 - Overview, Characters and Names merged into the Character module as sub-tabs （总览 / 角色列表 / 命名推荐）, defaulting to Overview; `/wm tab overview|list|names` routes to the matching sub-tab
