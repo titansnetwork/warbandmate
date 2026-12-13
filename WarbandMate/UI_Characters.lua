@@ -293,13 +293,14 @@ local function CreateCharacters(panel)
         { text = L.WM_CHARACTERS_COL_SEEN, x = 300, width = 64, justify = "RIGHT" },
         { text = L.WM_CHARACTERS_COL_ZONE, x = 368, width = 58, justify = "RIGHT" },
     }
+    local headerColor = ns.UI.Style.colors.header
     for _, column in ipairs(columns) do
         local header = list:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
         header:SetPoint("TOPLEFT", column.x, headerY)
         header:SetWidth(column.width)
         header:SetJustifyH(column.justify)
         header:SetText(column.text)
-        header:SetTextColor(0.75, 0.68, 0.5)
+        header:SetTextColor(headerColor[1], headerColor[2], headerColor[3])
     end
 
     panel.rows = {}
@@ -404,7 +405,8 @@ local function CreateCharacters(panel)
         local title = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
         title:SetPoint("TOPLEFT", 0, y)
         title:SetText(text)
-        title:SetTextColor(0.85, 0.7, 0.35)
+        local sectionColor = ns.UI.Style.colors.section
+        title:SetTextColor(sectionColor[1], sectionColor[2], sectionColor[3])
         local line = parent:CreateTexture(nil, "ARTWORK")
         line:SetColorTexture(1, 1, 1, 0.14)
         line:SetSize(400, 1)

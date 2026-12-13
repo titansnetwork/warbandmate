@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Detail name uses the standard strong body style
+
 ## 1.0.2
 
 - Tab is now a sub-tab of the host Professions module (second, after Fishing); `/wm cook` opens it there

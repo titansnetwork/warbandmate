@@ -69,13 +69,14 @@ local function CreateGoldTab(panel)
         { text = L.WM_GOLD_COL_DELTA, x = 400, width = 180, justify = "RIGHT" },
         { text = L.WM_GOLD_COL_TOTAL, x = 600, width = 240, justify = "RIGHT" },
     }
+    local headerColor = hostUI.Style and hostUI.Style.colors.header or { 0.75, 0.68, 0.5 }
     for _, header in ipairs(headers) do
         local label = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
         label:SetPoint("TOPLEFT", header.x, -140)
         label:SetWidth(header.width)
         label:SetJustifyH(header.justify)
         label:SetText(header.text)
-        label:SetTextColor(0.75, 0.68, 0.5)
+        label:SetTextColor(headerColor[1], headerColor[2], headerColor[3])
     end
 
     panel.rows = {}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Table header color taken from the host UI standard tokens
+
 ## 1.0.2
 
 - Ledger delta green aligned to the standard good color

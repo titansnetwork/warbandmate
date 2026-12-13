@@ -126,7 +126,7 @@ local function CreateCookingTab(panel)
     })
     panel.detail = detail
 
-    panel.detailName = detail:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    panel.detailName = detail:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     panel.detailName:SetPoint("TOPLEFT", 12, -12)
     panel.detailName:SetWidth(300)
     panel.detailName:SetJustifyH("LEFT")

@@ -23,7 +23,7 @@ local function CreateCheckbox(parent, label, key, y, x)
     checkbox:SetDisabledCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check-Disabled")
     checkbox:SetChecked(ns.settings[key] and true or false)
 
-    local text = checkbox:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    local text = checkbox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     text:SetPoint("LEFT", checkbox, "RIGHT", 4, 0)
     text:SetText(label)
 

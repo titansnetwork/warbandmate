@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.9
+
+- Panel/toast text aligned to the host UI standard tokens (label/value colors, strong toast title)
+
 ## 1.2.8
 
 - Stats/history columns widened to a 24px mid gutter around the divider

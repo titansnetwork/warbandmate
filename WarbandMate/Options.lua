@@ -69,7 +69,7 @@ local function CreateCheckbox(parent, label, key, y)
     checkbox:SetDisabledCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check-Disabled")
     checkbox:SetChecked(ns.settings[key] and true or false)
 
-    local text = checkbox:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    local text = checkbox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     text:SetPoint("LEFT", checkbox, "RIGHT", 4, 0)
     text:SetText(label)
 
@@ -420,7 +420,8 @@ function Options:CreateModulePage(module, plugin)
                 local sectionTitle = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
                 sectionTitle:SetPoint("TOPLEFT", 20, y)
                 sectionTitle:SetText(feature.name or featureID)
-                sectionTitle:SetTextColor(0.85, 0.7, 0.35)
+                local sectionColor = ns.UI.Style.colors.section
+                sectionTitle:SetTextColor(sectionColor[1], sectionColor[2], sectionColor[3])
                 y = y - 18
             end
             y = y - AddPageToggle(page, L.WM_SHARED_ENABLE or feature.name or featureID, feature.description, y,

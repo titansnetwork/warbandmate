@@ -86,6 +86,7 @@ UI.Style = {
     },
     fonts = {
         pageTitle = "GameFontNormalLarge",
+        subTitle = "GameFontNormal",
         sectionTitle = "GameFontNormalSmall",
         columnHeader = "GameFontNormalSmall",
         body = "GameFontHighlightSmall",
@@ -93,6 +94,7 @@ UI.Style = {
         label = "GameFontNormalSmall",
         value = "GameFontHighlightSmall",
         secondary = "GameFontDisableSmall",
+        emptyState = "GameFontDisable",
         edit = "ChatFontNormal",
     },
 }
@@ -195,7 +197,7 @@ function UI:GetSortedTabOrder()
 end
 
 function UI:CreateLabel(parent, text, template, x, y)
-    local label = parent:CreateFontString(nil, "ARTWORK", template or "GameFontNormal")
+    local label = parent:CreateFontString(nil, "ARTWORK", template or UI.Style.fonts.body)
     label:SetPoint("TOPLEFT", x or 0, y or 0)
     label:SetText(text or "")
     return label

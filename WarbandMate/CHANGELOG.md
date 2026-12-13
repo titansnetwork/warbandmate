@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.21
+
+- UI standard review: subTitle/emptyState sanctioned as tokens, GameFontNormal restricted to sub-titles/symbols/measurement, repeated color literals replaced by UI.Style tokens (section/header/label/value), CreateLabel defaults to body style
+
 ## 1.5.20
 
 - UI standard established (docs/UI_STANDARD.md + UI.Style tokens/helpers in UI.lua): semantic font/color/alignment/spacing rules on Blizzard GameFonts; page titles migrated to the shared label helper, sync help demoted to secondary style, overview class heading became a gold section title, status reds unified to the standard bad color

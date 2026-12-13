@@ -25,6 +25,7 @@
 | 语义 | 字体对象 | 颜色 | 用途 |
 |---|---|---|---|
 | 页面标题 `pageTitle` | GameFontNormalLarge | 默认白 | 页面左上角主标题，如「总览」「角色列表」 |
+| 子页标题 `subTitle` | GameFontNormal | 默认白 | 页内一级块标题（配置子页标题、同步的导入/导出块、网格标题、历史记录标题等）；禁止用于行内文字 |
 | 小节标题 `sectionTitle` | GameFontNormalSmall | 金 `(0.85, 0.70, 0.35)` | 模块内小节标题（概要/专业/备注…），下方常配 1px 分隔线 |
 | 表头 `columnHeader` | GameFontNormalSmall |  muted 金 `(0.75, 0.68, 0.50)` | 表格列标题（角色名/装等/金币…） |
 | 正文 `body` | GameFontHighlightSmall | 默认白 | 列表次级信息、详情正文 |
@@ -32,6 +33,7 @@
 | 标签 `label` | GameFontNormalSmall | 浅灰 `(0.82, 0.82, 0.82)` | 统计/属性的标签列 |
 | 数值 `value` | GameFontHighlightSmall | 暖白 `(1, 0.94, 0.78)` | 与标签成对的数值（装等、属性值、统计 HUD） |
 | 次要 `secondary` | GameFontDisableSmall | 默认灰 | 副标题、提示、备注说明、时间/区域等弱化信息 |
+| 空状态 `emptyState` | GameFontDisable | 默认灰 | 详情区无选中内容时的居中提示（唯一允许使用非 Small 的 Disable 字号的场景） |
 | 编辑 `edit` | ChatFontNormal | 默认白 | 多行编辑框与只读多行文本（官方聊天字体） |
 
 规则：
@@ -99,3 +101,19 @@
 4. 子页面滚动各自独立（Hub 子页用 `SaveSubTabScroll/RestoreSubTabScroll`）；
 5. 颜色只取 §2 语义色；新增颜色先加进 `UI.Style` 再使用；
 6. 新控件先查 §5 原生清单，有原生模板/贴图的禁止自绘替代。
+
+## 8. 复审记录（1.5.21）
+
+对全套件字体/颜色用法的复审结论与收紧项：
+
+- `GameFontNormal`（无后缀）仅允许三种用途：`subTitle` 级块标题、符号字形
+  （★/☆）、不可见测量字体；其余行内文字一律用 `body`/`bodyStrong`。
+  Toast 标题与烹饪详情名已由 Normal 改为 `bodyStrong`；旧自绘设置面板的
+  复选框标签已改为 `body`；`UI:CreateLabel` 默认字体改为 `body` 令牌。
+- `GameFontDisable`（无后缀）全部出现在详情空状态提示，已正式命名为
+  `emptyState` 令牌（见 §2），除此之外禁用。
+- 重复出现的颜色字面量已全部改为 `UI.Style.colors` 令牌引用：小节金、
+  表头哑金、标签灰、数值暖白（角色详情、总览之外的金币/商人表头、
+  属性面板、钓鱼浮动面板均已接入；独立运行时保留同值回退）。
+- 状态色再次统一：错误红 `(1, 0.35, 0.35)`、成功绿 `(0.4, 1, 0.6)`，
+  不再引入新同义取值；新增颜色必须先在 §2 登记并加进 `UI.Style`。

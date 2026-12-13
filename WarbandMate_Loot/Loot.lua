@@ -197,7 +197,7 @@ function Loot:CreateToast()
     icon:SetPoint("LEFT", 12, 0)
     toast.icon = icon
 
-    local name = toast:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    local name = toast:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -2)
     name:SetWidth(230)
     name:SetJustifyH("LEFT")

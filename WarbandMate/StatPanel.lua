@@ -154,6 +154,9 @@ function StatPanel:Create()
     panel:SetClampedToScreen(true)
 
     panel.rows = {}
+    local styleColors = ns.UI and ns.UI.Style and ns.UI.Style.colors or {}
+    local labelColor = styleColors.label or { 0.82, 0.82, 0.82 }
+    local valueColor = styleColors.value or { 1, 0.94, 0.78 }
     local y = -TOP_PADDING
     for index, row in ipairs(ROWS) do
         local label = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
@@ -161,14 +164,14 @@ function StatPanel:Create()
         label:SetWidth(82)
         label:SetWordWrap(false)
         label:SetText(L[row.label] or row.key)
-        label:SetTextColor(0.82, 0.82, 0.82)
+        label:SetTextColor(labelColor[1], labelColor[2], labelColor[3])
         AddShadow(label)
 
         local value = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         value:SetPoint("TOPRIGHT", -4, y)
         value:SetWidth(70)
         value:SetJustifyH("RIGHT")
-        value:SetTextColor(1, 0.94, 0.78)
+        value:SetTextColor(valueColor[1], valueColor[2], valueColor[3])
         value:SetText("--")
         AddShadow(value)
 

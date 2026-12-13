@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3
+
+- Table header color taken from the host UI standard tokens
+
 ## 1.2.2
 
 - Tab declared in the Interface group for the grouped tab strip and ESC page order

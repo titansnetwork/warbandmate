@@ -66,13 +66,14 @@ local function CreateVendorTab(panel)
         { text = L.WM_VENDOR_COL_ITEM, x = 30, width = 500, justify = "LEFT" },
         { text = L.WM_VENDOR_COL_COUNT, x = 560, width = 100, justify = "RIGHT" },
     }
+    local headerColor = hostUI.Style and hostUI.Style.colors.header or { 0.75, 0.68, 0.5 }
     for _, header in ipairs(headers) do
         local label = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
         label:SetPoint("TOPLEFT", header.x, -198)
         label:SetWidth(header.width)
         label:SetJustifyH(header.justify)
         label:SetText(header.text)
-        label:SetTextColor(0.75, 0.68, 0.5)
+        label:SetTextColor(headerColor[1], headerColor[2], headerColor[3])
     end
 
     panel.empty = panel:CreateFontString(nil, "ARTWORK", "GameFontDisable")

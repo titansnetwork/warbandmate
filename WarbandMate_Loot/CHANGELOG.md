@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Toast item name uses the standard strong body style
+
 ## 1.0.3
 
 - Tab declared in the Interface group for the grouped tab strip and ESC page order

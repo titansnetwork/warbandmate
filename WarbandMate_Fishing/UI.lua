@@ -17,6 +17,14 @@ local function HostPanels()
     return nil
 end
 
+-- Host UI standard colors (docs/UI_STANDARD.md), with local fallbacks so the
+-- standalone panel keeps working without the host addon.
+local function StyleColor(key, fallback)
+    local hostUI = WarbandMateAPI and WarbandMateAPI.GetUI and WarbandMateAPI:GetUI()
+    local color = hostUI and hostUI.Style and hostUI.Style.colors and hostUI.Style.colors[key]
+    return color or fallback
+end
+
 local BACKDROP = {
     bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
@@ -38,7 +46,8 @@ local function CreateStatRow(parent, label, y)
     local left = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     left:SetPoint("TOPLEFT", 12, y)
     left:SetText(label)
-    left:SetTextColor(0.82, 0.82, 0.82)
+    local labelColor = StyleColor("label", { 0.82, 0.82, 0.82 })
+    left:SetTextColor(labelColor[1], labelColor[2], labelColor[3])
     AddTextShadow(left)
 
     local right = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -46,7 +55,8 @@ local function CreateStatRow(parent, label, y)
     right:SetWidth(150)
     right:SetJustifyH("RIGHT")
     right:SetWordWrap(false)
-    right:SetTextColor(1, 0.94, 0.78)
+    local valueColor = StyleColor("value", { 1, 0.94, 0.78 })
+    right:SetTextColor(valueColor[1], valueColor[2], valueColor[3])
     right:SetText("--")
     AddTextShadow(right)
     return right
@@ -112,13 +122,15 @@ function UI:CreatePanel()
     local statusLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     statusLabel:SetPoint("TOPLEFT", 12, statusY)
     statusLabel:SetText(L.WM_FISH_UI_STATUS)
-    statusLabel:SetTextColor(0.82, 0.82, 0.82)
+    local statusLabelColor = StyleColor("label", { 0.82, 0.82, 0.82 })
+    statusLabel:SetTextColor(statusLabelColor[1], statusLabelColor[2], statusLabelColor[3])
     AddTextShadow(statusLabel)
 
     local statusValue = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     statusValue:SetPoint("TOPRIGHT", -12, statusY)
     statusValue:SetText(L.WM_FISH_UI_IDLE)
-    statusValue:SetTextColor(1, 0.94, 0.78)
+    local statusValueColor = StyleColor("value", { 1, 0.94, 0.78 })
+    statusValue:SetTextColor(statusValueColor[1], statusValueColor[2], statusValueColor[3])
     AddTextShadow(statusValue)
     panel.statusValue = statusValue
 
@@ -217,7 +229,7 @@ function UI:CreateToast()
     icon:SetTexture(134400)
     toast.icon = icon
 
-    local title = toast:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    local title = toast:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -2)
     title:SetWidth(230)
     title:SetJustifyH("LEFT")
