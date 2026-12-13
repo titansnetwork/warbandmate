@@ -247,6 +247,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
         {
             id = "cooking",
             name = L.WM_COOK_TAB,
+            group = "profession",
             create = CreateCookingTab,
         },
     },

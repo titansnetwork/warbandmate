@@ -22,6 +22,38 @@ local TAB_MAX_WIDTH = 132
 local TAB_HEIGHT = 24
 local TAB_GAP = 4
 local TAB_ROW_GAP = 4
+local TAB_GROUP_GAP = 14
+
+-- Tabs are grouped like the official settings categories and sorted by group
+-- priority everywhere (main window tabs and ESC pages share this order):
+-- Interface, Character, Quest, Profession, Other, Settings. See AGENTS.md.
+local TAB_GROUP_RANK = {
+    interface = 1,
+    character = 2,
+    quest = 3,
+    profession = 4,
+    other = 5,
+    settings = 6,
+}
+
+local TAB_GROUP_LABEL_KEYS = {
+    interface = "WM_GROUP_INTERFACE",
+    character = "WM_GROUP_CHARACTER",
+    quest = "WM_GROUP_QUEST",
+    profession = "WM_GROUP_PROFESSION",
+    other = "WM_GROUP_OTHER",
+    settings = "WM_GROUP_SETTINGS",
+}
+
+-- Host tabs declare their group here; plugin tabs carry `group` in their spec.
+local TAB_GROUP_BY_ID = {
+    overview = "interface",
+    characters = "character",
+    activities = "quest",
+    names = "character",
+    profile = "character",
+    sync = "character",
+}
 
 -- Width of the tab strip is derived from the longest label so translations do
 -- not clip ("WarbandMate 战队伙伴" used to run past the window edge).
@@ -45,12 +77,40 @@ local BACKDROP = {
     insets = { left = 4, right = 4, top = 4, bottom = 4 },
 }
 
-function UI:RegisterTab(id, name, createFn)
-    self.tabs[id] = { id = id, name = name, create = createFn }
+function UI:RegisterTab(id, name, createFn, group)
+    self.tabs[id] = {
+        id = id,
+        name = name,
+        create = createFn,
+        group = group or TAB_GROUP_BY_ID[id] or "other",
+        seq = #self.tabOrder + 1,
+    }
     self.tabOrder[#self.tabOrder + 1] = id
     if self.frame then
         self:CreateTabButton(self.tabs[id])
     end
+end
+
+function UI:GetTabRank(tab)
+    return TAB_GROUP_RANK[tab.group] or TAB_GROUP_RANK.other
+end
+
+-- Tab ids sorted by group priority, then registration order.
+function UI:GetSortedTabOrder()
+    local sorted = {}
+    for _, id in ipairs(self.tabOrder) do
+        if self.tabs[id] then
+            sorted[#sorted + 1] = id
+        end
+    end
+    table.sort(sorted, function(a, b)
+        local rankA, rankB = self:GetTabRank(self.tabs[a]), self:GetTabRank(self.tabs[b])
+        if rankA ~= rankB then
+            return rankA < rankB
+        end
+        return (self.tabs[a].seq or 999) < (self.tabs[b].seq or 999)
+    end)
+    return sorted
 end
 
 function UI:CreateLabel(parent, text, template, x, y)
@@ -414,19 +474,34 @@ function UI:LayoutTabs()
         width = width - 4
     end
 
-    local perRow = PerRowFor(width)
     self.tabWidth = width
 
+    -- Flow layout in group-sorted order: a wider gap marks a group change,
+    -- wrapping to the next row when the current one runs out of width.
+    local sortedOrder = self:GetSortedTabOrder()
     local rows = 1
-    for index, id in ipairs(self.tabOrder) do
+    local x = 0
+    local row = 0
+    local previousGroup = nil
+    for _, id in ipairs(sortedOrder) do
         local button = self.tabButtons[id]
         if button then
-            local column = (index - 1) % perRow
-            local row = math.floor((index - 1) / perRow)
+            local tab = self.tabs[id]
+            local gap = 0
+            if x > 0 then
+                gap = tab.group ~= previousGroup and TAB_GROUP_GAP or TAB_GAP
+                if x + gap + width > available then
+                    x = 0
+                    gap = 0
+                    row = row + 1
+                end
+            end
             button:SetSize(width, TAB_HEIGHT)
             button:ClearAllPoints()
             button:SetPoint("TOPLEFT", self.tabHolder, "TOPLEFT",
-                column * (width + TAB_GAP), -row * (TAB_HEIGHT + TAB_ROW_GAP))
+                x + gap, -row * (TAB_HEIGHT + TAB_ROW_GAP))
+            x = x + gap + width
+            previousGroup = tab.group
             rows = math.max(rows, row + 1)
         end
     end
@@ -529,10 +604,17 @@ function UI:CreateTabButton(tab)
         UI:SelectTab(tab.id)
     end)
 
-    -- Labels are truncated by the button; the tooltip keeps the full name.
+    -- Labels are truncated by the button; the tooltip keeps the full name
+    -- and its group, like the official category lists do.
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText(tab.name or tab.id or "")
+        local labelKey = TAB_GROUP_LABEL_KEYS[tab.group]
+        local groupLabel = labelKey and L[labelKey] or nil
+        if groupLabel and L.WM_GROUP_INTERFACE then
+            GameTooltip:SetText(string.format("%s · %s", groupLabel, tab.name or tab.id or ""))
+        else
+            GameTooltip:SetText(tab.name or tab.id or "")
+        end
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function()
@@ -757,7 +839,7 @@ end
 function UI:Show()
     local frame = self:EnsureFrame()
     if not self.activeTab then
-        self:SelectTab(self.tabOrder[1])
+        self:SelectTab(self:GetSortedTabOrder()[1])
     end
     frame:Show()
     self:Refresh()
@@ -808,7 +890,7 @@ function UI:OnInitialize()
     local pending = ns.pendingPluginTabs
     if pending and #pending > 0 then
         for _, tab in ipairs(pending) do
-            self:RegisterTab(tab.id, tab.name or tab.id, tab.create)
+            self:RegisterTab(tab.id, tab.name or tab.id, tab.create, tab.group)
         end
         ns.pendingPluginTabs = {}
     end

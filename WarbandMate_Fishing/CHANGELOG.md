@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.4
+
+- Tab is now declared in the Professions group, so it sits with Cooking and Archaeology in both the tab strip and the ESC page list
+
 ## 1.2.3
 
 - Settings page is now titled 钓鱼 (Fishing) to match the other module pages

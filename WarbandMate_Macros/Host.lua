@@ -10,6 +10,7 @@ local ok, err = WarbandMateAPI:RegisterPlugin({
         {
             id = "macros",
             name = L.WM_MACROS_TAB,
+            group = "interface",
             create = ns.CreateMacrosTab,
         },
     },

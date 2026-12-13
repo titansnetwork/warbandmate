@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.8
+
+- Tabs and ESC settings pages are now grouped in official order — Interface, Character, Quests, Professions, Other, Settings — with matching tooltips and page ordering; see AGENTS.md "Settings and tab organization"
+- Removed the Enhance tab: feature switches (Chat, Quests, Tooltip, Interface) now live on each module's own ESC settings page, grouped per feature; `/wm enhance` opens the settings root
+- ESC pages are deferred and flushed in group order instead of addon load order; the root page is split into Interface / General sections
+- Fishing is grouped under Professions as a submodule tab; no code merged into the host
+
 ## 1.5.7
 
 - Every filter row is now a dropdown with a scrolling pick list (Names theme/faction/culture/class, Characters faction/class/role/sort, Macros category/class/spec) instead of cycle or state buttons; new shared `UI:CreateDropdown`

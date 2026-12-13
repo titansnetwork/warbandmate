@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- `/wm tip` now opens this module's own ESC settings page (the Enhance tab was removed)
+- Page sits in the Interface group
+
 ## 1.0.0
 
 - Initial TipMate plugin

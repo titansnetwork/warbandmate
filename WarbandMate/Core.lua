@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 ns.name = addonName
-ns.version = "1.5.7"
+ns.version = "1.5.8"
 ns.errorCommand = "/wm errors"
 ns.API = { version = 2, pluginVersion = 3 }
 ns.API.ErrorLog = ns.ErrorLog
@@ -183,7 +183,7 @@ function ns:RegisterPlugin(plugin)
 
     for _, tab in ipairs(tabs) do
         if self.UI then
-            self.UI:RegisterTab(tab.id, tab.name or tab.id, tab.create)
+            self.UI:RegisterTab(tab.id, tab.name or tab.id, tab.create, tab.group)
         else
             self.pendingPluginTabs[#self.pendingPluginTabs + 1] = tab
         end
@@ -789,9 +789,9 @@ function ns.API:Open()
     end
 end
 
-function ns.API:RegisterTab(id, name, createFn)
+function ns.API:RegisterTab(id, name, createFn, group)
     if ns.UI then
-        ns.UI:RegisterTab(id, name, createFn)
+        ns.UI:RegisterTab(id, name, createFn, group)
     end
 end
 
@@ -872,9 +872,12 @@ function ns.API:OpenSettingsPage(ownerId)
     return false
 end
 
+-- The in-window Enhance tab was removed: feature-module switches now live
+-- on each module's own ESC settings page. Kept for compatibility; opens the
+-- settings root where those pages are listed in group order.
 function ns.API:OpenEnhancements()
-    if ns.UI then
-        ns.UI:ShowTab("enhance")
+    if ns.Options then
+        ns.Options:OpenSettings()
     end
 end
 
@@ -945,10 +948,8 @@ function ns.API:ToggleTab(id)
 end
 
 function ns.API:ToggleEnhancements()
-    if ns.UI then
-        return ns.UI:ToggleTab("enhance")
-    end
-    return false
+    ns.API:OpenEnhancements()
+    return true
 end
 
 function ns.API:RequestRefresh()

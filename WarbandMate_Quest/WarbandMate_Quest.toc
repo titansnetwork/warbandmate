@@ -2,7 +2,7 @@
 ## Title: QuestMate |cff00ff98任务助手|r
 ## Notes: WarbandMate 任务模块：自动接取、自动交付、自动对话选项。
 ## Author: Jason
-## Version: 1.1.0
+## Version: 1.1.1
 ## SavedVariables: WarbandMate_QuestDB
 ## Dependencies: WarbandMate
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga

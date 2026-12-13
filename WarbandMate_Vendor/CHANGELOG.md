@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- Tab declared in the Interface group for the grouped tab strip and ESC page order
+
 ## 1.2.1
 
 - The tab's "Open automatic settings" button now opens the VendorMate page in `ESC > AddOns` instead of the WarbandMate root page

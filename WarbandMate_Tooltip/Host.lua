@@ -44,12 +44,10 @@ if WarbandMateAPI.RegisterCommand then
         usage = "/wm tip",
         help = L.WM_TIP_COMMANDS_OPEN,
         run = function()
-            if WarbandMateAPI.ToggleEnhancements then
+            if WarbandMateAPI.OpenSettingsPage then
+                WarbandMateAPI:OpenSettingsPage("module:tooltip")
+            elseif WarbandMateAPI.ToggleEnhancements then
                 WarbandMateAPI:ToggleEnhancements()
-            elseif WarbandMateAPI.ToggleTab then
-                WarbandMateAPI:ToggleTab("enhance")
-            elseif WarbandMateAPI.OpenEnhancements then
-                WarbandMateAPI:OpenEnhancements()
             end
         end,
     })

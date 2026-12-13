@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- Tab declared in the Quests group for the grouped tab strip and ESC page order
+
 ## 1.1.1
 
 - Filter passive Path spells that produced compatibility errors when clicked

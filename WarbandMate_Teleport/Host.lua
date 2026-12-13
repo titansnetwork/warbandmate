@@ -140,6 +140,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
         {
             id = "teleport",
             name = L.WM_TP_TAB,
+            group = "quest",
             create = CreateTeleportTab,
         },
     },

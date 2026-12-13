@@ -247,6 +247,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
         {
             id = "fishing",
             name = L.WM_FISH_UI_TAB,
+            group = "profession",
             create = CreateFishingTab,
         },
     },

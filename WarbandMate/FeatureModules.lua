@@ -315,8 +315,10 @@ ns:RegisterCommand("enhance", {
         },
     },
     run = function()
-        if ns.UI then
-            ns.UI:ToggleTab("enhance")
+        -- Feature switches live on each module's own ESC settings page now;
+        -- the command opens the settings root that lists them in group order.
+        if ns.Options then
+            ns.Options:OpenSettings()
         end
     end,
 })

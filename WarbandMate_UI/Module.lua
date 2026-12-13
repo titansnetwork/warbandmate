@@ -515,12 +515,18 @@ API:RegisterCommand("ui", {
         },
     },
     run = function()
-        API:ToggleEnhancements()
+        if API.OpenSettingsPage then
+            API:OpenSettingsPage("module:ui")
+        else
+            API:ToggleEnhancements()
+        end
     end,
 })
 
 function WarbandMate_UI_OnAddonCompartmentClick()
-    if WarbandMateAPI then
+    if WarbandMateAPI and WarbandMateAPI.OpenSettingsPage then
+        WarbandMateAPI:OpenSettingsPage("module:ui")
+    elseif WarbandMateAPI then
         WarbandMateAPI:ToggleEnhancements()
     end
 end

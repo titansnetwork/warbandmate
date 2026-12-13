@@ -140,6 +140,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
         {
             id = "loot",
             name = L.WM_LOOT_TAB,
+            group = "interface",
             create = CreateLootTab,
         },
     },

@@ -59,3 +59,31 @@ as `wow-runtime-logs`.
 - Keep `tools/` and `.opencode/` free of addon code; `update.ps1` preserves them.
 - Version bumps belong in the relevant `*.toc` and `CHANGELOG.md`.
 - There is no git executable on this machine; use `tools\update.ps1` for upstream sync.
+
+## Settings and tab organization
+
+- One taxonomy drives both surfaces — the main window tab strip and the
+  `ESC > AddOns` page list — sorted by this priority (official WoW terms):
+  **界面 Interface → 角色 Character → 任务 Quests → 专业 Professions →
+  其他 Other → 设置 Settings**. Group keys: `interface`, `character`,
+  `quest`, `profession`, `other`, `settings`.
+- Every tab declares its group: host tabs in `WarbandMate/UI.lua`
+  (`TAB_GROUP_BY_ID`), plugin tabs via `group = "..."` in the tab spec
+  passed to `RegisterPlugin`. Every ESC page owner declares its group in
+  `WarbandMate/Options.lua` (`PAGE_GROUP_BY_OWNER`, keyed by plugin id or
+  `module:<id>`). Undeclared modules land in `other` — declare one.
+- Companion addons (`WarbandMate_*`) stay separate addons and act as
+  submodules through the plugin API; do not merge their code into the host
+  addon (keeps standalone commands, per-addon toggles and upstream sync).
+- Persistent options live only on ESC settings pages built with the native
+  vertical-layout API (`RegisterSettingsOptions` descriptors); in-window
+  tabs hold actions, lists and live status. There is no catch-all
+  "Enhance" page: feature toggles belong on their owning module's ESC page.
+- When a page grows past ~6 controls, group them under native section
+  headers (`CreateSettingsListSectionHeaderInitializer`, or a
+  `{ type = "header" }` descriptor). Prefer official settings terminology
+  (界面/角色/任务/专业/通用/启用…) over invented labels, and keep module
+  page titles short and parallel (钓鱼, not 钓鱼设置).
+- ESC page registration is deferred and flushed in group order — never rely
+  on addon load order for page/tab position. See `docs/SETTINGS_UX.md` and
+  `docs/PLUGIN_API.md` ("分组与排序").

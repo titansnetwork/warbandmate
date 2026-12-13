@@ -2,7 +2,7 @@
 ## Title: MacroMate |cff00ff98宏助手|r
 ## Notes: WarbandMate 宏模块：常用宏库、放大编辑器、字符计数、高亮预览。
 ## Author: Jason
-## Version: 1.1.2
+## Version: 1.1.3
 ## SavedVariables: WarbandMate_MacrosDB
 ## Dependencies: WarbandMate
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga

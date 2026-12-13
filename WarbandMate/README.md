@@ -304,7 +304,6 @@ WarbandMate/
 ├── UI_Names.lua
 ├── UI_Profile.lua
 ├── UI_Sync.lua
-├── UI_Modules.lua
 ├── media/
 │   └── icon.tga
 └── README.md

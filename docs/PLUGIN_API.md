@@ -69,7 +69,7 @@ WarbandMateAPI:RegisterCommand("example", {
 | `WarbandMateAPI:RegisterPlugin(plugin)` | 注册插件；返回 `true` 或 `false, reason` |
 | `WarbandMateAPI:GetPlugin(id)` | 获取插件描述符 |
 | `WarbandMateAPI:GetPlugins()` | 获取按注册顺序排列的插件列表 |
-| `WarbandMateAPI:RegisterTab(id, name, createFn)` | 直接注册一个标签页（一般用 `tabs`） |
+| `WarbandMateAPI:RegisterTab(id, name, createFn, group)` | 直接注册一个标签页（一般用 `tabs`）；`group` 见下方分组约定 |
 | `WarbandMateAPI:OpenTab(id)` | 打开标签页 |
 | `WarbandMateAPI:RequestRefresh()` | 请求宿主刷新当前标签页 |
 | `WarbandMateAPI:RegisterCommand(name, spec)` | 注册 `/wm <name>` 子命令 |
@@ -93,7 +93,7 @@ WarbandMateAPI:RegisterCommand("example", {
 | `WarbandMateAPI:SetFeatureEnabled(moduleID, featureID, enabled)` | 设置模块功能开关 |
 | `WarbandMateAPI:GetFeatureOption(moduleID, featureID, key)` | 读取模块功能选项 |
 | `WarbandMateAPI:SetFeatureOption(moduleID, featureID, key, value)` | 写入模块功能选项 |
-| `WarbandMateAPI:OpenEnhancements()` | 打开“体验增强”页 |
+| `WarbandMateAPI:OpenEnhancements()` | 兼容入口：打开 ESC 设置根页（功能模块开关已分到各自模块的 ESC 页） |
 | `WarbandMateAPI:OpenModules()` | `OpenEnhancements()` 的兼容别名 |
 
 ## 描述符字段
@@ -105,7 +105,7 @@ WarbandMateAPI:RegisterCommand("example", {
     version = "1.0.0",       -- 建议填写
     name = "FishingMate",    -- 显示名
     tabs = {                 -- 可选，标签页数组
-        { id = "fishing", name = "钓鱼", create = function(panel) end },
+        { id = "fishing", name = "钓鱼", group = "profession", create = function(panel) end },
     },
     OnRegister = function(plugin) end,  -- 可选
     OnEnable = function(plugin) end,    -- 可选
@@ -118,6 +118,7 @@ WarbandMateAPI:RegisterCommand("example", {
 - `id` 必须唯一；重复注册会被拒绝。
 - `pluginApi` 大于宿主 `pluginVersion` 会被拒绝。
 - `tabs[].id` 必须唯一；`create` 必须是函数。
+- `tabs[].group` 声明标签页分组（见下方“分组与排序”），缺省归入 `other`。
 - `OnEnable` 在 `PLAYER_LOGIN` 后调用；如果插件在登录后才注册，宿主会立即补调。
 - `OnDisable` 在登出/禁用时调用。
 - 标签页 `panel` 由宿主创建；插件设置 `panel.refresh` 即可参与宿主刷新。
@@ -125,7 +126,7 @@ WarbandMateAPI:RegisterCommand("example", {
 
 ## 功能模块
 
-小型增强不需要独立标签页，注册为功能模块即可，宿主“体验增强”页统一渲染：
+小型增强不需要独立标签页，注册为功能模块即可，宿主会在 ESC 设置里为每个功能模块生成自己的子页面（按功能分节渲染开关与选项）：
 
 ```lua
 WarbandMateAPI:CreateFeatureModule({
@@ -163,11 +164,29 @@ WarbandMateAPI:CreateFeatureModule({
 
 - 模块 `id` 唯一；功能 `id` 在模块内唯一。
 - `addonName` 与 `savedVariable` 同时提供时，`CreateFeatureModule` 会等待该 addon 的 `ADDON_LOADED`，初始化存档并注册模块。
-- `default` 默认 `false`；当前“体验增强”页只渲染 `type = "boolean"` 的选项。
+- `default` 默认 `false`；ESC 设置页目前只渲染 `type = "boolean"` 的选项。
 - 设置存储在模块自己的 SavedVariables 中，例如 `WarbandMate_ExampleDB.settings`。
 - `OnFeatureChanged(module, featureID, enabled)` 在玩家切换开关时调用；登录时宿主会对已启用功能补调一次。
 - `OnOptionChanged(module, featureID, key, value)` 在选项变化时调用。
 - 功能实现必须遵守“不自动输入、不自动施法”的合规约束。
+
+## 分组与排序
+
+主窗口标签页与 ESC 设置页共用同一套分组优先级（官方术语）：
+
+| group | 显示名 | 说明 |
+|---|---|---|
+| `interface` | 界面 | 总览、拾取、宏、商人、聊天、提示、界面增强 |
+| `character` | 角色 | 角色、金币、命名、配置、同步 |
+| `quest` | 任务 | 活动、传送、任务自动化 |
+| `profession` | 专业 | 钓鱼、烹饪、考古等专业子模块 |
+| `other` | 其他 | 未声明分组的插件（兜底） |
+| `settings` | 设置 | 诊断等宿主设置页 |
+
+- 插件在 `tabs[].group` 声明分组；宿主插件在 `Options.lua` 的 `PAGE_GROUP_BY_OWNER` 中按 ownerId 归组。新增模块必须二选一声明，否则落入 `other`。
+- 标签页按组排序渲染，组间有加宽间距，分组名只出现在悬浮提示中。
+- ESC 页在收集完成后统一按组刷新排序（延迟注册），不要依赖 addon 加载顺序。
+- 页内配置项超过约 6 项时用原生分节标题（`CreateSettingsListSectionHeaderInitializer` / 描述符 `type = "header"`）分组。
 
 ## 数据与存档
 

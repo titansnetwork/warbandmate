@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- `/wm ui` and the addon compartment button now open this module's own ESC settings page (the Enhance tab was removed)
+- Page sits in the Interface group
+
 ## 1.1.0
 
 - Added minimap coordinates and realm clock display

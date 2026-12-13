@@ -238,7 +238,7 @@ local function loadFile(file, namespace, addonName)
 end
 
 local hostFiles = {
-    "Localization.lua", "ErrorLog.lua", "Data.lua", "Core.lua", "FeatureModules.lua", "DataHub.lua", "Roster.lua", "UI.lua", "UI_Modules.lua",
+    "Localization.lua", "ErrorLog.lua", "Data.lua", "Core.lua", "FeatureModules.lua", "DataHub.lua", "Roster.lua", "UI.lua",
 }
 for _, f in ipairs(hostFiles) do
     local ok, err = pcall(loadFile, "WarbandMate/" .. f, ns)

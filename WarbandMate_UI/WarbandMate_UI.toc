@@ -2,7 +2,7 @@
 ## Title: UIMate |cff00ff98界面助手|r
 ## Notes: WarbandMate 界面模块：默认界面的小型改进。
 ## Author: Jason
-## Version: 1.1.0
+## Version: 1.1.1
 ## SavedVariables: WarbandMate_UIDB
 ## Dependencies: WarbandMate
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga

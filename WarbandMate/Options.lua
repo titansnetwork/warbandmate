@@ -14,6 +14,49 @@ Options.pendingSubcategories = {}
 Options.ownerPages = {}
 Options.pageHandles = {}
 Options.pageIds = {}
+Options.pageSeq = 0
+Options.deferRegistration = false
+
+-- ESC pages share the main window's group order (Interface, Character,
+-- Quests, Professions, Other, Settings). Pages register themselves in addon
+-- load order, so registration is deferred and flushed in group order; this
+-- map is the single source that decides where each ownerId lands. See
+-- AGENTS.md ("Settings and tab organization").
+local PAGE_GROUP_RANK = {
+    interface = 1,
+    character = 2,
+    quest = 3,
+    profession = 4,
+    other = 5,
+    settings = 6,
+}
+
+local PAGE_GROUP_BY_OWNER = {
+    loot = "interface",
+    macros = "interface",
+    vendor = "interface",
+    chat = "interface",
+    tooltip = "interface",
+    ui = "interface",
+    gold = "character",
+    teleport = "quest",
+    quest = "quest",
+    archaeology = "profession",
+    cooking = "profession",
+    fishing = "profession",
+    diagnostics = "settings",
+}
+
+function Options:GetPageGroupRank(ownerId)
+    local base = ownerId and tostring(ownerId):gsub("^module:", "") or nil
+    local group = base and PAGE_GROUP_BY_OWNER[base] or nil
+    return PAGE_GROUP_RANK[group] or PAGE_GROUP_RANK.other
+end
+
+function Options:NextPageSeq()
+    self.pageSeq = (self.pageSeq or 0) + 1
+    return self.pageSeq
+end
 
 local function CreateCheckbox(parent, label, key, y)
     local checkbox = CreateFrame("CheckButton", nil, parent)
@@ -71,13 +114,15 @@ function Options:RegisterSubcategory(name, frame, ownerId)
         ns.plugins[ownerId].settingsPage = true
     end
 
-    if not self.category or not Settings or not Settings.RegisterCanvasLayoutSubcategory then
+    if self.deferRegistration or not self.category or not Settings or not Settings.RegisterCanvasLayoutSubcategory then
         self.pendingSubcategories[#self.pendingSubcategories + 1] = {
             name = name,
             frame = frame,
             ownerId = ownerId,
+            seq = self:NextPageSeq(),
         }
-        return false
+        -- Deferred pages are accepted and created by the sorted flush.
+        return self.deferRegistration and true or false
     end
 
     local sub = Settings.RegisterCanvasLayoutSubcategory(self.category, frame, name)
@@ -101,6 +146,14 @@ function Options:FlushPendingSubcategories()
     -- owners, so an entry that is still queued would reject its own page.
     local pending = self.pendingSubcategories
     self.pendingSubcategories = {}
+    self.deferRegistration = false
+    table.sort(pending, function(a, b)
+        local rankA, rankB = self:GetPageGroupRank(a.ownerId), self:GetPageGroupRank(b.ownerId)
+        if rankA ~= rankB then
+            return rankA < rankB
+        end
+        return (a.seq or 0) < (b.seq or 0)
+    end)
     for index = 1, #pending do
         local entry = pending[index]
         if entry.vertical and entry.build then
@@ -141,12 +194,13 @@ function Options:RegisterVerticalSubcategory(name, build, ownerId)
         return false
     end
 
-    if not self.category then
+    if not self.category or self.deferRegistration then
         self.pendingSubcategories[#self.pendingSubcategories + 1] = {
             name = name,
             build = build,
             ownerId = ownerId,
             vertical = true,
+            seq = self:NextPageSeq(),
         }
         -- Accepted: the page will be created when the root category exists.
         return true
@@ -255,10 +309,16 @@ function Options:GetModuleDescriptors(module, plugin)
     if module then
         for _, feature in ipairs(module.features or {}) do
             local featureID = feature.id
+            -- One native section header per feature, like the official
+            -- settings pages group related controls under a heading.
+            descriptors[#descriptors + 1] = {
+                type = "header",
+                name = feature.name or featureID,
+            }
             descriptors[#descriptors + 1] = {
                 type = "boolean",
                 variable = tostring(module.id) .. "_" .. tostring(featureID),
-                name = feature.name or featureID,
+                name = L.WM_SHARED_ENABLE or featureID,
                 description = feature.description,
                 default = feature.default,
                 get = function()
@@ -352,7 +412,14 @@ function Options:CreateModulePage(module, plugin)
     if module then
         for _, feature in ipairs(module.features or {}) do
             local featureID = feature.id
-            y = y - AddPageToggle(page, feature.name or featureID, feature.description, y,
+            if #(module.features or {}) > 1 then
+                local sectionTitle = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+                sectionTitle:SetPoint("TOPLEFT", 20, y)
+                sectionTitle:SetText(feature.name or featureID)
+                sectionTitle:SetTextColor(0.85, 0.7, 0.35)
+                y = y - 18
+            end
+            y = y - AddPageToggle(page, L.WM_SHARED_ENABLE or feature.name or featureID, feature.description, y,
                 function()
                     return ns.FeatureModules:IsFeatureEnabled(module.id, featureID)
                 end,
@@ -436,7 +503,12 @@ function Options:CreatePluginPages()
 
     if ns.FeatureModules then
         for _, module in ipairs(ns.FeatureModules:GetModules()) do
-            if not seen[module.id] and not (ns.plugins and ns.plugins[module.id]) then
+            -- A feature module that also registered as a tab-less plugin
+            -- (Tooltip) still needs its page; only tabbed plugins are covered
+            -- by the loop above.
+            local plugin = ns.plugins and ns.plugins[module.id] or nil
+            local coveredByPlugin = plugin and plugin.tabs and #plugin.tabs > 0
+            if not seen[module.id] and not coveredByPlugin then
                 if Register(module.name or module.id, module, nil, "module:" .. module.id) then
                     seen[module.id] = true
                 end
@@ -545,13 +617,13 @@ function Options:BuildRootVertical(category, layout)
         Settings.CreateCheckbox(category, setting, nil)
     end
 
-    AddToggle("showOnLogin", L.WM_SHARED_SHOW_ON_LOGIN,
-        function() return settings.showOnLogin end,
-        function(value) settings.showOnLogin = value end)
+    local function AddSection(text)
+        if CreateSettingsListSectionHeaderInitializer then
+            layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(text))
+        end
+    end
 
-    AddToggle("debug", L.WM_OPTIONS_DEBUG,
-        function() return settings.debug end,
-        function(value) settings.debug = value end)
+    AddSection(L.WM_GROUP_INTERFACE)
 
     AddToggle("showStatPanel", L.WM_STAT_PANEL_SHOW,
         function() return settings.showStatPanel end,
@@ -610,6 +682,16 @@ function Options:BuildRootVertical(category, layout)
             end
         end,
         function(value) return string.format("%d%%", math.floor(value * 100 + 0.5)) end)
+
+    AddSection(L.WM_GROUP_GENERAL)
+
+    AddToggle("showOnLogin", L.WM_SHARED_SHOW_ON_LOGIN,
+        function() return settings.showOnLogin end,
+        function(value) settings.showOnLogin = value end)
+
+    AddToggle("debug", L.WM_OPTIONS_DEBUG,
+        function() return settings.debug end,
+        function(value) settings.debug = value end)
 
     if CreateSettingsListSectionHeaderInitializer then
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(
@@ -699,10 +781,10 @@ function Options:OnEnable()
             if not built and ns.ErrorLog then
                 ns.ErrorLog:Add("settings:build", tostring(buildError))
             end
-            local flushed, flushError = pcall(self.FlushPendingSubcategories, self)
-            if not flushed and ns.ErrorLog then
-                ns.ErrorLog:Add("settings:flush", tostring(flushError))
-            end
+            -- Defer every subcategory until all pages are collected, then
+            -- flush them in group order (Interface, Character, Quests,
+            -- Professions, Other, Settings) instead of addon load order.
+            self.deferRegistration = true
             pcall(self.RegisterDiagnosticsPage, self)
             if C_Timer and C_Timer.After then
                 C_Timer.After(0.1, function()
@@ -710,9 +792,11 @@ function Options:OnEnable()
                 end)
                 C_Timer.After(0.75, function()
                     Options:CreatePluginPages()
+                    Options:FlushPendingSubcategories()
                 end)
             else
                 self:CreatePluginPages()
+                self:FlushPendingSubcategories()
             end
             return
         end
@@ -729,7 +813,7 @@ function Options:OnEnable()
         else
             self.categoryID = category.ID
         end
-        self:FlushPendingSubcategories()
+        self.deferRegistration = true
         pcall(self.RegisterDiagnosticsPage, self)
         -- Plugins enable right after the host modules, so wait one frame before
         -- creating their pages; custom pages registered by plugins win.
@@ -739,9 +823,11 @@ function Options:OnEnable()
             end)
             C_Timer.After(0.75, function()
                 Options:CreatePluginPages()
+                Options:FlushPendingSubcategories()
             end)
         else
             self:CreatePluginPages()
+            self:FlushPendingSubcategories()
         end
     elseif InterfaceOptions_AddCategory then
         panel.name = L.WM_OPTIONS_TITLE

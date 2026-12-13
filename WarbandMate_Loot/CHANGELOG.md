@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Tab declared in the Interface group for the grouped tab strip and ESC page order
+
 ## 1.0.2
 
 - Chat parsing skips protected ("secret") strings instead of raising inside the loot handler on retail 12.x

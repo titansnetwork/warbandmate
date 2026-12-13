@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Tab and settings page declared in the Character group for the grouped tab strip and ESC page order
+
 ## 1.0.0
 
 - Initial GoldMate plugin

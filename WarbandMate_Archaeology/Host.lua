@@ -129,6 +129,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
         {
             id = "archaeology",
             name = L.WM_ARCH_TAB,
+            group = "profession",
             create = CreateArchaeologyTab,
         },
     },

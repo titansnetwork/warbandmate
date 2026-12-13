@@ -422,12 +422,18 @@ API:RegisterCommand("quest", {
     usage = "/wm quest",
     help = L.WM_QUEST_COMMAND,
     run = function()
-        API:ToggleEnhancements()
+        if API.OpenSettingsPage then
+            API:OpenSettingsPage("module:quest")
+        else
+            API:ToggleEnhancements()
+        end
     end,
 })
 
 function WarbandMate_Quest_OnAddonCompartmentClick()
-    if WarbandMateAPI then
+    if WarbandMateAPI and WarbandMateAPI.OpenSettingsPage then
+        WarbandMateAPI:OpenSettingsPage("module:quest")
+    elseif WarbandMateAPI then
         WarbandMateAPI:ToggleEnhancements()
     end
 end

@@ -167,6 +167,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
         {
             id = "gold",
             name = L.WM_GOLD_TAB,
+            group = "character",
             create = CreateGoldTab,
         },
     },

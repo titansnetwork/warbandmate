@@ -6,7 +6,7 @@ if WarbandMateAPI and WarbandMateAPI.ErrorLog then
 end
 
 ns.name = addonName
-ns.version = "1.2.3"
+ns.version = "1.2.4"
 ns.errorCommand = "/fm errors"
 ns.API = { version = 2 }
 

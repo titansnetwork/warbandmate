@@ -158,7 +158,7 @@ end
 
 local files = {
     "Localization.lua","ErrorLog.lua","Data.lua","Names.lua","Core.lua", "DataHub.lua", "FeatureModules.lua","Roster.lua","Coverage.lua","Sync.lua","Profile.lua","Options.lua","Panels.lua",
-    "UI.lua", "CopyDialog.lua", "StatPanel.lua", "Minimap.lua","UI_Overview.lua","UI_Characters.lua","UI_Activities.lua","UI_Gaps.lua","UI_Names.lua","UI_Profile.lua","UI_Sync.lua", "UI_Modules.lua",
+    "UI.lua", "CopyDialog.lua", "StatPanel.lua", "Minimap.lua","UI_Overview.lua","UI_Characters.lua","UI_Activities.lua","UI_Gaps.lua","UI_Names.lua","UI_Profile.lua","UI_Sync.lua",
 }
 for _, f in ipairs(files) do
     local ok, err = pcall(loadFile, "WarbandMate/" .. f)

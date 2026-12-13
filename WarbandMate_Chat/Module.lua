@@ -351,7 +351,9 @@ API:RegisterCommand("chat", {
 })
 
 function WarbandMate_Chat_OnAddonCompartmentClick()
-    if WarbandMateAPI then
+    if WarbandMateAPI and WarbandMateAPI.OpenSettingsPage then
+        WarbandMateAPI:OpenSettingsPage("module:chat")
+    elseif WarbandMateAPI then
         WarbandMateAPI:ToggleEnhancements()
     end
 end
