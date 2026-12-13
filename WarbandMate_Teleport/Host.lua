@@ -43,51 +43,76 @@ local function CreateTeleportTab(panel)
     panel.empty:SetText(L.WM_TP_EMPTY)
 
     panel.rows = {}
-    for index = 1, MAX_ROWS do
-        local row = CreateFrame("Button", nil, panel)
-        row:SetSize(900, ROW_HEIGHT)
-        row:SetPoint("TOPLEFT", 0, -80 - (index - 1) * (ROW_HEIGHT + 2))
 
-        local bg = row:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.03 or 0.06)
-        row.bg = bg
+    local listScroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+    listScroll:SetPoint("TOPLEFT", 0, -80)
+    listScroll:SetPoint("BOTTOMRIGHT", 0, 0)
+    listScroll:EnableMouseWheel(true)
+    listScroll:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+        local value = (self:GetVerticalScroll() or 0) - delta * (ROW_HEIGHT + 2) * 3
+        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+    end)
+    local listContent = CreateFrame("Frame", nil, listScroll)
+    listContent:SetSize(900, 1)
+    listScroll:SetScrollChild(listContent)
+    panel.listScroll = listScroll
+    panel.listContent = listContent
 
-        local icon = row:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(20, 20)
-        icon:SetPoint("LEFT", 4, 0)
-        row.icon = icon
+    local function EnsureRows(count)
+        while #panel.rows < count do
+            local index = #panel.rows + 1
+            local row = CreateFrame("Button", nil, listContent)
+            row:SetSize(900, ROW_HEIGHT)
+            row:SetPoint("TOPLEFT", 0, -(index - 1) * (ROW_HEIGHT + 2))
 
-        local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        name:SetPoint("LEFT", 30, 0)
-        name:SetWidth(600)
-        name:SetJustifyH("LEFT")
-        row.name = name
+            local bg = row:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints()
+            bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.03 or 0.06)
+            row.bg = bg
 
-        local kind = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-        kind:SetPoint("LEFT", 650, 0)
-        kind:SetWidth(100)
-        kind:SetJustifyH("LEFT")
-        row.kind = kind
+            local icon = row:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(20, 20)
+            icon:SetPoint("LEFT", 4, 0)
+            row.icon = icon
 
-        local hint = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-        hint:SetPoint("RIGHT", -6, 0)
-        hint:SetText(L.WM_TP_CLICK)
-        row.hint = hint
+            local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+            name:SetPoint("LEFT", 30, 0)
+            name:SetWidth(600)
+            name:SetJustifyH("LEFT")
+            row.name = name
 
-        row:SetScript("OnClick", function(self)
-            if not self.entry then
-                return
-            end
-            local ok, err = ns.Teleport:Use(self.entry)
-            if not ok then
-                WarbandMateAPI:Print(tostring(err))
-            end
-        end)
+            local kind = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+            kind:SetPoint("LEFT", 650, 0)
+            kind:SetWidth(100)
+            kind:SetJustifyH("LEFT")
+            row.kind = kind
 
-        row:Hide()
-        panel.rows[index] = row
+            local hint = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+            hint:SetPoint("RIGHT", -6, 0)
+            hint:SetText(L.WM_TP_CLICK)
+            row.hint = hint
+
+            row:SetScript("OnClick", function(self)
+                if not self.entry then
+                    return
+                end
+                local ok, err = ns.Teleport:Use(self.entry)
+                if not ok then
+                    WarbandMateAPI:Print(tostring(err))
+                end
+            end)
+            row:SetScript("OnMouseWheel", function(self, delta)
+                local maxScroll = math.max(0, listScroll:GetVerticalScrollRange() or 0)
+                local value = (listScroll:GetVerticalScroll() or 0) - delta * (ROW_HEIGHT + 2) * 3
+                listScroll:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+            end)
+
+            row:Hide()
+            panel.rows[index] = row
+        end
     end
+    panel.EnsureRows = EnsureRows
 
     function panel:Refresh()
         local entries = ns.Teleport:GetEntries()
@@ -101,6 +126,14 @@ local function CreateTeleportTab(panel)
 
         self.summary:SetText(string.format(L.WM_TP_SUMMARY, #filtered))
         self.empty:SetShown(#filtered == 0)
+
+        local rowCount = math.min(#filtered, 80)
+        self:EnsureRows(rowCount)
+        self.listContent:SetHeight(math.max(1, rowCount * (ROW_HEIGHT + 2)))
+        local maxScroll = math.max(0, self.listScroll:GetVerticalScrollRange() or 0)
+        if (self.listScroll:GetVerticalScroll() or 0) > maxScroll then
+            self.listScroll:SetVerticalScroll(maxScroll)
+        end
 
         for index, row in ipairs(self.rows) do
             local entry = filtered[index]

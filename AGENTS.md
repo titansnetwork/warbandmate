@@ -97,9 +97,9 @@ as `wow-runtime-logs`.
   and single-column pages span all 12 columns. Weekly task tracking lives
   on the Activities page only — not in character details. Two-column pages
   use a wider 24px mid gutter so the divider breathes.
-- Pagination is unified everywhere a list pages: Prev | Next | Page n/m |
-  Total n/m items (`WM_SHARED_PREV/NEXT/PAGE_OF/TOTAL_OF`) on one row;
-  sub-tab scroll offsets are per sub-page, never module-level.
+- Lists never paginate: every list is a native `UIPanelScrollFrameTemplate`
+  with lazily created rows (no Prev/Next controls anywhere); sub-tab scroll
+  offsets are per sub-page, never module-level.
 - Visual standards (fonts, semantic colors, alignment, spacing, native vs
   custom components) live in `docs/UI_STANDARD.md`; code tokens are
   `UI.Style` in `UI.lua` — take new text styles from there, don't invent

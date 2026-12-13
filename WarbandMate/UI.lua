@@ -55,8 +55,6 @@ local TAB_GROUP_BY_ID = {
     characters = "character",
     activities = "quest",
     names = "character",
-    profile = "character",
-    sync = "character",
     professions = "profession",
 }
 

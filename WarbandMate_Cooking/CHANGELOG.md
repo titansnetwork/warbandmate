@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Recipe list is now a native scrolling list instead of a fixed 12-row window
+
 ## 1.0.3
 
 - Detail name uses the standard strong body style

@@ -2,7 +2,7 @@
 ## Title: GoldMate |cff00ff98金币助手|r
 ## Notes: 战团金币总览与角色金币变化账本。
 ## Author: Jason
-## Version: 1.0.3
+## Version: 1.0.4
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
 ## SavedVariables: WarbandMate_GoldDB
 ## Dependencies: WarbandMate

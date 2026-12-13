@@ -80,42 +80,62 @@ local function CreateGoldTab(panel)
     end
 
     panel.rows = {}
-    for index = 1, MAX_ROWS do
-        local row = CreateFrame("Frame", nil, panel)
-        row:SetSize(900, ROW_HEIGHT)
-        row:SetPoint("TOPLEFT", 0, -156 - (index - 1) * ROW_HEIGHT)
 
-        local bg = row:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.03 or 0.06)
+    local listScroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+    listScroll:SetPoint("TOPLEFT", 0, -156)
+    listScroll:SetPoint("BOTTOMRIGHT", 0, 0)
+    listScroll:EnableMouseWheel(true)
+    listScroll:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+        local value = (self:GetVerticalScroll() or 0) - delta * ROW_HEIGHT * 3
+        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+    end)
+    local listContent = CreateFrame("Frame", nil, listScroll)
+    listContent:SetSize(900, 1)
+    listScroll:SetScrollChild(listContent)
+    panel.listScroll = listScroll
+    panel.listContent = listContent
 
-        local timeText = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        timeText:SetPoint("LEFT", 6, 0)
-        timeText:SetWidth(120)
-        timeText:SetJustifyH("LEFT")
-        row.time = timeText
+    local function EnsureRows(count)
+        while #panel.rows < count do
+            local index = #panel.rows + 1
+            local row = CreateFrame("Frame", nil, listContent)
+            row:SetSize(900, ROW_HEIGHT)
+            row:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
 
-        local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        name:SetPoint("LEFT", 140, 0)
-        name:SetWidth(240)
-        name:SetJustifyH("LEFT")
-        row.name = name
+            local bg = row:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints()
+            bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.03 or 0.06)
 
-        local delta = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        delta:SetPoint("LEFT", 400, 0)
-        delta:SetWidth(180)
-        delta:SetJustifyH("RIGHT")
-        row.delta = delta
+            local timeText = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            timeText:SetPoint("LEFT", 6, 0)
+            timeText:SetWidth(120)
+            timeText:SetJustifyH("LEFT")
+            row.time = timeText
 
-        local total = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        total:SetPoint("LEFT", 600, 0)
-        total:SetWidth(240)
-        total:SetJustifyH("RIGHT")
-        row.total = total
+            local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+            name:SetPoint("LEFT", 140, 0)
+            name:SetWidth(240)
+            name:SetJustifyH("LEFT")
+            row.name = name
 
-        row:Hide()
-        panel.rows[index] = row
+            local delta = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            delta:SetPoint("LEFT", 400, 0)
+            delta:SetWidth(180)
+            delta:SetJustifyH("RIGHT")
+            row.delta = delta
+
+            local total = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            total:SetPoint("LEFT", 600, 0)
+            total:SetWidth(240)
+            total:SetJustifyH("RIGHT")
+            row.total = total
+
+            row:Hide()
+            panel.rows[index] = row
+        end
     end
+    panel.EnsureRows = EnsureRows
 
     panel.empty = panel:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     panel.empty:SetPoint("TOPLEFT", 0, -146)
@@ -125,7 +145,14 @@ local function CreateGoldTab(panel)
         local total, chars = ns.Gold:GetTotal()
         local current = ns.Gold:GetCurrent()
         local entries = ns.Gold:GetEntryCount()
-        local history = ns.Gold:GetHistory(MAX_ROWS)
+        local history = ns.Gold:GetHistory(100)
+        local rowCount = math.min(#history, 100)
+        self:EnsureRows(rowCount)
+        self.listContent:SetHeight(math.max(1, rowCount * ROW_HEIGHT))
+        local maxScroll = math.max(0, self.listScroll:GetVerticalScrollRange() or 0)
+        if (self.listScroll:GetVerticalScroll() or 0) > maxScroll then
+            self.listScroll:SetVerticalScroll(maxScroll)
+        end
 
         self.total:SetText(FormatMoney(total))
         self.current:SetText(FormatMoney(current))
@@ -169,6 +196,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
             id = "gold",
             name = L.WM_GOLD_TAB,
             group = "character",
+            subOf = "characters",
             create = CreateGoldTab,
         },
     },
@@ -179,7 +207,7 @@ if ok and WarbandMateAPI.RegisterCommand then
         usage = "/wm gold",
         help = L.WM_GOLD_COMMANDS_OPEN,
         run = function()
-            WarbandMateAPI:ToggleTab("gold")
+            WarbandMateAPI:OpenCharacterTab("gold")
         end,
     })
 end

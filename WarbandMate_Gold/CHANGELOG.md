@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Tab is now a sub-tab of the host Characters module; ledger list is a native scrolling list
+
 ## 1.0.3
 
 - Table header color taken from the host UI standard tokens

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.7
+
+- Recent loot list is now a native scrolling list
+
 ## 1.0.6
 
 - Settings page registers through the native descriptor API only; canvas fallback page removed

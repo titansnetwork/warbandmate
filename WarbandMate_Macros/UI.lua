@@ -91,7 +91,7 @@ local function CreateMacros(panel)
     panel.specFilter = 0
     panel.onlyCurrent = true
     panel.page = 1
-    panel.pageSize = 10
+    panel.pageSize = nil
     panel.selected = nil
 
     local title = ns.UI:MakeLabel(panel, "pageTitle", 0, 0)
@@ -170,49 +170,40 @@ local function CreateMacros(panel)
     end)
     panel.onlyCurrentCheck:SetPoint("TOPLEFT", 0, -80)
 
-    panel.countText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.countText:SetPoint("BOTTOMLEFT", 240, 6)
-    panel.countText:SetWidth(220)
-    panel.countText:SetJustifyH("LEFT")
-
-    local list = CreateFrame("Frame", nil, panel)
+    local list = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     list:SetPoint("TOPLEFT", 0, -114)
     list:SetSize(228, 364)
+    list:EnableMouseWheel(true)
+    list:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+        local value = (self:GetVerticalScroll() or 0) - delta * ns.UI.Style.spacing.listRowPitchDouble * 3
+        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+    end)
+    local listContent = CreateFrame("Frame", nil, list)
+    listContent:SetSize(228, 1)
+    list:SetScrollChild(listContent)
     panel.list = list
+    panel.listContent = listContent
 
     panel.rows = {}
-    for index = 1, panel.pageSize do
-        local row = CreateMacroRow(list, index)
-        row:SetScript("OnClick", function(self)
-            if self.entry then
-                panel.selected = self.entry
-                panel:Refresh()
-            end
-        end)
-        panel.rows[index] = row
-    end
-
-    panel.prev = ns.UI:CreateButton(list, L.WM_SHARED_PREV, 70, 22, function()
-        if panel.page > 1 then
-            panel.page = panel.page - 1
-            panel:Refresh()
+    local function EnsureRows(count)
+        while #panel.rows < count do
+            local row = CreateMacroRow(listContent, #panel.rows + 1)
+            row:SetScript("OnClick", function(self)
+                if self.entry then
+                    panel.selected = self.entry
+                    panel:Refresh()
+                end
+            end)
+            row:SetScript("OnMouseWheel", function(self, delta)
+                local maxScroll = math.max(0, list:GetVerticalScrollRange() or 0)
+                local value = (list:GetVerticalScroll() or 0) - delta * ns.UI.Style.spacing.listRowPitchDouble * 3
+                list:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+            end)
+            panel.rows[#panel.rows + 1] = row
         end
-    end)
-    panel.prev:SetPoint("BOTTOMLEFT", 0, 0)
-
-    panel.next = ns.UI:CreateButton(list, L.WM_SHARED_NEXT, 70, 22, function()
-        panel.page = panel.page + 1
-        panel:Refresh()
-    end)
-    panel.next:SetPoint("BOTTOMLEFT", 78, 0)
-
-    panel.pageText = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.pageText:SetPoint("BOTTOMLEFT", 160, 6)
-    panel.pageText:SetText("")
-
-    -- Unified pagination row: Prev | Next | Page n/m | Total n/m items.
-    panel.countText:ClearAllPoints()
-    panel.countText:SetPoint("LEFT", panel.pageText, "RIGHT", 12, 0)
+    end
+    panel.EnsureRows = EnsureRows
 
     -- Left list : right detail = 1 : 3 of the content width.
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
@@ -352,7 +343,6 @@ local function CreateMacros(panel)
         self.classDropdown:SetEnabled(not self.onlyCurrent)
         self.specDropdown:SetEnabled(not self.onlyCurrent)
         self.onlyCurrentCheck:SetChecked(self.onlyCurrent)
-        self.countText:SetText(string.format(L.WM_SHARED_TOTAL_OF, #self.entries, #(ns.Macros.entries or {})))
     end
 
     function panel:UpdateDetail(entry)
@@ -440,36 +430,31 @@ local function CreateMacros(panel)
         local classToken, specID, raceToken = self:GetFilters()
         local entries = ns.Macros:GetFiltered(category, classToken, specID, raceToken)
         self.entries = entries
-        local pageCount = math.max(1, math.ceil(#entries / self.pageSize))
-        if self.page > pageCount then
-            self.page = pageCount
-        end
-        if self.page < 1 then
-            self.page = 1
+        local rowCount = math.min(#entries, 160)
+        self:EnsureRows(rowCount)
+        self.listContent:SetHeight(math.max(1, rowCount * ns.UI.Style.spacing.listRowPitchDouble))
+        local maxScroll = math.max(0, self.list:GetVerticalScrollRange() or 0)
+        if (self.list:GetVerticalScroll() or 0) > maxScroll then
+            self.list:SetVerticalScroll(maxScroll)
         end
 
-        local startIndex = (self.page - 1) * self.pageSize + 1
-        local lastIndex = math.min(startIndex + self.pageSize - 1, #entries)
-        local selectedOnPage = false
+        local selectedFound = false
         if self.selected then
-            for index = startIndex, lastIndex do
+            for index = 1, #entries do
                 if entries[index].id == self.selected.id then
-                    selectedOnPage = true
+                    selectedFound = true
                     break
                 end
             end
         end
-        if not selectedOnPage then
-            self.selected = entries[startIndex]
+        if not selectedFound then
+            self.selected = entries[1]
         end
 
         self:RefreshButtons()
-        self.pageText:SetText(string.format(L.WM_SHARED_PAGE_OF, self.page, pageCount))
-        self.prev:SetEnabled(self.page > 1)
-        self.next:SetEnabled(self.page < pageCount)
 
         for index, row in ipairs(self.rows) do
-            local entry = entries[startIndex + index - 1]
+            local entry = entries[index]
             if entry then
                 row.entry = entry
                 row.name:SetText(entry.name)

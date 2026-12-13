@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 ns.name = addonName
-ns.version = "1.5.26"
+ns.version = "1.5.27"
 ns.errorCommand = "/wm errors"
 ns.API = { version = 2, pluginVersion = 3 }
 ns.API.ErrorLog = ns.ErrorLog
@@ -595,6 +595,12 @@ ns:RegisterCommand("tab", {
             if ns.UI.SelectProfessionSubTab then
                 ns.UI:SelectProfessionSubTab(id)
             end
+        elseif ns.UI and (id == "profile" or id == "sync" or id == "gold") then
+            -- Profiles/Sync/Gold are sub-tabs of the Characters hub now.
+            ns.UI:ShowTab("characters")
+            if ns.UI.SelectCharactersSubTab then
+                ns.UI:SelectCharactersSubTab(id)
+            end
         elseif ns.UI and id ~= "" and ns.UI.tabs[id] then
             ns.UI:ShowTab(id)
         else
@@ -607,8 +613,8 @@ ns:RegisterCommand("profile", {
     usage = "/wm profile",
     help = ns.L.WM_COMMANDS_PROFILE,
     run = function()
-        if ns.UI then
-            ns.UI:ShowTab("profile")
+        if ns.API then
+            ns.API:OpenCharacterTab("profile")
         end
     end,
 })
@@ -645,8 +651,8 @@ ns:RegisterCommand("export", {
     usage = "/wm export",
     help = ns.L.WM_COMMANDS_EXPORT,
     run = function()
-        if ns.UI then
-            ns.UI:ShowTab("sync")
+        if ns.API then
+            ns.API:OpenCharacterTab("sync")
             if ns.UI.Sync then
                 ns.UI.Sync:Generate()
             end
@@ -658,8 +664,8 @@ ns:RegisterCommand("import", {
     usage = "/wm import",
     help = ns.L.WM_COMMANDS_IMPORT,
     run = function()
-        if ns.UI then
-            ns.UI:ShowTab("sync")
+        if ns.API then
+            ns.API:OpenCharacterTab("sync")
             if ns.UI.Sync then
                 ns.UI.Sync:FocusImport()
             end
@@ -960,6 +966,17 @@ function ns.API:OpenProfessionTab(key)
         ns.UI:ShowTab("professions")
         if ns.UI.SelectProfessionSubTab then
             ns.UI:SelectProfessionSubTab(key)
+        end
+    end
+end
+
+-- Open the Characters hub on one sub-tab (overview/characters/names/
+-- profile/sync/gold).
+function ns.API:OpenCharacterTab(key)
+    if ns.UI then
+        ns.UI:ShowTab("characters")
+        if ns.UI.SelectCharactersSubTab then
+            ns.UI:SelectCharactersSubTab(key)
         end
     end
 end

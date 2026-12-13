@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.27
+
+- Characters hub absorbs Profiles, Data Sync and Gold as sub-tabs （总览/列表/命名推荐/配置文件/数据同步/金币）; top-level tabs for them removed, commands route to hub sub-tabs
+- All paginated lists (Characters, Names, Macros, Profile saved/backups) converted to native scrolling lists; pagination controls removed
+
 ## 1.5.26
 
 - Weekly Activities is now a pure statistics panel like the reference warband tables: all characters in one scrolling table per category (dense 20px rows, per-category scroll memory), pagination and the next-up footer removed

@@ -93,7 +93,7 @@ local function CreateCharacterRow(parent, index)
     -- GameFontHighlight occupies about 15px, so the info line at -16 used to
     -- sit on top of the name line's lower half.
     row:SetSize(468, ns.UI.Style.spacing.listRowHeightDouble)
-    row:SetPoint("TOPLEFT", 0, -102 - (index - 1) * ns.UI.Style.spacing.listRowPitchDouble)
+    row:SetPoint("TOPLEFT", 0, -(index - 1) * ns.UI.Style.spacing.listRowPitchDouble)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
@@ -304,35 +304,32 @@ local function CreateCharacters(panel)
     end
 
     panel.rows = {}
-    for index = 1, 9 do
-        panel.rows[index] = CreateCharacterRow(list, index)
+
+    local function OnListWheel(self, delta)
+        local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+        local value = (self:GetVerticalScroll() or 0) - delta * ns.UI.Style.spacing.listRowPitchDouble * 3
+        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
     end
 
-    panel.showing = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.showing:SetPoint("BOTTOMLEFT", 0, 32)
-    panel.showing:SetText("")
+    local listScroll = CreateFrame("ScrollFrame", nil, list, "UIPanelScrollFrameTemplate")
+    listScroll:SetPoint("TOPLEFT", 0, -102)
+    listScroll:SetPoint("BOTTOMRIGHT", 0, 0)
+    listScroll:EnableMouseWheel(true)
+    listScroll:SetScript("OnMouseWheel", OnListWheel)
+    local listContent = CreateFrame("Frame", nil, listScroll)
+    listContent:SetSize(468, 1)
+    listScroll:SetScrollChild(listContent)
+    panel.listScroll = listScroll
+    panel.listContent = listContent
 
-    panel.prev = ns.UI:CreateButton(list, L.WM_SHARED_PREV, 70, 22, function()
-        if panel.page > 1 then
-            panel.page = panel.page - 1
-            panel:Refresh()
+    local function EnsureRows(count)
+        while #panel.rows < count do
+            local row = CreateCharacterRow(listContent, #panel.rows + 1)
+            row:SetScript("OnMouseWheel", OnListWheel)
+            panel.rows[#panel.rows + 1] = row
         end
-    end)
-    panel.prev:SetPoint("BOTTOMLEFT", 0, 0)
-
-    panel.next = ns.UI:CreateButton(list, L.WM_SHARED_NEXT, 70, 22, function()
-        panel.page = panel.page + 1
-        panel:Refresh()
-    end)
-    panel.next:SetPoint("BOTTOMLEFT", 78, 0)
-
-    panel.pageText = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.pageText:SetPoint("BOTTOMLEFT", 160, 6)
-    panel.pageText:SetText("")
-
-    -- Unified pagination row: Prev | Next | Page n/m | Total n/m items.
-    panel.showing:ClearAllPoints()
-    panel.showing:SetPoint("LEFT", panel.pageText, "RIGHT", 12, 0)
+    end
+    panel.EnsureRows = EnsureRows
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 492, 0)
@@ -510,7 +507,7 @@ local function CreateCharacters(panel)
     panel.deleteButton = deleteButton
 
     panel.page = 1
-    panel.pageSize = 9
+    panel.pageSize = nil
 
     function panel:SaveView()
         local settings = ns.db and ns.db.settings
@@ -842,19 +839,16 @@ local function CreateCharacters(panel)
         end
 
         local chars = self:GetFilteredCharacters()
-        local total = ns.Roster:GetCharacterCount()
-        local pageCount = math.max(1, math.ceil(#chars / self.pageSize))
-        if self.page > pageCount then
-            self.page = pageCount
+        local rowCount = math.min(#chars, 120)
+        self:EnsureRows(rowCount)
+        self.listContent:SetHeight(math.max(1, rowCount * ns.UI.Style.spacing.listRowPitchDouble))
+        if self.listScroll then
+            local maxScroll = math.max(0, self.listScroll:GetVerticalScrollRange() or 0)
+            local current = self.listScroll:GetVerticalScroll() or 0
+            if current > maxScroll then
+                self.listScroll:SetVerticalScroll(maxScroll)
+            end
         end
-        if self.page < 1 then
-            self.page = 1
-        end
-
-        self.pageText:SetText(string.format(L.WM_SHARED_PAGE_OF, self.page, pageCount))
-        self.prev:SetEnabled(self.page > 1)
-        self.next:SetEnabled(self.page < pageCount)
-        self.showing:SetText(string.format(L.WM_SHARED_TOTAL_OF, #chars, total))
 
         local factionLabel = self.factionFilter == "All" and L.WM_CHARACTERS_FACTION_ALL or ns.Data:GetFactionName(self.factionFilter)
         self.factionButton:SetText(string.format("%s: %s", L.WM_CHARACTERS_FILTER_FACTION, factionLabel))
@@ -870,10 +864,9 @@ local function CreateCharacters(panel)
         self.sortButton:SetText(string.format("%s: %s", L.WM_CHARACTERS_SORT, SORT_LABELS[self.sortMode] or L.WM_CHARACTERS_SORT_DEFAULT))
 
         local selected = ns.UI.selectedCharKey
-        local startIndex = (self.page - 1) * self.pageSize + 1
 
         for index, row in ipairs(self.rows) do
-            local char = chars[startIndex + index - 1]
+            local char = chars[index]
             if char then
                 row.charKey = char.key
                 row.name:SetText(char.name or "?")
@@ -957,19 +950,20 @@ end
 local function CreateCharactersHub(panel)
     ns.UI.CharactersHub = panel
 
-    local subTabs = {
-        { key = "overview", label = L.WM_HUB_TAB_OVERVIEW, create = function(frame)
-            if ns.UI.CreateOverviewPanel then
-                ns.UI.CreateOverviewPanel(frame)
-            end
-        end },
-        { key = "characters", label = L.WM_HUB_TAB_LIST, create = CreateCharacters },
-        { key = "names", label = L.WM_HUB_TAB_NAMES, create = function(frame)
-            if ns.UI.CreateNamesPanel then
-                ns.UI.CreateNamesPanel(frame)
-            end
-        end },
-    }
+    local goldPlugin = ns.plugins and ns.plugins["gold"]
+    local goldTab = goldPlugin and goldPlugin.tabs and goldPlugin.tabs[1]
+    local subTabs = {}
+    local function AddSubTab(key, label, create)
+        if create then
+            subTabs[#subTabs + 1] = { key = key, label = label, create = create }
+        end
+    end
+    AddSubTab("overview", L.WM_HUB_TAB_OVERVIEW, ns.UI.CreateOverviewPanel)
+    AddSubTab("characters", L.WM_HUB_TAB_LIST, CreateCharacters)
+    AddSubTab("names", L.WM_HUB_TAB_NAMES, ns.UI.CreateNamesPanel)
+    AddSubTab("profile", L.WM_UI_TAB_PROFILE, ns.UI.CreateProfilePanel)
+    AddSubTab("sync", L.WM_UI_TAB_SYNC, ns.UI.CreateSyncPanel)
+    AddSubTab("gold", goldTab and goldTab.name or "Gold", goldTab and goldTab.create)
 
     panel.subFrames = {}
     panel.subButtons = {}

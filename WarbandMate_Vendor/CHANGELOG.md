@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.5
+
+- Junk list is now a native scrolling list; auto-service status colors use the standard good/bad tokens
+
 ## 1.2.4
 
 - Moved to the Control > Basic group (automation behaviors live there)

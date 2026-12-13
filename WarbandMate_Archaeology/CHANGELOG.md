@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Dig-site and race fragment lists are now native scrolling lists
+
 ## 1.0.3
 
 - Tab renamed 考古 → 考古学 (official profession name)

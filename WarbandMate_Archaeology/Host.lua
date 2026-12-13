@@ -49,29 +49,59 @@ local function CreateArchaeologyTab(panel)
     siteTitle:SetPoint("TOPLEFT", 0, -110)
     siteTitle:SetText(L.WM_ARCH_SITES)
 
-    panel.siteRows = {}
-    for index = 1, SITE_ROWS do
-        local row = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        row:SetPoint("TOPLEFT", 0, -134 - (index - 1) * ROW_HEIGHT)
-        row:SetWidth(440)
-        row:SetJustifyH("LEFT")
-        row:Hide()
-        panel.siteRows[index] = row
+    local function MakeScrollList(x, width)
+        local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", x, -134)
+        scroll:SetSize(width, 340)
+        scroll:EnableMouseWheel(true)
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+            local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+            local value = (self:GetVerticalScroll() or 0) - delta * ROW_HEIGHT * 3
+            self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+        end)
+        local content = CreateFrame("Frame", nil, scroll)
+        content:SetSize(width, 1)
+        scroll:SetScrollChild(content)
+        return scroll, content
     end
+
+    local siteScroll, siteContent = MakeScrollList(0, 440)
+    panel.siteScroll = siteScroll
+    panel.siteContent = siteContent
+    panel.siteRows = {}
+    local function EnsureSiteRows(count)
+        while #panel.siteRows < count do
+            local index = #panel.siteRows + 1
+            local row = siteContent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            row:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
+            row:SetWidth(440)
+            row:SetJustifyH("LEFT")
+            row:Hide()
+            panel.siteRows[index] = row
+        end
+    end
+    panel.EnsureSiteRows = EnsureSiteRows
 
     local raceTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     raceTitle:SetPoint("TOPLEFT", 480, -110)
     raceTitle:SetText(L.WM_ARCH_RACES)
 
+    local raceScroll, raceContent = MakeScrollList(480, 460)
+    panel.raceScroll = raceScroll
+    panel.raceContent = raceContent
     panel.raceRows = {}
-    for index = 1, RACE_ROWS do
-        local row = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        row:SetPoint("TOPLEFT", 480, -134 - (index - 1) * ROW_HEIGHT)
-        row:SetWidth(460)
-        row:SetJustifyH("LEFT")
-        row:Hide()
-        panel.raceRows[index] = row
+    local function EnsureRaceRows(count)
+        while #panel.raceRows < count do
+            local index = #panel.raceRows + 1
+            local row = raceContent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            row:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
+            row:SetWidth(460)
+            row:SetJustifyH("LEFT")
+            row:Hide()
+            panel.raceRows[index] = row
+        end
     end
+    panel.EnsureRaceRows = EnsureRaceRows
 
     function panel:Refresh()
         local snapshot = ns.Archaeology:GetSnapshot()
@@ -91,6 +121,13 @@ local function CreateArchaeologyTab(panel)
         else
             self.lastScan:SetText("")
         end
+
+        local siteCount = math.min(#sites, 40)
+        self:EnsureSiteRows(siteCount)
+        self.siteContent:SetHeight(math.max(1, siteCount * ROW_HEIGHT))
+        local raceCount = math.min(#races, 40)
+        self:EnsureRaceRows(raceCount)
+        self.raceContent:SetHeight(math.max(1, raceCount * ROW_HEIGHT))
 
         for index, row in ipairs(self.siteRows) do
             local site = sites[index]

@@ -140,4 +140,4 @@ local function CreateSync(panel)
     end
 end
 
-ns.UI:RegisterTab("sync", L.WM_UI_TAB_SYNC, CreateSync)
+ns.UI.CreateSyncPanel = CreateSync

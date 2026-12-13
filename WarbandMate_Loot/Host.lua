@@ -67,44 +67,71 @@ local function CreateLootTab(panel)
     panel.empty:SetText(L.WM_LOOT_EMPTY)
 
     panel.rows = {}
-    for index = 1, MAX_ROWS do
-        local row = CreateFrame("Frame", nil, panel)
-        row:SetSize(900, ROW_HEIGHT)
-        row:SetPoint("TOPLEFT", 0, -164 - (index - 1) * ROW_HEIGHT)
 
-        local bg = row:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.03 or 0.06)
+    local listScroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+    listScroll:SetPoint("TOPLEFT", 0, -164)
+    listScroll:SetPoint("BOTTOMRIGHT", 0, 0)
+    listScroll:EnableMouseWheel(true)
+    listScroll:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+        local value = (self:GetVerticalScroll() or 0) - delta * ROW_HEIGHT * 3
+        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+    end)
+    local listContent = CreateFrame("Frame", nil, listScroll)
+    listContent:SetSize(900, 1)
+    listScroll:SetScrollChild(listContent)
+    panel.listScroll = listScroll
+    panel.listContent = listContent
 
-        local icon = row:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(20, 20)
-        icon:SetPoint("LEFT", 4, 0)
-        row.icon = icon
+    local function EnsureRows(count)
+        while #panel.rows < count do
+            local index = #panel.rows + 1
+            local row = CreateFrame("Frame", nil, listContent)
+            row:SetSize(900, ROW_HEIGHT)
+            row:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
 
-        local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        name:SetPoint("LEFT", 30, 0)
-        name:SetWidth(500)
-        name:SetJustifyH("LEFT")
-        row.name = name
+            local bg = row:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints()
+            bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.03 or 0.06)
 
-        local quantity = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        quantity:SetPoint("LEFT", 540, 0)
-        quantity:SetWidth(80)
-        quantity:SetJustifyH("RIGHT")
-        row.quantity = quantity
+            local icon = row:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(20, 20)
+            icon:SetPoint("LEFT", 4, 0)
+            row.icon = icon
 
-        local quality = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-        quality:SetPoint("LEFT", 640, 0)
-        quality:SetWidth(200)
-        quality:SetJustifyH("LEFT")
-        row.quality = quality
+            local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            name:SetPoint("LEFT", 30, 0)
+            name:SetWidth(500)
+            name:SetJustifyH("LEFT")
+            row.name = name
 
-        row:Hide()
-        panel.rows[index] = row
+            local quantity = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            quantity:SetPoint("LEFT", 540, 0)
+            quantity:SetWidth(80)
+            quantity:SetJustifyH("RIGHT")
+            row.quantity = quantity
+
+            local quality = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+            quality:SetPoint("LEFT", 640, 0)
+            quality:SetWidth(200)
+            quality:SetJustifyH("LEFT")
+            row.quality = quality
+
+            row:Hide()
+            panel.rows[index] = row
+        end
     end
+    panel.EnsureRows = EnsureRows
 
     function panel:Refresh()
-        local recent = ns.Loot:GetRecent(MAX_ROWS)
+        local recent = ns.Loot:GetRecent(60)
+        local rowCount = math.min(#recent, 60)
+        self:EnsureRows(rowCount)
+        self.listContent:SetHeight(math.max(1, rowCount * ROW_HEIGHT))
+        local maxScroll = math.max(0, self.listScroll:GetVerticalScrollRange() or 0)
+        if (self.listScroll:GetVerticalScroll() or 0) > maxScroll then
+            self.listScroll:SetVerticalScroll(maxScroll)
+        end
         local settings = ns.Loot:EnsureDB().settings
         self.summary:SetText(string.format(L.WM_LOOT_SUMMARY, #recent))
         self.qualityButton:SetText(string.format(L.WM_LOOT_MIN_QUALITY, ns.Loot:GetQualityLabel(settings.minQuality or 0)))

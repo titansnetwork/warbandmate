@@ -75,43 +75,67 @@ local function CreateCookingTab(panel)
     panel.empty:SetPoint("TOPLEFT", 0, -106)
     panel.empty:SetText(L.WM_COOK_NO_DATA)
 
+    local listScroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
+    listScroll:SetPoint("TOPLEFT", 0, -100)
+    listScroll:SetSize(LIST_WIDTH, 386)
+    listScroll:EnableMouseWheel(true)
+    listScroll:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+        local value = (self:GetVerticalScroll() or 0) - delta * (ROW_HEIGHT + 2) * 3
+        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+    end)
+    local listContent = CreateFrame("Frame", nil, listScroll)
+    listContent:SetSize(LIST_WIDTH, 1)
+    listScroll:SetScrollChild(listContent)
+    panel.listScroll = listScroll
+    panel.listContent = listContent
+
     panel.rows = {}
-    for index = 1, MAX_ROWS do
-        local row = CreateFrame("Button", nil, panel)
-        row:SetSize(LIST_WIDTH, ROW_HEIGHT)
-        row:SetPoint("TOPLEFT", 0, -100 - (index - 1) * (ROW_HEIGHT + 2))
+    local function EnsureRows(count)
+        while #panel.rows < count do
+            local index = #panel.rows + 1
+            local row = CreateFrame("Button", nil, listContent)
+            row:SetSize(LIST_WIDTH, ROW_HEIGHT)
+            row:SetPoint("TOPLEFT", 0, -(index - 1) * (ROW_HEIGHT + 2))
 
-        local bg = row:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.03 or 0.06)
-        row.bg = bg
+            local bg = row:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints()
+            bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.03 or 0.06)
+            row.bg = bg
 
-        local icon = row:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(20, 20)
-        icon:SetPoint("LEFT", 4, 0)
-        row.icon = icon
+            local icon = row:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(20, 20)
+            icon:SetPoint("LEFT", 4, 0)
+            row.icon = icon
 
-        local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        name:SetPoint("LEFT", 30, 0)
-        name:SetWidth(300)
-        name:SetJustifyH("LEFT")
-        row.name = name
+            local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+            name:SetPoint("LEFT", 30, 0)
+            name:SetWidth(300)
+            name:SetJustifyH("LEFT")
+            row.name = name
 
-        local info = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        info:SetPoint("LEFT", 340, 0)
-        info:SetWidth(240)
-        info:SetJustifyH("LEFT")
-        row.info = info
+            local info = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            info:SetPoint("LEFT", 340, 0)
+            info:SetWidth(240)
+            info:SetJustifyH("LEFT")
+            row.info = info
 
-        row:SetScript("OnClick", function(self)
-            if self.recipeID then
-                panel.selectedID = self.recipeID
-                panel:Refresh()
-            end
-        end)
+            row:SetScript("OnClick", function(self)
+                if self.recipeID then
+                    panel.selectedID = self.recipeID
+                    panel:Refresh()
+                end
+            end)
+            row:SetScript("OnMouseWheel", function(self, delta)
+                local maxScroll = math.max(0, listScroll:GetVerticalScrollRange() or 0)
+                local value = (listScroll:GetVerticalScroll() or 0) - delta * (ROW_HEIGHT + 2) * 3
+                listScroll:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+            end)
 
-        panel.rows[index] = row
+            panel.rows[index] = row
+        end
     end
+    panel.EnsureRows = EnsureRows
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 620, -100)
@@ -174,6 +198,14 @@ local function CreateCookingTab(panel)
 
         local selected = self:GetSelected(recipes)
         self.selectedID = selected and selected.id or nil
+
+        local rowCount = math.min(#recipes, 120)
+        self:EnsureRows(rowCount)
+        self.listContent:SetHeight(math.max(1, rowCount * (ROW_HEIGHT + 2)))
+        local maxScroll = math.max(0, self.listScroll:GetVerticalScrollRange() or 0)
+        if (self.listScroll:GetVerticalScroll() or 0) > maxScroll then
+            self.listScroll:SetVerticalScroll(maxScroll)
+        end
 
         for index, row in ipairs(self.rows) do
             local recipe = recipes[index]

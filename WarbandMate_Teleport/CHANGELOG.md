@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3
+
+- Destination list is now a native scrolling list
+
 ## 1.1.2
 
 - Tab declared in the Quests group for the grouped tab strip and ESC page order

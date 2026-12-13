@@ -2,7 +2,7 @@
 ## Title: TeleportMate |cff00ff98传送助手|r
 ## Notes: 汇总角色可用的传送法术与传送物品，点击使用。
 ## Author: Jason
-## Version: 1.1.2
+## Version: 1.1.3
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
 ## Dependencies: WarbandMate
 ## Category: Character Advancement

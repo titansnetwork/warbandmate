@@ -459,44 +459,40 @@ local function CreateSavedPage(host)
     title:SetPoint("TOPLEFT", 0, 0)
     title:SetText(L.WM_PROFILE_SAVED_TITLE)
 
-    local list = CreateFrame("Frame", nil, page)
+    local list = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
     list:SetPoint("TOPLEFT", 0, -28)
     list:SetSize(468, 426)
+    list:EnableMouseWheel(true)
+    list:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+        local value = (self:GetVerticalScroll() or 0) - delta * ns.UI.Style.spacing.listRowPitchDouble * 3
+        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+    end)
+    local listContent = CreateFrame("Frame", nil, list)
+    listContent:SetSize(468, 1)
+    list:SetScrollChild(listContent)
     page.list = list
+    page.listContent = listContent
 
     page.rows = {}
-    for index = 1, 10 do
-        local row = CreateRow(list, index, 0)
-        row:SetScript("OnClick", function(self)
-            if self.entry then
-                page.selectedId = self.entry.id
-                page:Refresh()
-            end
-        end)
-        page.rows[index] = row
-    end
-
-    page.prev = ns.UI:CreateButton(list, L.WM_SHARED_PREV, 70, 22, function()
-        if page.page > 1 then
-            page.page = page.page - 1
-            page:Refresh()
+    local function EnsureSavedRows(count)
+        while #page.rows < count do
+            local row = CreateRow(listContent, #page.rows + 1, 0)
+            row:SetScript("OnClick", function(self)
+                if self.entry then
+                    page.selectedId = self.entry.id
+                    page:Refresh()
+                end
+            end)
+            row:SetScript("OnMouseWheel", function(self, delta)
+                local maxScroll = math.max(0, list:GetVerticalScrollRange() or 0)
+                local value = (list:GetVerticalScroll() or 0) - delta * ns.UI.Style.spacing.listRowPitchDouble * 3
+                list:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+            end)
+            page.rows[#page.rows + 1] = row
         end
-    end)
-    page.prev:SetPoint("BOTTOMLEFT", 0, 0)
-
-    page.next = ns.UI:CreateButton(list, L.WM_SHARED_NEXT, 70, 22, function()
-        page.page = page.page + 1
-        page:Refresh()
-    end)
-    page.next:SetPoint("BOTTOMLEFT", 78, 0)
-
-    page.pageText = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    page.pageText:SetPoint("BOTTOMLEFT", 160, 6)
-    page.pageText:SetText("")
-
-    page.totalText = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    page.totalText:SetPoint("LEFT", page.pageText, "RIGHT", 12, 0)
-    page.totalText:SetText("")
+    end
+    page.EnsureRows = EnsureSavedRows
 
     local detail = CreateFrame("Frame", nil, page, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 492, -28)
@@ -554,8 +550,6 @@ local function CreateSavedPage(host)
     end)
     page.deleteButton:SetPoint("LEFT", page.exportButton, "RIGHT", 8, 0)
 
-    page.page = 1
-    page.pageSize = 10
     page.selectedId = nil
     page.selected = nil
 
@@ -583,34 +577,27 @@ local function CreateSavedPage(host)
 
     function page:Refresh()
         local saved = ns.Profile:GetSavedProfiles()
-        local pageCount = math.max(1, math.ceil(#saved / self.pageSize))
-        if self.page > pageCount then
-            self.page = pageCount
-        end
-        if self.page < 1 then
-            self.page = 1
+        local rowCount = math.min(#saved, 40)
+        self:EnsureRows(rowCount)
+        self.listContent:SetHeight(math.max(1, rowCount * ns.UI.Style.spacing.listRowPitchDouble))
+        local maxScroll = math.max(0, self.list:GetVerticalScrollRange() or 0)
+        if (self.list:GetVerticalScroll() or 0) > maxScroll then
+            self.list:SetVerticalScroll(maxScroll)
         end
 
-        local startIndex = (self.page - 1) * self.pageSize + 1
-        local lastIndex = math.min(startIndex + self.pageSize - 1, #saved)
-        local selectedOnPage = false
-        for index = startIndex, lastIndex do
+        local selectedFound = false
+        for index = 1, #saved do
             if self.selectedId and saved[index].id == self.selectedId then
-                selectedOnPage = true
+                selectedFound = true
                 break
             end
         end
-        if not selectedOnPage then
-            self.selectedId = saved[startIndex] and saved[startIndex].id or nil
+        if not selectedFound then
+            self.selectedId = saved[1] and saved[1].id or nil
         end
 
-        self.pageText:SetText(string.format(L.WM_SHARED_PAGE_OF, self.page, pageCount))
-        self.totalText:SetText(string.format(L.WM_SHARED_TOTAL_OF, #saved, #saved))
-        self.prev:SetEnabled(self.page > 1)
-        self.next:SetEnabled(self.page < pageCount)
-
         for index, row in ipairs(self.rows) do
-            local record = saved[startIndex + index - 1]
+            local record = saved[index]
             if record then
                 row.entry = record
                 row.title:SetText(record.name or "?")
@@ -664,44 +651,40 @@ local function CreateBackupsPage(host)
     end)
     backupNow:SetPoint("TOPLEFT", 300, -50)
 
-    local list = CreateFrame("Frame", nil, page)
+    local list = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
     list:SetPoint("TOPLEFT", 0, -88)
     list:SetSize(468, 366)
+    list:EnableMouseWheel(true)
+    list:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+        local value = (self:GetVerticalScroll() or 0) - delta * ns.UI.Style.spacing.listRowPitchDouble * 3
+        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+    end)
+    local listContent = CreateFrame("Frame", nil, list)
+    listContent:SetSize(468, 1)
+    list:SetScrollChild(listContent)
     page.list = list
+    page.listContent = listContent
 
     page.rows = {}
-    for index = 1, 9 do
-        local row = CreateRow(list, index, 0)
-        row:SetScript("OnClick", function(self)
-            if self.entry then
-                page.selectedId = self.entry.id
-                page:Refresh()
-            end
-        end)
-        page.rows[index] = row
-    end
-
-    page.prev = ns.UI:CreateButton(list, L.WM_SHARED_PREV, 70, 22, function()
-        if page.page > 1 then
-            page.page = page.page - 1
-            page:Refresh()
+    local function EnsureBackupRows(count)
+        while #page.rows < count do
+            local row = CreateRow(listContent, #page.rows + 1, 0)
+            row:SetScript("OnClick", function(self)
+                if self.entry then
+                    page.selectedId = self.entry.id
+                    page:Refresh()
+                end
+            end)
+            row:SetScript("OnMouseWheel", function(self, delta)
+                local maxScroll = math.max(0, list:GetVerticalScrollRange() or 0)
+                local value = (list:GetVerticalScroll() or 0) - delta * ns.UI.Style.spacing.listRowPitchDouble * 3
+                list:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+            end)
+            page.rows[#page.rows + 1] = row
         end
-    end)
-    page.prev:SetPoint("BOTTOMLEFT", 0, 0)
-
-    page.next = ns.UI:CreateButton(list, L.WM_SHARED_NEXT, 70, 22, function()
-        page.page = page.page + 1
-        page:Refresh()
-    end)
-    page.next:SetPoint("BOTTOMLEFT", 78, 0)
-
-    page.pageText = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    page.pageText:SetPoint("BOTTOMLEFT", 160, 6)
-    page.pageText:SetText("")
-
-    page.totalText = list:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    page.totalText:SetPoint("LEFT", page.pageText, "RIGHT", 12, 0)
-    page.totalText:SetText("")
+    end
+    page.EnsureRows = EnsureBackupRows
 
     local detail = CreateFrame("Frame", nil, page, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 492, -88)
@@ -745,7 +728,7 @@ local function CreateBackupsPage(host)
     page.deleteButton:SetPoint("LEFT", page.rollbackButton, "RIGHT", 8, 0)
 
     page.page = 1
-    page.pageSize = 9
+    page.pageSize = nil
     page.selectedId = nil
     page.selected = nil
 
@@ -775,34 +758,27 @@ local function CreateBackupsPage(host)
         self.autoBackupLogin:SetChecked(settingsNow.autoBackupOnLogin == true)
 
         local backups = ns.Profile:GetBackups()
-        local pageCount = math.max(1, math.ceil(#backups / self.pageSize))
-        if self.page > pageCount then
-            self.page = pageCount
-        end
-        if self.page < 1 then
-            self.page = 1
+        local rowCount = math.min(#backups, 40)
+        self:EnsureRows(rowCount)
+        self.listContent:SetHeight(math.max(1, rowCount * ns.UI.Style.spacing.listRowPitchDouble))
+        local maxScroll = math.max(0, self.list:GetVerticalScrollRange() or 0)
+        if (self.list:GetVerticalScroll() or 0) > maxScroll then
+            self.list:SetVerticalScroll(maxScroll)
         end
 
-        local startIndex = (self.page - 1) * self.pageSize + 1
-        local lastIndex = math.min(startIndex + self.pageSize - 1, #backups)
-        local selectedOnPage = false
-        for index = startIndex, lastIndex do
+        local selectedFound = false
+        for index = 1, #backups do
             if self.selectedId and backups[index].id == self.selectedId then
-                selectedOnPage = true
+                selectedFound = true
                 break
             end
         end
-        if not selectedOnPage then
-            self.selectedId = backups[startIndex] and backups[startIndex].id or nil
+        if not selectedFound then
+            self.selectedId = backups[1] and backups[1].id or nil
         end
 
-        self.pageText:SetText(string.format(L.WM_SHARED_PAGE_OF, self.page, pageCount))
-        self.totalText:SetText(string.format(L.WM_SHARED_TOTAL_OF, #backups, #backups))
-        self.prev:SetEnabled(self.page > 1)
-        self.next:SetEnabled(self.page < pageCount)
-
         for index, row in ipairs(self.rows) do
-            local record = backups[startIndex + index - 1]
+            local record = backups[index]
             if record then
                 row.entry = record
                 row.title:SetText(FormatTime(record.time))
@@ -899,4 +875,4 @@ local function CreateProfile(panel)
     panel:ShowSubtab("transfer")
 end
 
-ns.UI:RegisterTab("profile", L.WM_UI_TAB_PROFILE, CreateProfile)
+ns.UI.CreateProfilePanel = CreateProfile
