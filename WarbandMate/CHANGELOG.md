@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.26
+
+- Weekly Activities is now a pure statistics panel like the reference warband tables: all characters in one scrolling table per category (dense 20px rows, per-category scroll memory), pagination and the next-up footer removed
+
 ## 1.5.25
 
 - No-fallback refactor: main window, tabs and dropdowns now use the native templates/APIs directly (PortraitFrameTemplate, PanelTabButtonTemplate, UIDropDownMenu); custom popup, frame/tab/dropdown fallbacks and the canvas settings registration API removed. Public RegisterSettingsPage API deleted in favor of RegisterSettingsOptions
