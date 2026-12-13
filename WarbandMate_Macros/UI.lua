@@ -102,72 +102,64 @@ local function CreateMacros(panel)
     subtitle:SetJustifyH("LEFT")
     subtitle:SetText(L.WM_MACROS_SUBTITLE)
 
-    panel.categoryButtons = {}
-    local previous
-    for _, category in ipairs(ns.Macros.categories) do
-        local button = ns.UI:CreateButton(panel, ns.Macros:GetCategoryName(category.key), 92, 22, function()
-            panel.category = category.key
-            panel.page = 1
-            panel.selected = nil
-            panel:Refresh()
-        end)
-        if previous then
-            button:SetPoint("LEFT", previous, "RIGHT", 4, 0)
-        else
-            button:SetPoint("TOPLEFT", 0, -52)
+    panel.categoryDropdown = ns.UI:CreateDropdown(panel, 200, function()
+        local items = {}
+        for _, category in ipairs(ns.Macros.categories) do
+            items[#items + 1] = {
+                value = category.key,
+                text = ns.Macros:GetCategoryName(category.key),
+                selected = category.key == panel.category,
+            }
         end
-        panel.categoryButtons[category.key] = button
-        previous = button
-    end
+        return items
+    end, function(value)
+        panel.category = value
+        panel.page = 1
+        panel.selected = nil
+        panel:Refresh()
+    end)
+    panel.categoryDropdown:SetPoint("TOPLEFT", 0, -52)
 
-    panel.classButton = ns.UI:CreateButton(panel, "", 170, 22, function()
-        if panel.onlyCurrent then
-            return
+    panel.classDropdown = ns.UI:CreateDropdown(panel, 170, function()
+        local items = {
+            { value = false, text = L.WM_SHARED_ALL, selected = not panel.classToken },
+        }
+        for _, token in ipairs(ClassList()) do
+            items[#items + 1] = {
+                value = token,
+                text = ns.Data:GetClassName(nil, token),
+                selected = token == panel.classToken,
+            }
         end
-        local classes = ClassList()
-        local current = nil
-        if panel.classToken then
-            for index, token in ipairs(classes) do
-                if token == panel.classToken then
-                    current = index
-                    break
-                end
-            end
-        end
-        current = (current or 0) + 1
-        if current > #classes then
-            current = 0
-        end
-        panel.classToken = current == 0 and nil or classes[current]
+        return items
+    end, function(value)
+        panel.classToken = value or nil
         panel.specFilter = 0
         panel.page = 1
         panel.selected = nil
         panel:Refresh()
     end)
-    panel.classButton:SetPoint("TOPLEFT", 0, -82)
+    panel.classDropdown:SetPoint("LEFT", panel.categoryDropdown, "RIGHT", 8, 0)
 
-    panel.specButton = ns.UI:CreateButton(panel, "", 170, 22, function()
-        if panel.onlyCurrent then
-            return
+    panel.specDropdown = ns.UI:CreateDropdown(panel, 170, function()
+        local items = {
+            { value = 0, text = L.WM_SHARED_ALL, selected = panel.specFilter == 0 },
+        }
+        for _, spec in ipairs(panel:GetSpecList()) do
+            items[#items + 1] = {
+                value = spec.id,
+                text = ns.Macros:GetSpecName(spec.id),
+                selected = spec.id == panel.specFilter,
+            }
         end
-        local specs = panel:GetSpecList()
-        local current = 0
-        for index, spec in ipairs(specs) do
-            if spec.id == panel.specFilter then
-                current = index
-                break
-            end
-        end
-        current = current + 1
-        if current > #specs then
-            current = 0
-        end
-        panel.specFilter = current == 0 and 0 or specs[current].id
+        return items
+    end, function(value)
+        panel.specFilter = tonumber(value) or 0
         panel.page = 1
         panel.selected = nil
         panel:Refresh()
     end)
-    panel.specButton:SetPoint("LEFT", panel.classButton, "RIGHT", 8, 0)
+    panel.specDropdown:SetPoint("LEFT", panel.classDropdown, "RIGHT", 8, 0)
 
     panel.onlyCurrentCheck = ns.UI:CreateCheckbox(panel, L.WM_MACROS_ONLY_CURRENT, true, function(_, checked)
         panel.onlyCurrent = checked and true or false
@@ -175,10 +167,10 @@ local function CreateMacros(panel)
         panel.selected = nil
         panel:Refresh()
     end)
-    panel.onlyCurrentCheck:SetPoint("TOPLEFT", 360, -80)
+    panel.onlyCurrentCheck:SetPoint("TOPLEFT", 0, -80)
 
     panel.countText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.countText:SetPoint("TOPRIGHT", 0, -88)
+    panel.countText:SetPoint("TOPRIGHT", 0, -86)
     panel.countText:SetWidth(220)
     panel.countText:SetJustifyH("RIGHT")
 
@@ -334,27 +326,26 @@ local function CreateMacros(panel)
 
     function panel:RefreshButtons()
         local playerClass, playerSpec, playerRace = ns.Macros:GetPlayerContext()
+        self.categoryDropdown:SetText(string.format("%s: %s", L.WM_MACROS_CATEGORY,
+            ns.Macros:GetCategoryName(self.category)))
         if self.onlyCurrent then
-            self.classButton:SetText(string.format(L.WM_MACROS_CURRENT_CLASS, ns.Data:GetClassName(nil, playerClass)))
-            self.specButton:SetText(string.format(L.WM_MACROS_CURRENT_SPEC, ns.Macros:GetSpecName(playerSpec)))
+            self.classDropdown:SetText(string.format(L.WM_MACROS_CURRENT_CLASS, ns.Data:GetClassName(nil, playerClass)))
+            self.specDropdown:SetText(string.format(L.WM_MACROS_CURRENT_SPEC, ns.Macros:GetSpecName(playerSpec)))
         else
             if self.classToken then
-                self.classButton:SetText(string.format("%s: %s", L.WM_SHARED_CLASS, ns.Data:GetClassName(nil, self.classToken)))
+                self.classDropdown:SetText(string.format("%s: %s", L.WM_SHARED_CLASS, ns.Data:GetClassName(nil, self.classToken)))
             else
-                self.classButton:SetText(string.format("%s: %s", L.WM_SHARED_CLASS, L.WM_SHARED_ALL))
+                self.classDropdown:SetText(string.format("%s: %s", L.WM_SHARED_CLASS, L.WM_SHARED_ALL))
             end
             if self.specFilter ~= 0 then
-                self.specButton:SetText(string.format("%s: %s", L.WM_SHARED_SPEC, ns.Macros:GetSpecName(self.specFilter)))
+                self.specDropdown:SetText(string.format("%s: %s", L.WM_SHARED_SPEC, ns.Macros:GetSpecName(self.specFilter)))
             else
-                self.specButton:SetText(string.format("%s: %s", L.WM_SHARED_SPEC, L.WM_SHARED_ALL))
+                self.specDropdown:SetText(string.format("%s: %s", L.WM_SHARED_SPEC, L.WM_SHARED_ALL))
             end
         end
-        self.classButton:SetEnabled(not self.onlyCurrent)
-        self.specButton:SetEnabled(not self.onlyCurrent)
+        self.classDropdown:SetEnabled(not self.onlyCurrent)
+        self.specDropdown:SetEnabled(not self.onlyCurrent)
         self.onlyCurrentCheck:SetChecked(self.onlyCurrent)
-        for key, button in pairs(self.categoryButtons) do
-            button:SetButtonState(key == self.category and "PUSHED" or "NORMAL")
-        end
         self.countText:SetText(string.format(L.WM_MACROS_RESULTS, #self.entries))
     end
 

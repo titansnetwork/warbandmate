@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.3
+
+- Settings page is now titled 钓鱼 (Fishing) to match the other module pages
+- Removed the "edit stats panel" button: it opened the shared edit mode but never moved the fishing panel, so only the toggle remains
+- Tab layout: session stats in the left column, saved sessions in a right column that scrolls through all 20 history entries
+- New "Hide NPC nameplates while fishing" option (off by default), borrowing BetterFishing's CVar set: friendly/interactive names and nameplates are hidden during a cast, hostile names stay, everything is restored afterwards; automatically skipped while BetterFishing itself is loaded
+
 ## 1.2.2
 
 - The tab's "Settings" button now opens the FishingMate page in `ESC > AddOns` instead of the WarbandMate root page

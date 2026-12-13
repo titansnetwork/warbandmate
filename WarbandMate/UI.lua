@@ -168,6 +168,200 @@ function UI:CreateCheckbox(parent, text, checked, onClick)
     return checkbox
 end
 
+local DROPDOWN_ROW_HEIGHT = 20
+local DROPDOWN_MAX_ROWS = 12
+local DROPDOWN_BACKDROP = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true,
+    tileSize = 8,
+    edgeSize = 12,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+}
+
+local function AnchorDropdownText(button)
+    local fontString = button:GetFontString()
+    if not fontString then
+        return
+    end
+    fontString:ClearAllPoints()
+    fontString:SetPoint("LEFT", 8, 0)
+    fontString:SetPoint("RIGHT", -20, 0)
+    fontString:SetJustifyH("LEFT")
+end
+
+-- Compact combo box used by every filter row: a normal button that opens a
+-- list under itself. getItems() is queried on open, so the list can follow the
+-- current state (specs depend on class, cultures on data, ...).
+-- Returns { { value = ..., text = ..., selected = true|false }, ... }.
+function UI:CreateDropdown(parent, width, getItems, onSelect)
+    local dropdown = self:CreateButton(parent, "", width or 150, 22, function(self)
+        UI:ToggleDropdown(self)
+    end)
+    AnchorDropdownText(dropdown)
+
+    local arrow = dropdown:CreateTexture(nil, "ARTWORK")
+    arrow:SetTexture("Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up")
+    arrow:SetSize(16, 16)
+    arrow:SetPoint("RIGHT", -3, 0)
+    arrow:SetVertexColor(1, 0.82, 0.2)
+    dropdown.arrow = arrow
+
+    dropdown.getItems = getItems
+    dropdown.onSelect = onSelect
+
+    -- The list must not live inside the content scroll frame (it would be
+    -- clipped), and it must inherit the window scale, so it is parented to the
+    -- button itself. Strata still controls what it covers.
+    local menu = CreateFrame("Frame", nil, dropdown, "BackdropTemplate")
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:SetClampedToScreen(true)
+    menu:SetBackdrop(DROPDOWN_BACKDROP)
+    menu:SetBackdropColor(0.05, 0.05, 0.06, 0.97)
+    menu:SetBackdropBorderColor(0.6, 0.5, 0.25, 0.95)
+    menu:Hide()
+
+    local scroll = CreateFrame("ScrollFrame", nil, menu, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 4, -4)
+    scroll:SetPoint("BOTTOMRIGHT", -22, 4)
+    scroll:EnableMouseWheel(true)
+    menu.scroll = scroll
+
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(1, 1)
+    scroll:SetScrollChild(content)
+    menu.content = content
+
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, (self:GetVerticalScrollRange() or 0))
+        local value = (self:GetVerticalScroll() or 0) - delta * DROPDOWN_ROW_HEIGHT * 2
+        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+    end)
+
+    local catcher = CreateFrame("Frame", nil, UIParent)
+    catcher:SetAllPoints(UIParent)
+    catcher:SetFrameStrata("FULLSCREEN")
+    catcher:EnableMouse(true)
+    catcher:Hide()
+    catcher:SetScript("OnMouseDown", function()
+        UI:CloseDropdown(dropdown)
+    end)
+    menu.catcher = catcher
+
+    menu.rows = {}
+    local function AcquireRow(index)
+        local row = menu.rows[index]
+        if row then
+            return row
+        end
+        row = CreateFrame("Button", nil, content)
+        row:SetHeight(DROPDOWN_ROW_HEIGHT)
+        local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+        highlight:SetAllPoints()
+        highlight:SetColorTexture(1, 1, 1, 0.14)
+        local check = row:CreateTexture(nil, "ARTWORK")
+        check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+        check:SetSize(16, 16)
+        check:SetPoint("LEFT", 4, 0)
+        row.check = check
+        local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        text:SetPoint("LEFT", 24, 0)
+        text:SetPoint("RIGHT", -4, 0)
+        text:SetJustifyH("LEFT")
+        row.text = text
+        row:SetScript("OnClick", function(self)
+            local value = self.value
+            UI:CloseDropdown(dropdown)
+            if dropdown.onSelect and value ~= nil then
+                dropdown.onSelect(value)
+            end
+        end)
+        menu.rows[index] = row
+        return row
+    end
+    dropdown.AcquireRow = AcquireRow
+
+    dropdown.menu = menu
+    menu:SetScript("OnHide", function()
+        catcher:Hide()
+        if UI.openDropdown == dropdown then
+            UI.openDropdown = nil
+        end
+    end)
+    dropdown:SetScript("OnHide", function()
+        if UI.openDropdown == dropdown then
+            UI:CloseDropdown(dropdown)
+        end
+    end)
+    return dropdown
+end
+
+function UI:ToggleDropdown(dropdown)
+    if not dropdown then
+        return
+    end
+    if self.openDropdown == dropdown then
+        self:CloseDropdown(dropdown)
+        return
+    end
+    self:CloseDropdown(self.openDropdown)
+    self:OpenDropdown(dropdown)
+end
+
+function UI:OpenDropdown(dropdown)
+    local menu = dropdown and dropdown.menu
+    if not menu then
+        return
+    end
+
+    local items = dropdown.getItems and dropdown.getItems() or {}
+    for _, row in ipairs(menu.rows) do
+        row:Hide()
+    end
+
+    local count = #items
+    local visible = math.max(1, math.min(count, DROPDOWN_MAX_ROWS))
+    local menuWidth = dropdown:GetWidth() or 150
+    local contentWidth = menuWidth - 8 - 18
+
+    menu.content:SetSize(contentWidth, math.max(1, count) * DROPDOWN_ROW_HEIGHT)
+    for index = 1, count do
+        local item = items[index]
+        local row = dropdown.AcquireRow(index)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -((index - 1) * DROPDOWN_ROW_HEIGHT))
+        row:SetSize(contentWidth, DROPDOWN_ROW_HEIGHT)
+        row.value = item.value
+        row.text:SetText(item.text or tostring(item.value or ""))
+        if row.check.SetShown then
+            row.check:SetShown(item.selected and true or false)
+        else
+            row.check:SetAlpha(item.selected and 1 or 0)
+        end
+        row:Show()
+    end
+
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPLEFT", dropdown, "BOTTOMLEFT", 0, -2)
+    menu:SetSize(menuWidth, visible * DROPDOWN_ROW_HEIGHT + 8)
+    menu.scroll:SetVerticalScroll(0)
+    menu:Show()
+    menu.catcher:Show()
+    self.openDropdown = dropdown
+end
+
+function UI:CloseDropdown(dropdown)
+    dropdown = dropdown or self.openDropdown
+    if not dropdown or not dropdown.menu then
+        return
+    end
+    dropdown.menu:Hide()
+    dropdown.menu.catcher:Hide()
+    if self.openDropdown == dropdown then
+        self.openDropdown = nil
+    end
+end
+
 function UI:UpdateTabLayout()
     if not self.tabHolder or not self.content then
         return

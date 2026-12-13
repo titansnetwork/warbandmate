@@ -89,8 +89,11 @@ end
 
 local function CreateCharacterRow(parent, index)
     local row = CreateFrame("Button", nil, parent)
-    row:SetSize(430, 28)
-    row:SetPoint("TOPLEFT", 0, -124 - (index - 1) * 29)
+    -- Two text lines need the same 34px rhythm as the Macros/Names rows:
+    -- GameFontHighlight occupies about 15px, so the info line at -16 used to
+    -- sit on top of the name line's lower half.
+    row:SetSize(430, 32)
+    row:SetPoint("TOPLEFT", 0, -124 - (index - 1) * 34)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
@@ -122,7 +125,7 @@ local function CreateCharacterRow(parent, index)
     row.name = name
 
     local info = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    info:SetPoint("TOPLEFT", 24, -16)
+    info:SetPoint("TOPLEFT", 24, -19)
     info:SetWidth(300)
     info:SetJustifyH("LEFT")
     row.info = info
@@ -209,55 +212,61 @@ local function CreateCharacters(panel)
     searchHint:SetPoint("LEFT", search, "RIGHT", 8, 0)
     searchHint:SetText(L.WM_SHARED_SEARCH)
 
-    local factionButton = ns.UI:CreateButton(list, "", 90, 22, function()
-        local nextIndex = 1
-        for index, value in ipairs(FACTION_ORDER) do
-            if value == panel.factionFilter then
-                nextIndex = index + 1
-                break
-            end
+    panel.factionButton = ns.UI:CreateDropdown(list, 138, function()
+        local items = {}
+        for _, value in ipairs(FACTION_ORDER) do
+            items[#items + 1] = {
+                value = value,
+                text = value == "All" and L.WM_CHARACTERS_FACTION_ALL or ns.Data:GetFactionName(value),
+                selected = value == panel.factionFilter,
+            }
         end
-        if nextIndex > #FACTION_ORDER then
-            nextIndex = 1
-        end
-        panel.factionFilter = FACTION_ORDER[nextIndex]
+        return items
+    end, function(value)
+        panel.factionFilter = value
         panel.page = 1
         panel:SaveView()
         panel:Refresh()
     end)
-    factionButton:SetPoint("TOPLEFT", 0, -56)
-    panel.factionButton = factionButton
+    panel.factionButton:SetPoint("TOPLEFT", 0, -56)
 
-    local classButton = ns.UI:CreateButton(list, "", 118, 22, function()
-        panel.classFilter = panel.classFilter + 1
-        if panel.classFilter > #ns.Data.classes then
-            panel.classFilter = 0
+    panel.classButton = ns.UI:CreateDropdown(list, 138, function()
+        local items = {
+            { value = 0, text = L.WM_CHARACTERS_CLASS_ALL, selected = panel.classFilter == 0 },
+        }
+        for _, class in ipairs(ns.Data.classes) do
+            items[#items + 1] = {
+                value = class.id,
+                text = ns.Data:GetClassName(class.id),
+                selected = class.id == panel.classFilter,
+            }
         end
+        return items
+    end, function(value)
+        panel.classFilter = tonumber(value) or 0
         panel.page = 1
         panel:SaveView()
         panel:Refresh()
     end)
-    classButton:SetPoint("LEFT", factionButton, "RIGHT", 6, 0)
-    panel.classButton = classButton
+    panel.classButton:SetPoint("LEFT", panel.factionButton, "RIGHT", 6, 0)
 
-    local roleButton = ns.UI:CreateButton(list, "", 112, 22, function()
-        local nextIndex = 1
-        for index, value in ipairs(ROLE_ORDER) do
-            if value == panel.roleFilter then
-                nextIndex = index + 1
-                break
-            end
+    panel.roleButton = ns.UI:CreateDropdown(list, 138, function()
+        local items = {}
+        for _, value in ipairs(ROLE_ORDER) do
+            items[#items + 1] = {
+                value = value,
+                text = value == "All" and L.WM_CHARACTERS_ROLE_ALL or ns.Data:GetRoleName(value),
+                selected = value == panel.roleFilter,
+            }
         end
-        if nextIndex > #ROLE_ORDER then
-            nextIndex = 1
-        end
-        panel.roleFilter = ROLE_ORDER[nextIndex]
+        return items
+    end, function(value)
+        panel.roleFilter = value
         panel.page = 1
         panel:SaveView()
         panel:Refresh()
     end)
-    roleButton:SetPoint("LEFT", classButton, "RIGHT", 6, 0)
-    panel.roleButton = roleButton
+    panel.roleButton:SetPoint("LEFT", panel.classButton, "RIGHT", 6, 0)
 
     local favoriteCheck = ns.UI:CreateCheckbox(list, L.WM_CHARACTERS_ONLY_FAVORITES, panel.onlyFavorites, function(_, checked)
         panel.onlyFavorites = checked
@@ -277,24 +286,23 @@ local function CreateCharacters(panel)
     maxCheck:SetPoint("TOPLEFT", 150, -84)
     panel.maxCheck = maxCheck
 
-    local sortButton = ns.UI:CreateButton(list, "", 150, 22, function()
-        local nextIndex = 1
-        for index, value in ipairs(SORT_ORDER) do
-            if value == panel.sortMode then
-                nextIndex = index + 1
-                break
-            end
+    panel.sortButton = ns.UI:CreateDropdown(list, 150, function()
+        local items = {}
+        for _, value in ipairs(SORT_ORDER) do
+            items[#items + 1] = {
+                value = value,
+                text = SORT_LABELS[value] or L.WM_CHARACTERS_SORT_DEFAULT,
+                selected = value == panel.sortMode,
+            }
         end
-        if nextIndex > #SORT_ORDER then
-            nextIndex = 1
-        end
-        panel.sortMode = SORT_ORDER[nextIndex]
+        return items
+    end, function(value)
+        panel.sortMode = value
         panel.page = 1
         panel:SaveView()
         panel:Refresh()
     end)
-    sortButton:SetPoint("TOPRIGHT", 0, -84)
-    panel.sortButton = sortButton
+    panel.sortButton:SetPoint("TOPRIGHT", 0, -84)
 
     local headerY = -108
     local columns = {
@@ -315,7 +323,7 @@ local function CreateCharacters(panel)
     end
 
     panel.rows = {}
-    for index = 1, 12 do
+    for index = 1, 10 do
         panel.rows[index] = CreateCharacterRow(list, index)
     end
 
@@ -388,29 +396,94 @@ local function CreateCharacters(panel)
     snapshotButton:SetPoint("LEFT", infoButton, "RIGHT", 6, 0)
     panel.snapshotButton = snapshotButton
 
-    local infoPage = CreateFrame("Frame", nil, detail)
-    infoPage:SetPoint("TOPLEFT", 14, -118)
-    infoPage:SetSize(462, 370)
-    infoPage:Hide()
-    panel.infoPage = infoPage
+    -- The detail info is a set of modules (overview grid, professions, notes,
+    -- lockouts, weekly tasks). It outgrows the fixed detail box, so it lives
+    -- in a scroll frame with one aligned block per module.
+    local function CreateDetailScroll(contentHeight)
+        local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", 14, -118)
+        scroll:SetSize(462, 370)
+        scroll:EnableMouseWheel(true)
+        local content = CreateFrame("Frame", nil, scroll)
+        content:SetSize(440, contentHeight)
+        scroll:SetScrollChild(content)
+        scroll.content = content
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+            local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+            local value = (self:GetVerticalScroll() or 0) - delta * 40
+            self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+        end)
+        return scroll, content
+    end
 
-    panel.detailStats = infoPage:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.detailStats:SetPoint("TOPLEFT", 0, 0)
-    panel.detailStats:SetWidth(462)
-    panel.detailStats:SetJustifyH("LEFT")
+    local function AddSectionTitle(parent, y, text)
+        local title = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        title:SetPoint("TOPLEFT", 0, y)
+        title:SetText(text)
+        title:SetTextColor(0.85, 0.7, 0.35)
+        local line = parent:CreateTexture(nil, "ARTWORK")
+        line:SetColorTexture(1, 1, 1, 0.14)
+        line:SetSize(440, 1)
+        line:SetPoint("TOPLEFT", 0, y - 16)
+        return title
+    end
 
-    panel.detailProfessions = infoPage:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.detailProfessions:SetPoint("TOPLEFT", 0, -46)
-    panel.detailProfessions:SetWidth(462)
-    panel.detailProfessions:SetJustifyH("LEFT")
+    local infoScroll, infoPage = CreateDetailScroll(500)
+    infoScroll:Hide()
+    panel.infoPage = infoScroll
 
-    local notesLabel = infoPage:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    notesLabel:SetPoint("TOPLEFT", 0, -74)
-    notesLabel:SetText(L.WM_SHARED_NOTES)
+    AddSectionTitle(infoPage, 0, L.WM_CHARACTERS_OVERVIEW)
+
+    panel.statValues = {}
+    local function AddStat(parent, x, y, key, label)
+        local labelText = parent:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        labelText:SetPoint("TOPLEFT", x, y)
+        labelText:SetWidth(64)
+        labelText:SetJustifyH("LEFT")
+        labelText:SetText(label)
+        local value = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        value:SetPoint("TOPLEFT", x + 68, y)
+        value:SetWidth(146)
+        value:SetWordWrap(false)
+        value:SetJustifyH("LEFT")
+        value:SetText("--")
+        panel.statValues[key] = value
+        return value
+    end
+
+    AddStat(infoPage, 0, -22, "level", L.WM_SHARED_LEVEL)
+    AddStat(infoPage, 220, -22, "ilvl", L.WM_SHARED_ITEM_LEVEL)
+    AddStat(infoPage, 0, -40, "gold", L.WM_SHARED_GOLD)
+    AddStat(infoPage, 220, -40, "lastSeen", L.WM_SHARED_LAST_SEEN)
+    local zoneValue = AddStat(infoPage, 0, -58, "lastZone", L.WM_SHARED_LAST_ZONE)
+    zoneValue:SetWidth(360)
+
+    AddSectionTitle(infoPage, -86, L.WM_SHARED_PROFESSIONS)
+
+    -- One row per profession: the skill value starts at the same x on every
+    -- row, so 2 primary + secondary professions line up in a column.
+    panel.professionRows = {}
+    for index = 1, 6 do
+        local y = -106 - (index - 1) * 16
+        local name = infoPage:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        name:SetPoint("TOPLEFT", 0, y)
+        name:SetWidth(186)
+        name:SetWordWrap(false)
+        name:SetJustifyH("LEFT")
+        local value = infoPage:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        value:SetPoint("TOPLEFT", 194, y)
+        value:SetWidth(180)
+        value:SetJustifyH("LEFT")
+        name:Hide()
+        value:Hide()
+        panel.professionRows[index] = { name = name, value = value }
+    end
+
+    AddSectionTitle(infoPage, -212, L.WM_SHARED_NOTES)
 
     local notes = CreateFrame("EditBox", nil, infoPage, "BackdropTemplate")
-    notes:SetSize(462, 54)
-    notes:SetPoint("TOPLEFT", 0, -92)
+    notes:SetSize(440, 44)
+    notes:SetPoint("TOPLEFT", 0, -232)
     notes:SetMultiLine(true)
     notes:SetAutoFocus(false)
     notes:SetFontObject("ChatFontNormal")
@@ -427,23 +500,19 @@ local function CreateCharacters(panel)
     end)
     panel.notes = notes
 
-    local lockTitle = infoPage:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    lockTitle:SetPoint("TOPLEFT", 0, -154)
-    lockTitle:SetText(L.WM_CHARACTERS_LOCKOUTS)
+    AddSectionTitle(infoPage, -290, L.WM_CHARACTERS_LOCKOUTS)
 
     panel.lockRows = {}
     for index = 1, 5 do
         local row = infoPage:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        row:SetPoint("TOPLEFT", 0, -172 - (index - 1) * 15)
-        row:SetWidth(462)
+        row:SetPoint("TOPLEFT", 0, -310 - (index - 1) * 15)
+        row:SetWidth(440)
         row:SetJustifyH("LEFT")
         row:Hide()
         panel.lockRows[index] = row
     end
 
-    local taskTitle = infoPage:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    taskTitle:SetPoint("TOPLEFT", 0, -250)
-    taskTitle:SetText(L.WM_ACTIVITIES_WEEKLY_TASKS)
+    AddSectionTitle(infoPage, -399, L.WM_ACTIVITIES_WEEKLY_TASKS)
 
     panel.taskBoxes = {}
     for index, task in ipairs(ns.Data.tasks) do
@@ -455,19 +524,17 @@ local function CreateCharacters(panel)
                 ns.Roster:SetTask(key, task.key, checked)
             end
         end)
-        checkbox:SetPoint("TOPLEFT", column * 220, -268 - rowIndex * 24)
+        checkbox:SetPoint("TOPLEFT", column * 219, -419 - rowIndex * 22)
         panel.taskBoxes[task.key] = checkbox
     end
 
-    local snapshotPage = CreateFrame("Frame", nil, detail)
-    snapshotPage:SetPoint("TOPLEFT", 14, -118)
-    snapshotPage:SetSize(462, 380)
-    snapshotPage:Hide()
-    panel.snapshotPage = snapshotPage
+    local snapshotScroll, snapshotPage = CreateDetailScroll(800)
+    snapshotScroll:Hide()
+    panel.snapshotPage = snapshotScroll
 
     panel.snapshotText = snapshotPage:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.snapshotText:SetPoint("TOPLEFT", 0, 0)
-    panel.snapshotText:SetWidth(462)
+    panel.snapshotText:SetWidth(440)
     panel.snapshotText:SetJustifyH("LEFT")
     panel.snapshotText:SetSpacing(2)
 
@@ -482,7 +549,7 @@ local function CreateCharacters(panel)
     panel.deleteButton = deleteButton
 
     panel.page = 1
-    panel.pageSize = 12
+    panel.pageSize = 10
 
     function panel:SaveView()
         local settings = ns.db and ns.db.settings
@@ -744,24 +811,31 @@ local function CreateCharacters(panel)
         end
         self.detailSub:SetText(table.concat(subParts, " | "))
 
-        self.detailStats:SetText(string.format(
-            "%s: %d    %s: %.1f    %s: %s\n%s: %s    %s: %s",
-            L.WM_SHARED_LEVEL, char.level or 0,
-            L.WM_SHARED_ITEM_LEVEL, char.ilvl or 0,
-            L.WM_SHARED_GOLD, ns:FormatMoney(char.gold or 0),
-            L.WM_SHARED_LAST_SEEN, ns:FormatRelativeTime(char.lastSeen),
-            L.WM_SHARED_LAST_ZONE, char.lastZone or L.WM_SHARED_UNKNOWN
-        ))
+        local stats = self.statValues
+        stats.level:SetText(tostring(char.level or 0))
+        stats.ilvl:SetText(string.format("%.1f", char.ilvl or 0))
+        stats.gold:SetText(ns:FormatMoney(char.gold or 0))
+        stats.lastSeen:SetText(ns:FormatRelativeTime(char.lastSeen))
+        stats.lastZone:SetText(char.lastZone or L.WM_SHARED_UNKNOWN)
 
-        local professions = {}
-        for _, profession in ipairs(char.professions or {}) do
-            professions[#professions + 1] = string.format("%s %d/%d", profession.name or "?", profession.skill or 0, profession.maxSkill or 0)
+        local professions = char.professions or {}
+        for index, row in ipairs(self.professionRows) do
+            local profession = professions[index]
+            if profession then
+                row.name:SetText(profession.name or "?")
+                row.value:SetText(string.format("%d/%d", profession.skill or 0, profession.maxSkill or 0))
+                row.name:Show()
+                row.value:Show()
+            elseif index == 1 and #professions == 0 then
+                row.name:SetText(L.WM_SHARED_NONE)
+                row.value:SetText("")
+                row.name:Show()
+                row.value:Hide()
+            else
+                row.name:Hide()
+                row.value:Hide()
+            end
         end
-        self.detailProfessions:SetText(string.format(
-            "%s: %s",
-            L.WM_SHARED_PROFESSIONS,
-            #professions > 0 and table.concat(professions, ", ") or L.WM_SHARED_NONE
-        ))
 
         if not self.notes:HasFocus() then
             self.notes:SetText(char.notes or "")
@@ -849,7 +923,7 @@ local function CreateCharacters(panel)
             local char = chars[startIndex + index - 1]
             if char then
                 row.charKey = char.key
-                row.name:SetText(string.format("%s - %s", char.name or "?", char.realm or ""))
+                row.name:SetText(char.name or "?")
                 local color = ns.Data:GetClassColor(char.classID, char.classFile)
                 row.name:SetTextColor(color[1], color[2], color[3])
 

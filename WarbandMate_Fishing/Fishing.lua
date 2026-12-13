@@ -34,6 +34,19 @@ local SOFT_TARGET_CVARS = {
     "SoftTargetIconGameObject",
 }
 
+-- Borrowed from BetterFishing: while a cast is running, hide friendly and
+-- interactive NPC names/nameplates. "UnitNameHostleNPC" is Blizzard's own
+-- (misspelled) CVar name and stays on, so hostile creatures keep their name.
+local NAMEPLATE_CVARS = {
+    "nameplateShowEnemies",
+    "nameplateShowFriendlyPlayers",
+    "UnitNameNPC",
+    "UnitNameNonCombatCreatureName",
+    "UnitNameHostleNPC",
+    "UnitNameInteractiveNPC",
+    "UnitNameFriendlySpecialNPCName",
+}
+
 local FISHING_BINDING = "WARBANDMATE_FISHING_CAST"
 local INTERACT_BINDING = "WARBANDMATE_FISHING_INTERACT"
 
@@ -377,6 +390,7 @@ function Fishing:OnChannelStart(spellID)
     self.state = "waiting"
     self:ApplyInteractBindings()
     self:ApplySound()
+    self:ApplyNameplates()
     if ns.Tracking then
         ns.Tracking:OnCastStarted()
     end
@@ -440,6 +454,7 @@ function Fishing:Finish(reason)
     self.armSerial = self.armSerial + 1
     self:ClearBindings()
     self:RestoreSound()
+    self:RestoreNameplates()
     if ns.Gear then
         ns.Gear:OnCastFinished()
     end
@@ -557,6 +572,68 @@ function Fishing:RestoreSoftTarget()
     ns.db.softTargetSnapshot = nil
 end
 
+local function ShouldHideNameplates()
+    if not ns.settings.hideNameplates then
+        return false
+    end
+    -- BetterFishing snapshots and restores the same CVars; running both
+    -- would let one addon's restore undo the other's snapshot.
+    if IsAddOnLoaded and IsAddOnLoaded("BetterFishing") then
+        return false
+    end
+    return true
+end
+
+local function NameplateValues()
+    return {
+        nameplateShowEnemies = "0",
+        nameplateShowFriendlyPlayers = "0",
+        UnitNameNPC = "0",
+        UnitNameNonCombatCreatureName = "0",
+        UnitNameHostleNPC = "1",
+        UnitNameInteractiveNPC = "0",
+        UnitNameFriendlySpecialNPCName = "0",
+    }
+end
+
+function Fishing:ApplyNameplates()
+    if not ShouldHideNameplates() then
+        return
+    end
+    if not self.nameplateSnapshot then
+        local snapshot = {}
+        for _, cvar in ipairs(NAMEPLATE_CVARS) do
+            local value = GetCVarValue(cvar)
+            if value ~= nil then
+                snapshot[cvar] = value
+            end
+        end
+        self.nameplateSnapshot = snapshot
+        ns.db.nameplateSnapshot = snapshot
+    end
+    for cvar, value in pairs(NameplateValues()) do
+        SetCVarValue(cvar, value)
+    end
+end
+
+function Fishing:RestoreNameplates()
+    local snapshot = self.nameplateSnapshot or ns.db.nameplateSnapshot
+    if not snapshot then
+        self.nameplateSnapshot = nil
+        ns.db.nameplateSnapshot = nil
+        return
+    end
+    local ourValues = NameplateValues()
+    for cvar, value in pairs(snapshot) do
+        local current = GetCVarValue(cvar)
+        if current == nil or current == ourValues[cvar] then
+            SetCVarValue(cvar, value)
+        end
+    end
+    self.nameplateSnapshot = nil
+    ns.db.nameplateSnapshot = nil
+end
+
 function Fishing:OnGlobalMouseDown(button)
     if button ~= "RightButton" then
         return
@@ -604,6 +681,7 @@ function Fishing:RecoverState()
         self.state = "idle"
         self:ClearBindings()
         self:RestoreSound()
+        self:RestoreNameplates()
     end
 end
 
@@ -705,6 +783,10 @@ function Fishing:OnEnable()
         self.softTargetSnapshot = ns.db.softTargetSnapshot
         self:RestoreSoftTarget()
     end
+    if ns.db.nameplateSnapshot then
+        self.nameplateSnapshot = ns.db.nameplateSnapshot
+        self:RestoreNameplates()
+    end
 
     self:ApplySoftTarget()
     self:RecoverState()
@@ -714,5 +796,6 @@ function Fishing:OnDisable()
     self:ClearBindings()
     self:RestoreSound()
     self:RestoreSoftTarget()
+    self:RestoreNameplates()
     self.state = "idle"
 end

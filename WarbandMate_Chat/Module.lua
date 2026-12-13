@@ -193,8 +193,24 @@ local TIMESTAMP_EVENTS = {
     "CHAT_MSG_ACHIEVEMENT",
 }
 
+-- Retail 11.x+ can hand addons protected ("secret") strings. Touching one
+-- raises, and an error inside a chat filter aborts Blizzard's handler for that
+-- line: money/loot notifications would silently disappear.
+local function IsReadableString(value)
+    if type(value) ~= "string" then
+        return false
+    end
+    if issecretvalue and issecretvalue(value) then
+        return false
+    end
+    if canaccessvalue and not canaccessvalue(value) then
+        return false
+    end
+    return true
+end
+
 local function TimestampFilter(_, _, message)
-    if type(message) ~= "string" then
+    if not IsReadableString(message) then
         return false
     end
     if not API:IsFeatureEnabled(MODULE_ID, FEATURE_TIMESTAMP) then
@@ -204,16 +220,26 @@ local function TimestampFilter(_, _, message)
     if stamp == "" then
         return false
     end
-    return false, "|cff9a9a9a[" .. stamp .. "]|r " .. message
+    local ok, stamped = pcall(function()
+        return "|cff9a9a9a[" .. stamp .. "]|r " .. message
+    end)
+    if not ok then
+        return false
+    end
+    return false, stamped
 end
 
 local function EnsureTimestampFilters()
-    if timestampHooked or not ChatFrame_AddMessageEventFilter then
+    if timestampHooked then
+        return
+    end
+    local addFilter = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+    if not addFilter then
         return
     end
     timestampHooked = true
     for _, event in ipairs(TIMESTAMP_EVENTS) do
-        pcall(ChatFrame_AddMessageEventFilter, event, TimestampFilter)
+        pcall(addFilter, event, TimestampFilter)
     end
 end
 

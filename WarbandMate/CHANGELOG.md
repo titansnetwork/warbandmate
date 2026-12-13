@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.7
+
+- Every filter row is now a dropdown with a scrolling pick list (Names theme/faction/culture/class, Characters faction/class/role/sort, Macros category/class/spec) instead of cycle or state buttons; new shared `UI:CreateDropdown`
+- Chat timestamps and loot parsing skip protected ("secret") chat strings, so gold and loot lines in the 综合 tab are no longer swallowed when the client hides the text
+- Character stats labels shortened to 装等 / 移速 (`iLvl` / `Speed`) so they fit the panel
+- Fishing settings page is titled 钓鱼 like the other module pages, and its non-working "edit stats panel" action is gone
+- Characters: fixed the race/class/spec line overlapping the name line (34px row rhythm, name-only first line, 10 rows per page)
+- Character details are now module blocks in a scroll area: aligned overview stat grid, one aligned row per profession (2 primary + secondaries line up), notes, lockouts, weekly tasks
+- Sync: Import is the primary action on the left; "overwrite same-name characters" moved behind it, result line below
+
 ## 1.5.6
 
 - Settings restructure: `ESC > AddOns > WarbandMate` is now the single home for persistent options; module pages open directly from each tab's "Settings" button instead of the root page

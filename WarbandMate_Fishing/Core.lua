@@ -6,7 +6,7 @@ if WarbandMateAPI and WarbandMateAPI.ErrorLog then
 end
 
 ns.name = addonName
-ns.version = "1.2.2"
+ns.version = "1.2.3"
 ns.errorCommand = "/fm errors"
 ns.API = { version = 2 }
 
@@ -48,6 +48,7 @@ local defaults = {
         alertVibrate = false,
         autoSoftTarget = true,
         blockNearbyNPCs = true,
+        hideNameplates = false,
         interactRange = 12,
         autoEquipPole = true,
         autoLure = false,
@@ -67,6 +68,7 @@ local defaults = {
     },
     soundSnapshot = nil,
     softTargetSnapshot = nil,
+    nameplateSnapshot = nil,
     session = nil,
     history = {},
     errors = {},

@@ -136,8 +136,23 @@ function Loot:Record(itemID, name, quantity, quality, icon, ilvl)
     return entry
 end
 
+-- Protected ("secret") strings are unreadable: pattern matching one would
+-- raise inside WM's own handler. Skip them instead of failing on every loot.
+local function IsReadableString(value)
+    if type(value) ~= "string" then
+        return false
+    end
+    if issecretvalue and issecretvalue(value) then
+        return false
+    end
+    if canaccessvalue and not canaccessvalue(value) then
+        return false
+    end
+    return true
+end
+
 function Loot:HandleChat(message)
-    if type(message) ~= "string" or message == "" then
+    if not IsReadableString(message) or message == "" then
         return
     end
 

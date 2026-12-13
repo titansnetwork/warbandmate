@@ -78,91 +78,91 @@ local function CreateNames(panel)
     subtitle:SetJustifyH("LEFT")
     subtitle:SetText(L.WM_NAMES_SUBTITLE)
 
-    panel.dimensionButtons = {}
-    local previous
-    for _, key in ipairs({ "All", "faction", "order", "lore", "class", "stealth" }) do
-        local label = key == "All" and L.WM_NAMES_DIM_ALL or ns.Names:GetDimensionLabel(key)
-        local button = ns.UI:CreateButton(panel, label, 82, 22, function()
-            panel.dimension = key
-            panel.page = 1
-            panel.selected = nil
-            panel:Refresh()
-        end)
-        if previous then
-            button:SetPoint("LEFT", previous, "RIGHT", 4, 0)
-        else
-            button:SetPoint("TOPLEFT", 0, -52)
+    local dimensionKeys = { "All", "faction", "order", "lore", "class", "stealth" }
+    panel.dimensionDropdown = ns.UI:CreateDropdown(panel, 150, function()
+        local items = {}
+        for _, key in ipairs(dimensionKeys) do
+            items[#items + 1] = {
+                value = key,
+                text = key == "All" and L.WM_NAMES_DIM_ALL or ns.Names:GetDimensionLabel(key),
+                selected = key == panel.dimension,
+            }
         end
-        panel.dimensionButtons[key] = button
-        previous = button
-    end
+        return items
+    end, function(value)
+        panel.dimension = value
+        panel.page = 1
+        panel.selected = nil
+        panel:Refresh()
+    end)
+    panel.dimensionDropdown:SetPoint("TOPLEFT", 0, -52)
+
+    panel.factionDropdown = ns.UI:CreateDropdown(panel, 150, function()
+        local items = {}
+        for _, key in ipairs({ "All", "Alliance", "Horde" }) do
+            items[#items + 1] = {
+                value = key,
+                text = key == "All" and L.WM_SHARED_ALL or ns.Data:GetFactionName(key),
+                selected = key == panel.faction,
+            }
+        end
+        return items
+    end, function(value)
+        panel.faction = value
+        panel.page = 1
+        panel.selected = nil
+        panel:Refresh()
+    end)
+    panel.factionDropdown:SetPoint("LEFT", panel.dimensionDropdown, "RIGHT", 6, 0)
+
+    panel.cultureDropdown = ns.UI:CreateDropdown(panel, 170, function()
+        local items = {
+            { value = "All", text = L.WM_NAMES_DIM_ALL, selected = panel.culture == "All" },
+        }
+        for _, culture in ipairs(ns.Names.cultures) do
+            items[#items + 1] = {
+                value = culture.key,
+                text = ns.Names:GetCultureName(culture.key),
+                selected = culture.key == panel.culture,
+            }
+        end
+        return items
+    end, function(value)
+        panel.culture = value
+        panel.page = 1
+        panel.selected = nil
+        panel:Refresh()
+    end)
+    panel.cultureDropdown:SetPoint("LEFT", panel.factionDropdown, "RIGHT", 6, 0)
+
+    panel.classButton = ns.UI:CreateDropdown(panel, 170, function()
+        local items = {
+            { value = 0, text = L.WM_SHARED_ALL, selected = panel.classFilter == 0 },
+        }
+        for _, class in ipairs(ns.Data.classes) do
+            items[#items + 1] = {
+                value = class.id,
+                text = ns.Data:GetClassName(class.id),
+                selected = class.id == panel.classFilter,
+            }
+        end
+        return items
+    end, function(value)
+        panel.classFilter = tonumber(value) or 0
+        panel.page = 1
+        panel.selected = nil
+        panel:Refresh()
+    end)
+    panel.classButton:SetPoint("LEFT", panel.cultureDropdown, "RIGHT", 6, 0)
 
     panel.countText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.countText:SetPoint("TOPRIGHT", 0, -58)
     panel.countText:SetWidth(200)
     panel.countText:SetJustifyH("RIGHT")
 
-    panel.factionButtons = {}
-
-    local factionAll = ns.UI:CreateButton(panel, L.WM_SHARED_ALL, 60, 22, function()
-        panel.faction = "All"
-        panel.page = 1
-        panel:Refresh()
-    end)
-    factionAll:SetPoint("TOPLEFT", 0, -82)
-    panel.factionButtons.All = factionAll
-
-    local factionAlliance = ns.UI:CreateButton(panel, L.WM_SHARED_ALLIANCE, 70, 22, function()
-        panel.faction = "Alliance"
-        panel.page = 1
-        panel:Refresh()
-    end)
-    factionAlliance:SetPoint("LEFT", factionAll, "RIGHT", 6, 0)
-    panel.factionButtons.Alliance = factionAlliance
-
-    local factionHorde = ns.UI:CreateButton(panel, L.WM_SHARED_HORDE, 70, 22, function()
-        panel.faction = "Horde"
-        panel.page = 1
-        panel:Refresh()
-    end)
-    factionHorde:SetPoint("LEFT", factionAlliance, "RIGHT", 6, 0)
-    panel.factionButtons.Horde = factionHorde
-
-    panel.classButton = ns.UI:CreateButton(panel, "", 160, 22, function()
-        panel.classFilter = panel.classFilter + 1
-        if panel.classFilter > #ns.Data.classes then
-            panel.classFilter = 0
-        end
-        panel.page = 1
-        panel:Refresh()
-    end)
-    panel.classButton:SetPoint("LEFT", factionHorde, "RIGHT", 18, 0)
-
-    panel.cultureButtons = {}
-    local culturePrevious
-    local cultureKeys = { "All" }
-    for _, culture in ipairs(ns.Names.cultures) do
-        cultureKeys[#cultureKeys + 1] = culture.key
-    end
-    for _, key in ipairs(cultureKeys) do
-        local label = key == "All" and L.WM_NAMES_DIM_ALL or ns.Names:GetCultureName(key)
-        local button = ns.UI:CreateButton(panel, label, 88, 22, function()
-            panel.culture = key
-            panel.page = 1
-            panel:Refresh()
-        end)
-        if culturePrevious then
-            button:SetPoint("LEFT", culturePrevious, "RIGHT", 4, 0)
-        else
-            button:SetPoint("TOPLEFT", 0, -110)
-        end
-        panel.cultureButtons[key] = button
-        culturePrevious = button
-    end
-
     local list = CreateFrame("Frame", nil, panel)
-    list:SetPoint("TOPLEFT", 0, -144)
-    list:SetSize(500, 364)
+    list:SetPoint("TOPLEFT", 0, -86)
+    list:SetSize(500, 396)
     panel.list = list
 
     panel.rows = {}
@@ -196,8 +196,8 @@ local function CreateNames(panel)
     panel.pageText:SetText("")
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    detail:SetPoint("TOPLEFT", 520, -144)
-    detail:SetSize(420, 364)
+    detail:SetPoint("TOPLEFT", 520, -86)
+    detail:SetSize(420, 396)
     detail:SetBackdrop(DETAIL_BACKDROP)
     panel.detail = detail
 
@@ -330,19 +330,19 @@ local function CreateNames(panel)
             self.selected = entries[startIndex]
         end
 
+        local dimensionLabel = self.dimension == "All" and L.WM_NAMES_DIM_ALL or ns.Names:GetDimensionLabel(self.dimension)
+        self.dimensionDropdown:SetText(string.format("%s: %s", L.WM_NAMES_DIMENSION_LABEL, dimensionLabel))
+
+        local factionLabel = self.faction == "All" and L.WM_SHARED_ALL or ns.Data:GetFactionName(self.faction)
+        self.factionDropdown:SetText(string.format("%s: %s", L.WM_NAMES_FACTION_LABEL, factionLabel))
+
+        local cultureLabel = self.culture == "All" and L.WM_NAMES_DIM_ALL or ns.Names:GetCultureName(self.culture)
+        self.cultureDropdown:SetText(string.format("%s: %s", L.WM_NAMES_CULTURE_LABEL, cultureLabel))
+
         if self.classFilter == 0 then
             self.classButton:SetText(string.format("%s: %s", L.WM_SHARED_CLASS, L.WM_SHARED_ALL))
         else
             self.classButton:SetText(string.format("%s: %s", L.WM_SHARED_CLASS, ns.Data:GetClassName(self.classFilter)))
-        end
-        for key, button in pairs(self.dimensionButtons) do
-            button:SetButtonState(key == self.dimension and "PUSHED" or "NORMAL")
-        end
-        for key, button in pairs(self.factionButtons) do
-            button:SetButtonState(key == self.faction and "PUSHED" or "NORMAL")
-        end
-        for key, button in pairs(self.cultureButtons) do
-            button:SetButtonState(key == self.culture and "PUSHED" or "NORMAL")
         end
 
         for index, row in ipairs(self.rows) do

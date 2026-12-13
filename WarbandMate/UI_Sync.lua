@@ -75,20 +75,22 @@ local function CreateSync(panel)
     panel.importBox = CreateEditBox(panel, -336, 120)
     panel.importBox:SetText(L.WM_SYNC_IMPORT_PLACEHOLDER)
 
-    panel.overwrite = ns.UI:CreateCheckbox(panel, L.WM_SYNC_OVERWRITE, false, nil)
-    panel.overwrite:SetPoint("TOPLEFT", 0, -466)
-
-    local importButton = ns.UI:CreateButton(panel, L.WM_SYNC_IMPORT, 90, 22, function()
+    -- Import is the primary action: it comes first, the overwrite option
+    -- sits behind it, and the result line gets its own row below.
+    local importButton = ns.UI:CreateButton(panel, L.WM_SYNC_IMPORT, 110, 22, function()
         if not ns.UI:Throttle("sync:import", 0.8) then
             return
         end
         panel:DoImport()
     end)
-    importButton:SetPoint("TOPLEFT", 200, -464)
+    importButton:SetPoint("TOPLEFT", 0, -464)
+
+    panel.overwrite = ns.UI:CreateCheckbox(panel, L.WM_SYNC_OVERWRITE, false, nil)
+    panel.overwrite:SetPoint("LEFT", importButton, "RIGHT", 12, 0)
 
     panel.status = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.status:SetPoint("LEFT", importButton, "RIGHT", 12, 0)
-    panel.status:SetWidth(600)
+    panel.status:SetPoint("TOPLEFT", 0, -494)
+    panel.status:SetWidth(900)
     panel.status:SetJustifyH("LEFT")
     panel.status:SetText("")
 

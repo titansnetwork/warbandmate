@@ -160,6 +160,7 @@ function Options:CreatePanel()
     CreateCheckbox(panel, L.WM_FISH_OPTIONS_TRANSPARENT_HUD, "transparentHud", -352, 300)
     CreateCheckbox(panel, L.WM_FISH_OPTIONS_POLE, "autoEquipPole", -352)
     CreateCheckbox(panel, L.WM_FISH_OPTIONS_LURE, "autoLure", -378)
+    CreateCheckbox(panel, L.WM_FISH_OPTIONS_HIDE_NAMEPLATES, "hideNameplates", -378, 300)
 
     local lureLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     lureLabel:SetPoint("TOPLEFT", 20, -408)
@@ -226,6 +227,7 @@ function Options:CreatePanel()
         Options:RefreshControls()
         Options:OnSettingChanged("autoSoftTarget")
         Options:OnSettingChanged("enhancedSound")
+        Options:OnSettingChanged("hideNameplates")
         ns:Print(L.WM_FISH_OPTIONS_RESET_DONE)
     end)
 
@@ -264,6 +266,12 @@ function Options:OnSettingChanged(key)
     elseif key == "enhancedSound" then
         if not ns.Fishing:IsFishing() then
             ns.Fishing:RestoreSound()
+        end
+    elseif key == "hideNameplates" then
+        if ns.settings.hideNameplates and ns.Fishing:IsFishing() then
+            ns.Fishing:ApplyNameplates()
+        else
+            ns.Fishing:RestoreNameplates()
         end
     elseif key == "enabled" and not ns.settings.enabled then
         if ns.Fishing:IsFishing() then
@@ -319,17 +327,6 @@ function Options:GetHostDescriptors()
             end,
         },
         {
-            type = "button",
-            name = L.WM_FISH_OPTIONS_EDIT,
-            label = L.WM_FISH_OPTIONS_EDIT,
-            description = L.WM_FISH_OPTIONS_EDIT_DESC,
-            onClick = function()
-                if ns.UI and ns.UI.ToggleEditMode then
-                    ns.UI:ToggleEditMode()
-                end
-            end,
-        },
-        {
             type = "header",
             name = L.WM_FISH_OPTIONS_HEADER,
         },
@@ -359,6 +356,7 @@ function Options:GetHostDescriptors()
         },
         toggle("autoSoftTarget", L.WM_FISH_OPTIONS_SOFT),
         toggle("blockNearbyNPCs", L.WM_FISH_OPTIONS_BLOCK_NPC),
+        toggle("hideNameplates", L.WM_FISH_OPTIONS_HIDE_NAMEPLATES),
         toggle("autoEquipPole", L.WM_FISH_OPTIONS_POLE),
         toggle("autoLure", L.WM_FISH_OPTIONS_LURE),
         {

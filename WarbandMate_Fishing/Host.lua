@@ -8,17 +8,26 @@ if not WarbandMateAPI or not WarbandMateAPI.RegisterPlugin then
     return
 end
 
-local COLUMN_WIDTH = 430
+local HISTORY_BACKDROP = {
+    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    tile = true,
+    tileSize = 16,
+    edgeSize = 16,
+    insets = { left = 4, right = 4, top = 4, bottom = 4 },
+}
 
-local function AddStatRow(parent, x, y, label)
+local HISTORY_ROW_HEIGHT = 36
+local HISTORY_MAX_ROWS = 20
+
+local function AddStatRow(parent, x, y, label, columnWidth)
     local left = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     left:SetPoint("TOPLEFT", x, y)
     left:SetText(label)
 
     local right = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    -- Anchor the value to the column's right edge, not to the frame's top-right,
-    -- so the second column stays beside its labels instead of drifting off-page.
-    right:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + COLUMN_WIDTH, y)
+    -- Anchor the value to the column's right edge, not to the frame's top-right.
+    right:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + (columnWidth or 410), y)
     right:SetWidth(150)
     right:SetJustifyH("RIGHT")
     right:SetText("--")
@@ -44,30 +53,68 @@ local function CreateFishingTab(panel)
     status:SetText(L.WM_FISH_UI_IDLE)
     panel.hostStatus = status
 
-    panel.hostCasts = AddStatRow(panel, 0, -60, L.WM_FISH_UI_CASTS)
-    panel.hostCatches = AddStatRow(panel, 0, -84, L.WM_FISH_UI_CATCHES)
-    panel.hostTime = AddStatRow(panel, 0, -108, L.WM_FISH_UI_TIME)
-    panel.hostCatchesPerHour = AddStatRow(panel, 0, -132, L.WM_FISH_UI_CATCHES_HOUR)
-    panel.hostValue = AddStatRow(panel, 0, -156, L.WM_FISH_UI_VALUE)
+    -- Left column: current session stats. Right column: saved history in its
+    -- own scroll area, so more than a handful of sessions stay reachable.
+    local statsTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    statsTitle:SetPoint("TOPLEFT", 0, -52)
+    statsTitle:SetText(L.WM_FISH_UI_STATS)
+    statsTitle:SetTextColor(0.85, 0.7, 0.35)
 
-    panel.hostGoldPerHour = AddStatRow(panel, COLUMN_WIDTH + 30, -60, L.WM_FISH_UI_GOLD_HOUR)
-    panel.hostSkill = AddStatRow(panel, COLUMN_WIDTH + 30, -84, L.WM_FISH_UI_SKILL)
-    panel.hostZone = AddStatRow(panel, COLUMN_WIDTH + 30, -108, L.WM_FISH_UI_ZONE)
-    panel.hostBest = AddStatRow(panel, COLUMN_WIDTH + 30, -132, L.WM_FISH_UI_BEST)
-    panel.hostLure = AddStatRow(panel, COLUMN_WIDTH + 30, -156, L.WM_FISH_UI_LURE)
+    local divider = panel:CreateTexture(nil, "ARTWORK")
+    divider:SetColorTexture(1, 1, 1, 0.14)
+    divider:SetSize(1, 404)
+    divider:SetPoint("TOPLEFT", 442, -52)
 
-    local historyTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    historyTitle:SetPoint("TOPLEFT", 0, -196)
+    panel.hostCasts = AddStatRow(panel, 0, -76, L.WM_FISH_UI_CASTS)
+    panel.hostCatches = AddStatRow(panel, 0, -100, L.WM_FISH_UI_CATCHES)
+    panel.hostTime = AddStatRow(panel, 0, -124, L.WM_FISH_UI_TIME)
+    panel.hostCatchesPerHour = AddStatRow(panel, 0, -148, L.WM_FISH_UI_CATCHES_HOUR)
+    panel.hostValue = AddStatRow(panel, 0, -172, L.WM_FISH_UI_VALUE)
+    panel.hostGoldPerHour = AddStatRow(panel, 0, -196, L.WM_FISH_UI_GOLD_HOUR)
+    panel.hostSkill = AddStatRow(panel, 0, -220, L.WM_FISH_UI_SKILL)
+    panel.hostZone = AddStatRow(panel, 0, -244, L.WM_FISH_UI_ZONE)
+    panel.hostBest = AddStatRow(panel, 0, -268, L.WM_FISH_UI_BEST)
+    panel.hostLure = AddStatRow(panel, 0, -292, L.WM_FISH_UI_LURE)
+
+    local historyTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    historyTitle:SetPoint("TOPLEFT", 470, -52)
     historyTitle:SetText(L.WM_FISH_UI_HISTORY)
+    historyTitle:SetTextColor(0.85, 0.7, 0.35)
+
+    local historyHolder = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    historyHolder:SetPoint("TOPLEFT", 470, -76)
+    historyHolder:SetSize(470, 400)
+    historyHolder:SetBackdrop(HISTORY_BACKDROP)
+
+    local historyScroll = CreateFrame("ScrollFrame", nil, historyHolder, "UIPanelScrollFrameTemplate")
+    historyScroll:SetPoint("TOPLEFT", 6, -6)
+    historyScroll:SetPoint("BOTTOMRIGHT", -6, 6)
+    historyScroll:EnableMouseWheel(true)
+    historyScroll:SetScript("OnMouseWheel", function(self, delta)
+        local maxScroll = math.max(0, self:GetVerticalScrollRange() or 0)
+        local value = (self:GetVerticalScroll() or 0) - delta * HISTORY_ROW_HEIGHT * 2
+        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
+    end)
+
+    local historyContent = CreateFrame("Frame", nil, historyScroll)
+    historyContent:SetSize(442, 400)
+    historyScroll:SetScrollChild(historyContent)
+    panel.hostHistoryContent = historyContent
 
     panel.hostHistory = {}
-    for index = 1, 5 do
-        local row = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        row:SetPoint("TOPLEFT", 0, -218 - (index - 1) * 18)
-        row:SetWidth(900)
-        row:SetJustifyH("LEFT")
-        row:SetText("")
-        panel.hostHistory[index] = row
+    for index = 1, HISTORY_MAX_ROWS do
+        local y = -((index - 1) * HISTORY_ROW_HEIGHT)
+        local line1 = historyContent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        line1:SetPoint("TOPLEFT", 0, y)
+        line1:SetWidth(442)
+        line1:SetWordWrap(false)
+        line1:SetJustifyH("LEFT")
+        local line2 = historyContent:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+        line2:SetPoint("TOPLEFT", 0, y - 16)
+        line2:SetWidth(442)
+        line2:SetWordWrap(false)
+        line2:SetJustifyH("LEFT")
+        panel.hostHistory[index] = { line1 = line1, line2 = line2 }
     end
 
     local endButton = hostUI:CreateButton(panel, L.WM_FISH_UI_END, 100, 22, function()
@@ -107,13 +154,6 @@ local function CreateFishingTab(panel)
         end
     end)
     panelButton:SetPoint("LEFT", settingsButton, "RIGHT", 6, 0)
-
-    local editButton = hostUI:CreateButton(panel, L.WM_FISH_OPTIONS_EDIT, 110, 22, function()
-        if ns.UI then
-            ns.UI:ToggleEditMode()
-        end
-    end)
-    editButton:SetPoint("LEFT", panelButton, "RIGHT", 6, 0)
 
     function panel:Refresh()
         if not self.hostStatus then
@@ -167,19 +207,30 @@ local function CreateFishingTab(panel)
         self.hostLure:SetText(lureName or L.WM_FISH_CORE_MSG_NONE)
 
         local history = ns.db and ns.db.history or {}
-        for index = 1, 5 do
+        for index, row in ipairs(self.hostHistory) do
             local entry = history[index]
             if entry then
-                self.hostHistory[index]:SetText(string.format(
-                    "%s | %s | %s | %s",
-                    entry.date or "",
-                    entry.zone or "",
-                    tostring(entry.catches or 0),
-                    ns:FormatMoney(entry.value or 0)
+                row.line1:SetText(string.format("%s | %s", entry.date or "", entry.zone or ""))
+                row.line2:SetText(string.format(
+                    "%s %d | %s | %s",
+                    L.WM_FISH_UI_CATCHES,
+                    entry.catches or 0,
+                    ns:FormatMoney(entry.value or 0),
+                    ns:FormatDuration(entry.duration or 0)
                 ))
+                row.line1:Show()
+                row.line2:Show()
+            elseif index == 1 and #history == 0 then
+                row.line1:SetText(L.WM_FISH_UI_NO_SESSION)
+                row.line1:Show()
+                row.line2:Hide()
             else
-                self.hostHistory[index]:SetText(index == 1 and L.WM_FISH_UI_NO_SESSION or "")
+                row.line1:Hide()
+                row.line2:Hide()
             end
+        end
+        if self.hostHistoryContent then
+            self.hostHistoryContent:SetSize(442, math.max(400, #history * HISTORY_ROW_HEIGHT))
         end
     end
 
