@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.16
+
+- Sub-tab scrolling is now per page: switching sub-tabs in the Characters/Professions hubs and Activities categories saves and restores each sub-page's own scroll offset instead of carrying one module-level offset (which could leave the new page scrolled out of view)
+- Dropdowns: clicking an open dropdown's button now closes it instead of instantly reopening; filter titles shortened （阵营：全部 / 职业：全部 / 职责：全部）
+- Native window template decoration frames no longer intercept clicks meant for tabs and content
+
 ## 1.5.15
 
 - Overview: removed the Average iLvl and Role distribution rows

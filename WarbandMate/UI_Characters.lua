@@ -981,7 +981,7 @@ local function CreateCharactersHub(panel)
     local previous
     for _, sub in ipairs(subTabs) do
         local button = ns.UI:CreateButton(panel, sub.label, 110, 22, function()
-            panel:SelectSubTab(sub.key)
+            panel:SelectSubTab(sub.key, true)
         end)
         if previous then
             button:SetPoint("LEFT", previous, "RIGHT", 8, 0)
@@ -999,7 +999,10 @@ local function CreateCharactersHub(panel)
         panel.subFrames[sub.key] = frame
     end
 
-    function panel:SelectSubTab(key)
+    function panel:SelectSubTab(key, fromUser)
+        if fromUser then
+            ns.UI:SaveSubTabScroll(self, self.activeSubTab)
+        end
         self.activeSubTab = key
         for subKey, frame in pairs(self.subFrames) do
             frame:SetShown(subKey == key)
@@ -1007,6 +1010,7 @@ local function CreateCharactersHub(panel)
         for subKey, button in pairs(self.subButtons) do
             button:SetButtonState(subKey == key and "PUSHED" or "NORMAL")
         end
+        ns.UI:RestoreSubTabScroll(self, key)
         local frame = self.subFrames[key]
         if frame and frame.refresh then
             ns:SafeCall("characters:subtab:" .. key, frame.refresh, frame)

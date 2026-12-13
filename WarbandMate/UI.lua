@@ -269,6 +269,12 @@ end
 -- Returns { { value = ..., text = ..., selected = true|false }, ... }.
 function UI:CreateDropdown(parent, width, getItems, onSelect)
     local dropdown = self:CreateButton(parent, "", width or 150, 22, function(self)
+        -- A click that dismisses the open list via the catcher arrives here
+        -- right after: swallow it instead of reopening immediately.
+        if self.suppressNextToggle then
+            self.suppressNextToggle = nil
+            return
+        end
         UI:ToggleDropdown(self)
     end)
     AnchorDropdownText(dropdown)
@@ -317,6 +323,7 @@ function UI:CreateDropdown(parent, width, getItems, onSelect)
     catcher:EnableMouse(true)
     catcher:Hide()
     catcher:SetScript("OnMouseDown", function()
+        dropdown.suppressNextToggle = true
         UI:CloseDropdown(dropdown)
     end)
     menu.catcher = catcher
@@ -608,6 +615,27 @@ function UI:UpdateTabScroll(panel, reset)
     scroll:SetVerticalScroll(reset and 0 or previousScroll)
 end
 
+-- Per-sub-page scroll memory for hub modules: the outer content scrollbar
+-- belongs to the visible sub-page, so switching sub-tabs saves the old
+-- page's offset and restores the new page's own offset (instead of carrying
+-- one module-level offset across every sub-page).
+function UI:SaveSubTabScroll(panel, key)
+    if not (panel and key and panel.IsShown and panel:IsShown() and self.contentScroll) then
+        return
+    end
+    panel.scrollBySub = panel.scrollBySub or {}
+    panel.scrollBySub[key] = self.contentScroll:GetVerticalScroll() or 0
+end
+
+function UI:RestoreSubTabScroll(panel, key)
+    self:UpdateTabScroll(panel)
+    if not (panel and key and self.contentScroll and self.contentScroll.SetVerticalScroll) then
+        return
+    end
+    local saved = panel.scrollBySub and panel.scrollBySub[key] or 0
+    self.contentScroll:SetVerticalScroll(saved or 0)
+end
+
 function UI:CreateTabButton(tab)
     if not self.tabHolder or self.tabButtons[tab.id] then
         return
@@ -699,6 +727,16 @@ function UI:EnsureFrame()
         local portrait = frame.Portrait or _G["WarbandMateFramePortrait"]
         if portrait and portrait.SetTexture then
             portrait:SetTexture("Interface\\AddOns\\WarbandMate\\media\\icon.tga")
+        end
+        -- Template decoration frames (inset/title container) must not
+        -- swallow clicks meant for our tabs and content; only the native
+        -- close button keeps the mouse.
+        local templateChildren = frame.GetChildren and frame:GetChildren() or {}
+        for _, child in ipairs(templateChildren) do
+            local childName = child.GetName and child:GetName() or ""
+            if not childName:find("CloseButton", 1, true) and child.EnableMouse then
+                child:EnableMouse(false)
+            end
         end
     end
 

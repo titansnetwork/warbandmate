@@ -190,7 +190,7 @@ local function CreateActivities(panel)
     local previousButton
     for _, category in ipairs(categories) do
         local button = ns.UI:CreateButton(panel, category.label, 118, 22, function()
-            panel:SelectCategory(category.key)
+            panel:SelectCategory(category.key, true)
         end)
         if previousButton then
             button:SetPoint("LEFT", previousButton, "RIGHT", 8, 0)
@@ -376,7 +376,10 @@ local function CreateActivities(panel)
         end
     end
 
-    function panel:SelectCategory(key)
+    function panel:SelectCategory(key, fromUser)
+        if fromUser then
+            ns.UI:SaveSubTabScroll(self, self.activeCategory)
+        end
         self.activeCategory = key
         for categoryKey, category in pairs(self.categoryPages) do
             category.frame:SetShown(categoryKey == key)
@@ -384,6 +387,7 @@ local function CreateActivities(panel)
         for buttonKey, button in pairs(self.subButtons) do
             button:SetButtonState(buttonKey == key and "PUSHED" or "NORMAL")
         end
+        ns.UI:RestoreSubTabScroll(self, key)
         local category = self.categoryPages[key]
         if category then
             self:RefreshCategory(category)
