@@ -130,6 +130,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
             id = "archaeology",
             name = L.WM_ARCH_TAB,
             group = "profession",
+            subOf = "professions",
             create = CreateArchaeologyTab,
         },
     },
@@ -140,7 +141,11 @@ if ok and WarbandMateAPI.RegisterCommand then
         usage = "/wm arch",
         help = L.WM_ARCH_COMMANDS_OPEN,
         run = function()
-            WarbandMateAPI:ToggleTab("archaeology")
+            if WarbandMateAPI.OpenProfessionTab then
+                WarbandMateAPI:OpenProfessionTab("archaeology")
+            else
+                WarbandMateAPI:ToggleTab("archaeology")
+            end
         end,
     })
 end

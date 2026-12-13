@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.7
+
+- Tab is now a sub-tab of the host Professions module (钓鱼 first); `/wm fish` opens it there. The addon itself is unchanged
+
 ## 1.2.6
 
 - Tab columns snapped to the host 12-column grid (stats 6 columns, history 6 columns)

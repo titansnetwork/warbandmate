@@ -18,6 +18,7 @@ local enUS = {
     WM_UI_TAB_GAPS = "Gaps",
     WM_UI_TAB_NAMES = "Names",
     WM_UI_TAB_PROFILE = "Profile",
+    WM_UI_TAB_PROFESSIONS = "Professions",
     WM_UI_TAB_SYNC = "Sync",
 
     WM_ROSTER_MSG_NO_CHAR = "No character data yet. Log in with a character first.",
@@ -431,6 +432,7 @@ local zhCN = {
     WM_UI_TAB_GAPS = "缺口",
     WM_UI_TAB_NAMES = "命名",
     WM_UI_TAB_PROFILE = "配置",
+    WM_UI_TAB_PROFESSIONS = "专业",
     WM_UI_TAB_SYNC = "同步",
 
     WM_ROSTER_MSG_NO_CHAR = "还没有角色数据，请先用角色登录一次。",

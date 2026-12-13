@@ -248,6 +248,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
             id = "cooking",
             name = L.WM_COOK_TAB,
             group = "profession",
+            subOf = "professions",
             create = CreateCookingTab,
         },
     },
@@ -258,7 +259,11 @@ if ok and WarbandMateAPI.RegisterCommand then
         usage = "/wm cook",
         help = L.WM_COOK_COMMANDS_OPEN,
         run = function()
-            WarbandMateAPI:ToggleTab("cooking")
+            if WarbandMateAPI.OpenProfessionTab then
+                WarbandMateAPI:OpenProfessionTab("cooking")
+            else
+                WarbandMateAPI:ToggleTab("cooking")
+            end
         end,
     })
 end

@@ -248,6 +248,7 @@ local ok = WarbandMateAPI:RegisterPlugin({
             id = "fishing",
             name = L.WM_FISH_UI_TAB,
             group = "profession",
+            subOf = "professions",
             create = CreateFishingTab,
         },
     },
@@ -267,7 +268,11 @@ if ok and WarbandMateAPI.RegisterCommand then
                 ns.UI:TogglePanel()
                 return
             end
-            WarbandMateAPI:ToggleTab("fishing")
+            if WarbandMateAPI.OpenProfessionTab then
+                WarbandMateAPI:OpenProfessionTab("fishing")
+            else
+                WarbandMateAPI:ToggleTab("fishing")
+            end
         end,
     })
 end

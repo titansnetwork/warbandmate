@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Tab is now a sub-tab of the host Professions module (third, after Fishing and Cooking); `/wm arch` opens it there
+
 ## 1.0.1
 
 - Tab declared in the Professions group for the grouped tab strip and ESC page order

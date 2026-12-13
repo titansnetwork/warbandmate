@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.15
+
+- Overview: removed the Average iLvl and Role distribution rows
+- Characters list: removed the search box (filters and sorting remain)
+- New Professions module: Fishing, Cooking and Archaeology are sub-tabs of one Professions tab, ordered fishing → cooking → archaeology (plugin tabs declare subOf = "professions"); `/wm fish|cook|arch` and `/wm tab fishing|cooking|archaeology` route there
+
 ## 1.5.14
 
 - Layout now follows a 12-column grid (948px): default left/right splits are 1:1 (Overview, Characters, Profile, Fishing tab), menu list+detail pages are 1:3 (Names joins Macros at 228/708px)

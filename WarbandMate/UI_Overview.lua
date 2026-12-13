@@ -34,17 +34,15 @@ local function CreateOverview(panel)
     panel.allianceCoverage = CreateStatRow(left, L.WM_OVERVIEW_ALLIANCE_COVERAGE, -102)
     panel.hordeCoverage = CreateStatRow(left, L.WM_OVERVIEW_HORDE_COVERAGE, -124)
     panel.totalGold = CreateStatRow(left, L.WM_OVERVIEW_TOTAL_GOLD, -146)
-    panel.avgIlvl = CreateStatRow(left, L.WM_OVERVIEW_AVG_ILVL, -168)
-    panel.vaultReady = CreateStatRow(left, L.WM_OVERVIEW_VAULT_READY, -190)
-    panel.roleDistribution = CreateStatRow(left, L.WM_OVERVIEW_ROLE_DISTRIBUTION, -212)
+    panel.vaultReady = CreateStatRow(left, L.WM_OVERVIEW_VAULT_READY, -168)
 
     local classTitle = left:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    classTitle:SetPoint("TOPLEFT", 0, -244)
+    classTitle:SetPoint("TOPLEFT", 0, -200)
     classTitle:SetText(L.WM_OVERVIEW_CLASS_DISTRIBUTION)
 
     panel.classRows = {}
     for index, class in ipairs(ns.Data.classes) do
-        local y = -274 - (index - 1) * 16
+        local y = -230 - (index - 1) * 16
         local swatch = left:CreateTexture(nil, "ARTWORK")
         swatch:SetSize(10, 10)
         swatch:SetPoint("TOPLEFT", 0, y - 2)
@@ -73,14 +71,14 @@ local function CreateOverview(panel)
     end
 
     local legendA = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    legendA:SetPoint("TOPRIGHT", left, "TOPRIGHT", -66, -258)
+    legendA:SetPoint("TOPRIGHT", left, "TOPRIGHT", -66, -214)
     legendA:SetWidth(34)
     legendA:SetJustifyH("RIGHT")
     legendA:SetText("A")
     legendA:SetTextColor(0.3, 0.6, 1)
 
     local legendH = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    legendH:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -258)
+    legendH:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -214)
     legendH:SetWidth(34)
     legendH:SetJustifyH("RIGHT")
     legendH:SetText("H")
@@ -249,37 +247,17 @@ local function CreateOverview(panel)
         ))
 
         local totalGold = 0
-        local ilvlSum = 0
-        local ilvlCount = 0
         local vaultReady = 0
         for _, char in ipairs(ns.Roster:GetAllCharacters()) do
             totalGold = totalGold + (char.gold or 0)
             local snapshot = char.snapshot
-            local ilvl = snapshot and snapshot.gear and snapshot.gear.equippedIlvl or char.ilvl
-            if (ilvl or 0) > 0 then
-                ilvlSum = ilvlSum + ilvl
-                ilvlCount = ilvlCount + 1
-            end
             if snapshot and snapshot.vault and snapshot.vault.hasRewards then
                 vaultReady = vaultReady + 1
             end
         end
 
         self.totalGold:SetText(ns:FormatMoney(totalGold))
-        if ilvlCount > 0 then
-            self.avgIlvl:SetText(string.format("%.1f", ilvlSum / ilvlCount))
-        else
-            self.avgIlvl:SetText(L.WM_OVERVIEW_NO_SNAPSHOT)
-        end
         self.vaultReady:SetText(string.format(L.WM_OVERVIEW_VAULT_READY_FORMAT, vaultReady))
-
-        local roleCounts = coverage.roleCounts and coverage.roleCounts.All or { TANK = 0, HEALER = 0, DAMAGER = 0 }
-        self.roleDistribution:SetText(string.format(
-            "%s · %s · %s",
-            string.format(L.WM_OVERVIEW_ROLE_FORMAT, ns.Data:GetRoleName("TANK"), roleCounts.TANK or 0),
-            string.format(L.WM_OVERVIEW_ROLE_FORMAT, ns.Data:GetRoleName("HEALER"), roleCounts.HEALER or 0),
-            string.format(L.WM_OVERVIEW_ROLE_FORMAT, ns.Data:GetRoleName("DAMAGER"), roleCounts.DAMAGER or 0)
-        ))
 
         for _, class in ipairs(ns.Data.classes) do
             local row = self.classRows[class.id]

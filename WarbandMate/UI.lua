@@ -53,6 +53,7 @@ local TAB_GROUP_BY_ID = {
     names = "character",
     profile = "character",
     sync = "character",
+    professions = "profession",
 }
 
 -- 12-column layout grid over the 948px content width (68px columns, 12px

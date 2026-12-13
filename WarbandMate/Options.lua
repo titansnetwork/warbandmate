@@ -298,7 +298,9 @@ function Options:GetModuleDescriptors(module, plugin)
             name = (plugin and plugin.name) or (module and module.name) or "?",
             label = string.format(L.WM_OPTIONS_OPEN_TAB, tab.name or tab.id),
             onClick = function()
-                if ns.UI then
+                if tab.subOf == "professions" and ns.API and ns.API.OpenProfessionTab then
+                    ns.API:OpenProfessionTab(tab.id)
+                elseif ns.UI then
                     ns.UI:ToggleTab(tab.id)
                 end
             end,
@@ -402,7 +404,9 @@ function Options:CreateModulePage(module, plugin)
         button:SetPoint("TOPLEFT", 16, y)
         button:SetText(string.format(L.WM_OPTIONS_OPEN_TAB, tab.name or title:GetText() or plugin.id))
         button:SetScript("OnClick", function()
-            if ns.UI then
+            if tab.subOf == "professions" and ns.API and ns.API.OpenProfessionTab then
+                ns.API:OpenProfessionTab(tab.id)
+            elseif ns.UI then
                 ns.UI:ToggleTab(tab.id)
             end
         end)

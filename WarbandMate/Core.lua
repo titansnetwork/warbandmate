@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 ns.name = addonName
-ns.version = "1.5.14"
+ns.version = "1.5.15"
 ns.errorCommand = "/wm errors"
 ns.API = { version = 2, pluginVersion = 3 }
 ns.API.ErrorLog = ns.ErrorLog
@@ -182,7 +182,9 @@ function ns:RegisterPlugin(plugin)
     self.pluginOrder[#self.pluginOrder + 1] = plugin
 
     for _, tab in ipairs(tabs) do
-        if self.UI then
+        if tab.subOf then
+            -- Hosted as a sub-tab by the parent hub tab; not a top-level tab.
+        elseif self.UI then
             self.UI:RegisterTab(tab.id, tab.name or tab.id, tab.create, tab.group)
         else
             self.pendingPluginTabs[#self.pendingPluginTabs + 1] = tab
@@ -587,6 +589,12 @@ ns:RegisterCommand("tab", {
             if ns.UI.SelectCharactersSubTab then
                 ns.UI:SelectCharactersSubTab(id == "list" and "characters" or id)
             end
+        elseif ns.UI and (id == "fishing" or id == "cooking" or id == "archaeology") then
+            -- Profession companions are sub-tabs of the Professions hub now.
+            ns.UI:ShowTab("professions")
+            if ns.UI.SelectProfessionSubTab then
+                ns.UI:SelectProfessionSubTab(id)
+            end
         elseif ns.UI and id ~= "" and ns.UI.tabs[id] then
             ns.UI:ShowTab(id)
         else
@@ -951,6 +959,16 @@ function ns.API:ToggleTab(id)
         return ns.UI:ToggleTab(id)
     end
     return false
+end
+
+-- Open the Professions hub on one profession sub-tab (fishing/cooking/...).
+function ns.API:OpenProfessionTab(key)
+    if ns.UI then
+        ns.UI:ShowTab("professions")
+        if ns.UI.SelectProfessionSubTab then
+            ns.UI:SelectProfessionSubTab(key)
+        end
+    end
 end
 
 function ns.API:ToggleEnhancements()

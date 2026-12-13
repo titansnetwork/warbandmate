@@ -93,7 +93,7 @@ local function CreateCharacterRow(parent, index)
     -- GameFontHighlight occupies about 15px, so the info line at -16 used to
     -- sit on top of the name line's lower half.
     row:SetSize(468, 32)
-    row:SetPoint("TOPLEFT", 0, -124 - (index - 1) * 34)
+    row:SetPoint("TOPLEFT", 0, -102 - (index - 1) * 34)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
@@ -193,25 +193,6 @@ local function CreateCharacters(panel)
     title:SetPoint("TOPLEFT", 0, 0)
     title:SetText(L.WM_UI_TAB_CHARACTERS)
 
-    local search = CreateFrame("EditBox", nil, list, "InputBoxTemplate")
-    search:SetSize(220, 20)
-    search:SetPoint("TOPLEFT", 0, -30)
-    search:SetAutoFocus(false)
-    search:SetText("")
-    search:SetScript("OnTextChanged", function(self)
-        panel.searchFilter = string.lower(self:GetText() or "")
-        panel.page = 1
-        panel:Refresh()
-    end)
-    search:SetScript("OnEscapePressed", function(self)
-        self:ClearFocus()
-    end)
-    panel.search = search
-
-    local searchHint = list:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    searchHint:SetPoint("LEFT", search, "RIGHT", 8, 0)
-    searchHint:SetText(L.WM_SHARED_SEARCH)
-
     panel.factionButton = ns.UI:CreateDropdown(list, 138, function()
         local items = {}
         for _, value in ipairs(FACTION_ORDER) do
@@ -228,7 +209,7 @@ local function CreateCharacters(panel)
         panel:SaveView()
         panel:Refresh()
     end)
-    panel.factionButton:SetPoint("TOPLEFT", 0, -56)
+    panel.factionButton:SetPoint("TOPLEFT", 0, -34)
 
     panel.classButton = ns.UI:CreateDropdown(list, 138, function()
         local items = {
@@ -274,7 +255,7 @@ local function CreateCharacters(panel)
         panel:SaveView()
         panel:Refresh()
     end)
-    favoriteCheck:SetPoint("TOPLEFT", 0, -84)
+    favoriteCheck:SetPoint("TOPLEFT", 0, -62)
     panel.favoriteCheck = favoriteCheck
 
     local maxCheck = ns.UI:CreateCheckbox(list, L.WM_CHARACTERS_ONLY_MAX, panel.onlyMax, function(_, checked)
@@ -283,7 +264,7 @@ local function CreateCharacters(panel)
         panel:SaveView()
         panel:Refresh()
     end)
-    maxCheck:SetPoint("TOPLEFT", 150, -84)
+    maxCheck:SetPoint("TOPLEFT", 150, -62)
     panel.maxCheck = maxCheck
 
     panel.sortButton = ns.UI:CreateDropdown(list, 150, function()
@@ -302,9 +283,9 @@ local function CreateCharacters(panel)
         panel:SaveView()
         panel:Refresh()
     end)
-    panel.sortButton:SetPoint("TOPRIGHT", 0, -84)
+    panel.sortButton:SetPoint("TOPRIGHT", 0, -62)
 
-    local headerY = -108
+    local headerY = -86
     local columns = {
         { text = L.WM_CHARACTERS_COL_NAME, x = 24, width = 120, justify = "LEFT" },
         { text = L.WM_SHARED_LEVEL, x = 148, width = 30, justify = "RIGHT" },
