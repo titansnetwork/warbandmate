@@ -94,8 +94,7 @@ local function CreateMacros(panel)
     panel.pageSize = 10
     panel.selected = nil
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 0, 0)
+    local title = ns.UI:MakeLabel(panel, "pageTitle", 0, 0)
     title:SetText(L.WM_MACROS_TITLE)
 
     local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")

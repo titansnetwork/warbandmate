@@ -97,3 +97,7 @@ as `wow-runtime-logs`.
 - Pagination is unified everywhere a list pages: Prev | Next | Page n/m |
   Total n/m items (`WM_SHARED_PREV/NEXT/PAGE_OF/TOTAL_OF`) on one row;
   sub-tab scroll offsets are per sub-page, never module-level.
+- Visual standards (fonts, semantic colors, alignment, spacing, native vs
+  custom components) live in `docs/UI_STANDARD.md`; code tokens are
+  `UI.Style` in `UI.lua` — take new text styles from there, don't invent
+  new color values or font objects ad hoc.

@@ -2,6 +2,10 @@
 
 Older changes are listed in `WarbandMate/CHANGELOG.md`.
 
+## 1.1.8
+
+- Page title moved to the shared UI standard label helper
+
 ## 1.1.7
 
 - Mid gutter widened to 24px between list and detail

@@ -189,8 +189,7 @@ local function CreateCharacters(panel)
     list:SetSize(468, 479)
     panel.list = list
 
-    local title = list:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 0, 0)
+    local title = ns.UI:MakeLabel(list, "pageTitle", 0, 0)
     title:SetText(L.WM_UI_TAB_CHARACTERS)
 
     panel.factionButton = ns.UI:CreateDropdown(list, 138, function()

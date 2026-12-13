@@ -323,12 +323,12 @@ local function CreateTransferPage(host)
         end
         local ok, text, summary, err = pcall(ns.Profile.ExportText, ns.Profile, self:GetSections())
         if not ok then
-            self.exportStatus:SetTextColor(1, 0.3, 0.3)
+            self.exportStatus:SetTextColor(1, 0.35, 0.35)
             self.exportStatus:SetText(tostring(text))
             return
         end
         if not text then
-            self.exportStatus:SetTextColor(1, 0.3, 0.3)
+            self.exportStatus:SetTextColor(1, 0.35, 0.35)
             self.exportStatus:SetText(tostring(err or L.WM_PROFILE_EXPORT_FAILED))
             return
         end
@@ -347,7 +347,7 @@ local function CreateTransferPage(host)
     function page:Copy()
         local text = self.exportBox:GetText()
         if not text or strtrim(text) == "" then
-            self.exportStatus:SetTextColor(1, 0.3, 0.3)
+            self.exportStatus:SetTextColor(1, 0.35, 0.35)
             self.exportStatus:SetText(L.WM_PROFILE_EXPORT_EMPTY)
             return
         end
@@ -370,12 +370,12 @@ local function CreateTransferPage(host)
         end
         local ok, record, err = pcall(ns.Profile.SaveCurrent, ns.Profile, name, self:GetSections())
         if not ok then
-            self.exportStatus:SetTextColor(1, 0.3, 0.3)
+            self.exportStatus:SetTextColor(1, 0.35, 0.35)
             self.exportStatus:SetText(tostring(record))
             return
         end
         if not record then
-            self.exportStatus:SetTextColor(1, 0.3, 0.3)
+            self.exportStatus:SetTextColor(1, 0.35, 0.35)
             self.exportStatus:SetText(tostring(err or L.WM_PROFILE_COMBAT))
             return
         end
@@ -391,18 +391,18 @@ local function CreateTransferPage(host)
     function page:Preview()
         local text = self.importBox:GetText()
         if not text or strtrim(text) == "" then
-            self.importStatus:SetTextColor(1, 0.3, 0.3)
+            self.importStatus:SetTextColor(1, 0.35, 0.35)
             self.importStatus:SetText(L.WM_PROFILE_IMPORT_EMPTY)
             return
         end
         local ok, payload, summary, err = pcall(ns.Profile.Inspect, ns.Profile, text)
         if not ok then
-            self.importStatus:SetTextColor(1, 0.3, 0.3)
+            self.importStatus:SetTextColor(1, 0.35, 0.35)
             self.importStatus:SetText(tostring(payload))
             return
         end
         if not payload then
-            self.importStatus:SetTextColor(1, 0.3, 0.3)
+            self.importStatus:SetTextColor(1, 0.35, 0.35)
             self.importStatus:SetText(tostring(err or L.WM_PROFILE_IMPORT_BAD))
             return
         end
@@ -415,7 +415,7 @@ local function CreateTransferPage(host)
     function page:DoImport()
         local text = self.importBox:GetText()
         if not text or strtrim(text) == "" then
-            self.importStatus:SetTextColor(1, 0.3, 0.3)
+            self.importStatus:SetTextColor(1, 0.35, 0.35)
             self.importStatus:SetText(L.WM_PROFILE_IMPORT_EMPTY)
             return
         end
@@ -425,12 +425,12 @@ local function CreateTransferPage(host)
         options.clearBindings = self.clearBindings:GetChecked() and true or false
         local called, ok, result, err = pcall(ns.Profile.ImportText, ns.Profile, text, options)
         if not called then
-            self.importStatus:SetTextColor(1, 0.3, 0.3)
+            self.importStatus:SetTextColor(1, 0.35, 0.35)
             self.importStatus:SetText(string.format(L.WM_PROFILE_IMPORT_FAILED, tostring(ok)))
             return
         end
         if not ok then
-            self.importStatus:SetTextColor(1, 0.3, 0.3)
+            self.importStatus:SetTextColor(1, 0.35, 0.35)
             self.importStatus:SetText(string.format(L.WM_PROFILE_IMPORT_FAILED,
                 tostring(err or result or L.WM_PROFILE_IMPORT_BAD)))
             return

@@ -24,8 +24,7 @@ local function CreateOverview(panel)
     left:SetSize(468, 479)
     panel.left = left
 
-    local title = left:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 0, 0)
+    local title = ns.UI:MakeLabel(left, "pageTitle", 0, 0)
     title:SetText(L.WM_UI_TAB_OVERVIEW)
 
     panel.total = CreateStatRow(left, L.WM_OVERVIEW_TOTAL_CHARS, -36)
@@ -36,8 +35,7 @@ local function CreateOverview(panel)
     panel.totalGold = CreateStatRow(left, L.WM_OVERVIEW_TOTAL_GOLD, -146)
     panel.vaultReady = CreateStatRow(left, L.WM_OVERVIEW_VAULT_READY, -168)
 
-    local classTitle = left:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    classTitle:SetPoint("TOPLEFT", 0, -200)
+    local classTitle = ns.UI:MakeLabel(left, "sectionTitle", 0, -200)
     classTitle:SetText(L.WM_OVERVIEW_CLASS_DISTRIBUTION)
 
     panel.classRows = {}

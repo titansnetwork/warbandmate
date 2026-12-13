@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.20
+
+- UI standard established (docs/UI_STANDARD.md + UI.Style tokens/helpers in UI.lua): semantic font/color/alignment/spacing rules on Blizzard GameFonts; page titles migrated to the shared label helper, sync help demoted to secondary style, overview class heading became a gold section title, status reds unified to the standard bad color
+
 ## 1.5.19
 
 - Main tabs now use Blizzard's native PanelTabButtonTemplate (retail) with text-sized widths; the active tab is highlighted with the template's selected state plus a gold label. Hub sub-tabs share the same highlight

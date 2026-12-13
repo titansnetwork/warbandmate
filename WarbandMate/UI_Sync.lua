@@ -19,12 +19,10 @@ end
 local function CreateSync(panel)
     ns.UI.Sync = panel
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 0, 0)
+    local title = ns.UI:MakeLabel(panel, "pageTitle", 0, 0)
     title:SetText(L.WM_SYNC_SYNC_TITLE)
 
-    local help = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    help:SetPoint("TOPLEFT", 0, -28)
+    local help = ns.UI:MakeLabel(panel, "secondary", 0, -28)
     help:SetWidth(900)
     help:SetJustifyH("LEFT")
     help:SetText(L.WM_SYNC_SYNC_HELP)
@@ -131,7 +129,7 @@ local function CreateSync(panel)
         local ok, added, updated, skipped, err = ns.Sync:Import(text, panel.overwrite:GetChecked() and true or false)
         if not ok then
             panel.status:SetText(string.format(L.WM_SYNC_MSG_IMPORT_FAILED, tostring(err)))
-            panel.status:SetTextColor(1, 0.3, 0.3)
+            panel.status:SetTextColor(1, 0.35, 0.35)
             return
         end
 

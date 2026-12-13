@@ -141,7 +141,7 @@ local function CreateGoldTab(panel)
                 if delta < 0 then
                     row.delta:SetTextColor(1, 0.35, 0.35)
                 else
-                    row.delta:SetTextColor(0.4, 0.9, 0.4)
+                    row.delta:SetTextColor(0.4, 1, 0.6)
                 end
                 row.total:SetText(FormatMoney(entry.total or 0))
                 row:Show()

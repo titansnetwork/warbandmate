@@ -68,6 +68,74 @@ function UI:GridSpan(startColumn, spanColumns)
     return x, width
 end
 
+-- Visual standard tokens (see docs/UI_STANDARD.md): semantic fonts/colors on
+-- top of Blizzard's GameFont objects. New code should take fonts and colors
+-- from here instead of literals.
+UI.Style = {
+    colors = {
+        section = { 0.85, 0.70, 0.35 },
+        header = { 0.75, 0.68, 0.50 },
+        label = { 0.82, 0.82, 0.82 },
+        value = { 1, 0.94, 0.78 },
+        muted = { 0.62, 0.62, 0.62 },
+        good = { 0.4, 1, 0.6 },
+        warn = { 1, 0.82, 0.2 },
+        bad = { 1, 0.35, 0.35 },
+        alliance = { 0.35, 0.65, 1 },
+        horde = { 1, 0.35, 0.35 },
+    },
+    fonts = {
+        pageTitle = "GameFontNormalLarge",
+        sectionTitle = "GameFontNormalSmall",
+        columnHeader = "GameFontNormalSmall",
+        body = "GameFontHighlightSmall",
+        bodyStrong = "GameFontHighlight",
+        label = "GameFontNormalSmall",
+        value = "GameFontHighlightSmall",
+        secondary = "GameFontDisableSmall",
+        edit = "ChatFontNormal",
+    },
+}
+
+local STYLE_KIND_COLORS = {
+    sectionTitle = "section",
+    columnHeader = "header",
+    label = "label",
+    value = "value",
+    good = "good",
+    warn = "warn",
+    bad = "bad",
+}
+
+function UI:StyleText(fontString, kind)
+    if not fontString then
+        return fontString
+    end
+    local colorKey = STYLE_KIND_COLORS[kind]
+    local color = colorKey and self.Style.colors[colorKey]
+    if color and fontString.SetTextColor then
+        fontString:SetTextColor(color[1], color[2], color[3])
+    end
+    return fontString
+end
+
+function UI:MakeLabel(parent, kind, x, y)
+    local fontString = parent:CreateFontString(nil, "ARTWORK", self.Style.fonts[kind] or self.Style.fonts.body)
+    fontString:SetPoint("TOPLEFT", x or 0, y or 0)
+    return self:StyleText(fontString, kind)
+end
+
+-- Gold section heading with the standard 1px divider under it.
+function UI:AddSectionTitle(parent, x, y, text, width)
+    local title = self:MakeLabel(parent, "sectionTitle", x or 0, y or 0)
+    title:SetText(text)
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 1, 1, 0.14)
+    line:SetSize(width or 440, 1)
+    line:SetPoint("TOPLEFT", x or 0, (y or 0) - 16)
+    return title
+end
+
 -- Width of the tab strip is derived from the longest label so translations do
 -- not clip ("WarbandMate 战队伙伴" used to run past the window edge).
 local function MeasureText(text)

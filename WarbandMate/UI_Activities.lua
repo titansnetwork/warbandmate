@@ -154,8 +154,7 @@ end
 local function CreateActivities(panel)
     ns.UI.Activities = panel
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 0, 0)
+    local title = ns.UI:MakeLabel(panel, "pageTitle", 0, 0)
     title:SetText(L.WM_UI_TAB_ACTIVITIES)
 
     local categories = {
