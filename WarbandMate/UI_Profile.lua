@@ -547,6 +547,15 @@ local function CreateSavedPage(host)
     end)
     page.deleteButton:SetPoint("LEFT", page.exportButton, "RIGHT", 8, 0)
 
+    page.templateButton = ns.UI:CreateButton(detail, L.WM_PROFILE_TEMPLATE_SET, 130, 22, function()
+        local record = page.selected
+        if record and ns.Profile:MarkAsTemplate(record.id) then
+            ns:Print(string.format(L.WM_PROFILE_TEMPLATE_META, ns.Data:GetClassName(nil, record.templateClass)))
+            page:Refresh()
+        end
+    end)
+    page.templateButton:SetPoint("LEFT", page.deleteButton, "RIGHT", 8, 0)
+
     page.selectedId = nil
     page.selected = nil
 
@@ -560,16 +569,24 @@ local function CreateSavedPage(host)
             self.loadButton:Hide()
             self.exportButton:Hide()
             self.deleteButton:Hide()
+            self.templateButton:Hide()
             return
         end
         self.empty:Hide()
         self.detailName:SetText(record.name or "?")
-        self.detailMeta:SetText(string.format("%s\n%s",
-            FormatTime(record.time), FormatCharacter(record.character)))
+        local meta = string.format("%s\n%s",
+            FormatTime(record.time), FormatCharacter(record.character))
+        if record.isTemplate then
+            meta = meta .. "\n" .. string.format(L.WM_PROFILE_TEMPLATE_META,
+                ns.Data:GetClassName(nil, record.templateClass))
+        end
+        self.detailMeta:SetText(meta)
         self.detailSummary:SetText(FormatSummary(record.summary))
         self.loadButton:Show()
         self.exportButton:Show()
         self.deleteButton:Show()
+        self.templateButton:SetEnabled(not record.isTemplate)
+        self.templateButton:Show()
     end
 
     function page:Refresh()
@@ -599,7 +616,7 @@ local function CreateSavedPage(host)
                 row.entry = record
                 row.title:SetText(record.name or "?")
                 row.sub:SetText(FormatSummary(record.summary))
-                row.right:SetText(FormatTime(record.time))
+                row.right:SetText(FormatTime(record.time) .. (record.isTemplate and (" · " .. L.WM_PROFILE_TEMPLATE_BADGE) or ""))
                 if record.id == self.selectedId then
                     row.bg:SetColorTexture(0.2, 0.7, 0.45, 0.18)
                 else

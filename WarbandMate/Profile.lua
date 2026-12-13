@@ -226,7 +226,7 @@ function Profile:Summarize(data)
     }
 end
 
-local function BuildPayload(data, sections)
+local function BuildPayload(data, sections, templateInfo)
     local summary = Profile:Summarize(data)
     return {
         v = Profile.VERSION,
@@ -235,6 +235,9 @@ local function BuildPayload(data, sections)
         interface = select(4, GetBuildInfo()),
         exportedAt = time(),
         character = data.character,
+        templateClass = templateInfo and templateInfo.templateClass or nil,
+        templateSpecID = templateInfo and templateInfo.templateSpecID or nil,
+        isTemplate = templateInfo and templateInfo.isTemplate or nil,
         sections = {
             actionBars = sections.actionBars ~= false,
             bindings = sections.bindings ~= false,
@@ -374,6 +377,9 @@ local function SanitizePayload(payload)
     end
     local data = {
         character = type(payload.character) == "table" and payload.character or nil,
+        templateClass = type(payload.templateClass) == "string" and payload.templateClass or nil,
+        templateSpecID = tonumber(payload.templateSpecID) or nil,
+        isTemplate = payload.isTemplate == true,
         actionBars = SanitizeActionBars(payload.actionBars),
         bindings = SanitizeBindings(payload.bindings),
         macros = SanitizeMacros(payload.macros),
@@ -733,7 +739,11 @@ function Profile:ImportText(text, options)
     if not options.actionBars and not options.bindings and not options.macros then
         return false, nil, L.WM_PROFILE_SECTION_EMPTY
     end
-    return self:ApplyData(data, options)
+    local ok, result = self:ApplyData(data, options)
+    if ok and data.isTemplate and data.templateClass then
+        self:SaveImportedTemplate(data)
+    end
+    return ok, result
 end
 
 function Profile:GetSettings()
@@ -901,13 +911,142 @@ function Profile:LoadSaved(id)
     })
 end
 
+-- Class templates: a saved profile marked for one class (optionally one
+-- specialization). Same-class duplicates on the warband pick the template up
+-- automatically on login (TryAutoApplyTemplate), so visiting each character
+-- once is enough to clone bars/bindings/macros everywhere.
+
+function Profile:MarkAsTemplate(id)
+    local record = self:GetSaved(id)
+    if not record then
+        return false
+    end
+    local classFile = record.character and record.character.class
+    if not classFile then
+        return false
+    end
+    local specID = record.character and record.character.specID
+    for _, other in ipairs(self:GetSavedProfiles()) do
+        if other.isTemplate and other.templateClass == classFile and other.templateSpecID == specID then
+            other.isTemplate = nil
+        end
+    end
+    record.isTemplate = true
+    record.templateClass = classFile
+    record.templateSpecID = specID
+    return record
+end
+
+function Profile:GetClassTemplate(classFile, specID)
+    if not classFile then
+        return nil
+    end
+    local classMatch
+    for _, record in ipairs(self:GetSavedProfiles()) do
+        if record.isTemplate and record.templateClass == classFile then
+            if specID and record.templateSpecID == specID then
+                return record
+            end
+            classMatch = classMatch or record
+        end
+    end
+    return classMatch
+end
+
+function Profile:ApplyClassTemplate(classFile, specID)
+    local record = self:GetClassTemplate(classFile, specID)
+    if not record then
+        return false
+    end
+    return self:ApplyData(record.data, {
+        actionBars = true,
+        bindings = true,
+        macros = true,
+        overwriteMacros = true,
+        clearActionBars = false,
+        clearBindings = true,
+        backup = true,
+    })
+end
+
+function Profile:TryAutoApplyTemplate()
+    if InCombat() then
+        return false
+    end
+    if not ns.Roster or not ns.Roster.GetCurrentKey then
+        return false
+    end
+    local info = GetCharacterInfo()
+    local record = self:GetClassTemplate(info.class, info.specID)
+    if not record then
+        return false
+    end
+    local charKey = ns.Roster:GetCurrentKey()
+    if not charKey then
+        return false
+    end
+    local settings = self:GetSettings()
+    settings.appliedTemplates = settings.appliedTemplates or {}
+    if settings.appliedTemplates[charKey] == record.id then
+        return false
+    end
+    local ok = self:ApplyClassTemplate(info.class, info.specID)
+    if ok then
+        settings.appliedTemplates[charKey] = record.id
+        ns:Print(string.format(L.WM_PROFILE_TEMPLATE_APPLIED, record.name or ""))
+        if ns.UI then
+            ns.UI:RequestRefresh()
+        end
+    end
+    return ok
+end
+
+function Profile:SaveImportedTemplate(data)
+    if not data or not data.templateClass then
+        return false
+    end
+    if not ns.db.profiles.saved then
+        ns.db.profiles.saved = {}
+    end
+    local saved = ns.db.profiles.saved
+    for index = #saved, 1, -1 do
+        local other = saved[index]
+        if other.isTemplate and other.templateClass == data.templateClass
+            and other.templateSpecID == data.templateSpecID then
+            table.remove(saved, index)
+        end
+    end
+    local className = ns.Data and data.templateClass and ns.Data:GetClassName(nil, data.templateClass) or data.templateClass
+    local record = {
+        id = tostring(time()) .. ":" .. tostring(math.random(1000, 9999)),
+        name = string.format(L.WM_PROFILE_TEMPLATE_META, className),
+        time = time(),
+        character = data.character,
+        summary = self:Summarize(data),
+        sections = { actionBars = true, bindings = true, macros = true },
+        data = data,
+        isTemplate = true,
+        templateClass = data.templateClass,
+        templateSpecID = data.templateSpecID,
+    }
+    table.insert(saved, 1, record)
+    while #saved > self.MAX_SAVED do
+        table.remove(saved)
+    end
+    return record
+end
+
 function Profile:ExportSaved(id)
     local record = self:GetSaved(id)
     if not record then
         return nil, L.WM_PROFILE_SAVED_MISSING
     end
     local sections = record.sections or { actionBars = true, bindings = true, macros = true }
-    local payload = BuildPayload(record.data, sections)
+    local payload = BuildPayload(record.data, sections, {
+        templateClass = record.templateClass,
+        templateSpecID = record.templateSpecID,
+        isTemplate = record.isTemplate,
+    })
     local text, err = ns.Sync:Encode(payload, self.PROFILE_PREFIX)
     if not text then
         return nil, err or L.WM_PROFILE_EXPORT_FAILED
@@ -927,5 +1066,19 @@ function Profile:OnEnable()
                 self:CreateBackup(L.WM_PROFILE_REASON_LOGIN)
             end
         end)
+    end)
+
+    local function QueueAutoApply()
+        C_Timer.After(1, function()
+            if not InCombat() then
+                self:TryAutoApplyTemplate()
+            end
+        end)
+    end
+    ns:RegisterEvent("PLAYER_ENTERING_WORLD", QueueAutoApply)
+    ns:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", function(_, unit)
+        if unit == "player" then
+            QueueAutoApply()
+        end
     end)
 end

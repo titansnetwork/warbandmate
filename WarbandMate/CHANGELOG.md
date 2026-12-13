@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.29
+
+- Class templates for warband-wide sync (see docs/CLASS_SYNC.md): a saved profile can be marked as the template for its class/specialization; other same-class characters auto-apply it on login (and on specialization change), once per template version, with an automatic backup first
+- Template export strings carry the template class/spec, so importing on another account applies it and stores it as a class template there
+
 ## 1.5.28
 
 - Unified tab components: hub sub-tabs and detail tabs now use the same native PanelTabButtonTemplate as the main strip via UI:CreateSubTabButton, with gold selected labels
