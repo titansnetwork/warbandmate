@@ -93,7 +93,9 @@ local function CreateFishingTab(panel)
     resetButton:SetPoint("LEFT", endButton, "RIGHT", 6, 0)
 
     local settingsButton = hostUI:CreateButton(panel, L.WM_FISH_UI_SETTINGS, 100, 22, function()
-        if ns.Options then
+        if WarbandMateAPI.OpenSettingsPage then
+            WarbandMateAPI:OpenSettingsPage("fishing")
+        elseif ns.Options then
             ns.Options:Open()
         end
     end)

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.6
+
+- Settings restructure: `ESC > AddOns > WarbandMate` is now the single home for persistent options; module pages open directly from each tab's "Settings" button instead of the root page
+- Layout actions (edit mode, reset layout) and the error log moved to their own "Diagnostics" page so the general page stays short
+- Tab strip measures its labels and reflows dynamically: no more truncated tab titles or tabs running past the window edge; hover shows the full name
+- Overview: fixed stat values being anchored past the left column and hidden behind the race/class matrix; added a column divider
+- Activities: "next up" line is anchored to the bottom and no longer overlaps the last roster row
+- Macros and Names tabs fit the 514px content viewport again: list, detail panel and page buttons no longer extend past the window
+- Error notifications no longer spam the chat frame; at most one line per session, and settings-page failures stay in `/wm errors`
+
 ## 1.5.5
 
 - Fixed Blizzard settings-page assertions: pass the required `addSearchTags` argument to `CreateSettingsButtonInitializer` on the root page and every module page

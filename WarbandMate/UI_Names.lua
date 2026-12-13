@@ -162,7 +162,7 @@ local function CreateNames(panel)
 
     local list = CreateFrame("Frame", nil, panel)
     list:SetPoint("TOPLEFT", 0, -144)
-    list:SetSize(500, 396)
+    list:SetSize(500, 364)
     panel.list = list
 
     panel.rows = {}
@@ -197,7 +197,7 @@ local function CreateNames(panel)
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 520, -144)
-    detail:SetSize(420, 396)
+    detail:SetSize(420, 364)
     detail:SetBackdrop(DETAIL_BACKDROP)
     panel.detail = detail
 

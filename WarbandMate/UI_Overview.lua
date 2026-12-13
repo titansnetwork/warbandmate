@@ -7,7 +7,9 @@ local function CreateStatRow(parent, label, y)
     left:SetText(label)
 
     local right = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    right:SetPoint("TOPRIGHT", 280, y)
+    -- Anchor to the LEFT column's right edge. "TOPRIGHT" with a positive x
+    -- offset used to push the values past the column and under the matrix.
+    right:SetPoint("RIGHT", parent, "RIGHT", -8, y)
     right:SetWidth(170)
     right:SetJustifyH("RIGHT")
     right:SetText("--")
@@ -51,13 +53,13 @@ local function CreateOverview(panel)
         name:SetText(ns.Data:GetClassName(class.id))
 
         local alliance = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        alliance:SetPoint("TOPRIGHT", 220, y)
+        alliance:SetPoint("RIGHT", left, "RIGHT", -66, y)
         alliance:SetWidth(34)
         alliance:SetJustifyH("RIGHT")
         alliance:SetText("0")
 
         local horde = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        horde:SetPoint("TOPRIGHT", 280, y)
+        horde:SetPoint("RIGHT", left, "RIGHT", -8, y)
         horde:SetWidth(34)
         horde:SetJustifyH("RIGHT")
         horde:SetText("0")
@@ -69,14 +71,14 @@ local function CreateOverview(panel)
     end
 
     local legendA = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    legendA:SetPoint("TOPRIGHT", 220, -258)
+    legendA:SetPoint("RIGHT", left, "RIGHT", -66, -258)
     legendA:SetWidth(34)
     legendA:SetJustifyH("RIGHT")
     legendA:SetText("A")
     legendA:SetTextColor(0.3, 0.6, 1)
 
     local legendH = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    legendH:SetPoint("TOPRIGHT", 280, -258)
+    legendH:SetPoint("RIGHT", left, "RIGHT", -8, -258)
     legendH:SetWidth(34)
     legendH:SetJustifyH("RIGHT")
     legendH:SetText("H")
@@ -90,9 +92,15 @@ local function CreateOverview(panel)
 
 
     local right = CreateFrame("Frame", nil, panel)
-    right:SetPoint("TOPLEFT", 320, 0)
+    right:SetPoint("TOPLEFT", left, "TOPRIGHT", 20, 0)
     right:SetSize(640, 44 + #ns.Data.races * 14 + 12)
     panel.right = right
+
+    local divider = panel:CreateTexture(nil, "ARTWORK")
+    divider:SetColorTexture(1, 1, 1, 0.08)
+    divider:SetPoint("TOPLEFT", right, "TOPLEFT", -12, -50)
+    divider:SetSize(1, 44 + #ns.Data.races * 14)
+    panel.divider = divider
 
     local gridTitle = right:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     gridTitle:SetPoint("TOPLEFT", 0, 0)

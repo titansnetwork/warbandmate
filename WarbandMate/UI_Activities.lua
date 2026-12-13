@@ -91,7 +91,8 @@ local function CreateActivities(panel)
     panel.pageText:SetText("")
 
     panel.nextUp = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    panel.nextUp:SetPoint("TOPLEFT", 0, -420)
+    -- Anchor to the bottom so it can never overlap the last character row.
+    panel.nextUp:SetPoint("BOTTOMLEFT", 0, 34)
     panel.nextUp:SetWidth(900)
     panel.nextUp:SetJustifyH("LEFT")
     panel.nextUp:SetText("")

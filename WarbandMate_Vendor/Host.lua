@@ -49,7 +49,9 @@ local function CreateVendorTab(panel)
     panel.repairCost:SetText("")
 
     local settingsButton = hostUI:CreateButton(panel, L.WM_VENDOR_OPEN_SETTINGS, 150, 22, function()
-        if WarbandMateAPI.OpenSettings then
+        if WarbandMateAPI.OpenSettingsPage then
+            WarbandMateAPI:OpenSettingsPage("vendor")
+        elseif WarbandMateAPI.OpenSettings then
             WarbandMateAPI:OpenSettings()
         end
     end)

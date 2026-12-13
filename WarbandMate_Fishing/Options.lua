@@ -460,9 +460,14 @@ function Options:Open()
         self:CreatePanel()
     end
     self:RefreshControls()
-    if self.usingHostSettings and WarbandMateAPI and WarbandMateAPI.OpenSettings then
-        WarbandMateAPI:OpenSettings()
-        return
+    if self.usingHostSettings and WarbandMateAPI then
+        if WarbandMateAPI.OpenSettingsPage then
+            WarbandMateAPI:OpenSettingsPage("fishing")
+            return
+        elseif WarbandMateAPI.OpenSettings then
+            WarbandMateAPI:OpenSettings()
+            return
+        end
     end
     if Settings and Settings.OpenToCategory and Settings.RegisterAddOnCategory and self.categoryID then
         Settings.OpenToCategory(self.categoryID)

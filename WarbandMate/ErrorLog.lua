@@ -49,13 +49,32 @@ function ErrorLog:Add(label, message, stack)
     self:Notify(record)
 end
 
+-- Settings page failures depend on the client build and are expected on some
+-- versions; they belong in the log, not in the chat frame.
+local SILENT_PREFIXES = { "settings:", "tab:", "refresh:", "plugin:register:" }
+
+local function IsSilentLabel(label)
+    label = tostring(label or "")
+    for _, prefix in ipairs(SILENT_PREFIXES) do
+        if label:sub(1, #prefix) == prefix then
+            return true
+        end
+    end
+    return false
+end
+
 function ErrorLog:Notify(record)
-    local key = record.label .. "|" .. record.message
-    if self.notified[key] then
+    if IsSilentLabel(record.label) then
         return
     end
-    self.notified[key] = true
-    ns:Print(string.format(L.WM_ERRORS_NOTIFY, record.label, ns.errorCommand or "/errors"))
+
+    -- One chat line per session at most: a broken module must not flood the
+    -- chat frame with one line per failed label.
+    if self.notified.session and not (ns.settings and ns.settings.debug) then
+        return
+    end
+    self.notified.session = true
+    ns:Print(string.format(L.WM_ERRORS_NOTIFY_ONCE, ns.errorCommand or "/errors"))
 end
 
 function ErrorLog:FlushPending()

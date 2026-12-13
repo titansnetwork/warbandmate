@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- The tab's "Settings" button now opens the FishingMate page in `ESC > AddOns` instead of the WarbandMate root page
+
 ## 1.2.1
 
 - Fixed the loot toast erroring every catch on retail 12.x: item quality color now uses `C_Item.GetItemQualityColor` with a guarded fallback

@@ -17,10 +17,24 @@ UI.selectedCharKey = nil
 UI.tabRows = 1
 UI.tabMaxWidth = 964
 
-local TAB_WIDTH = 92
+local TAB_MIN_WIDTH = 76
+local TAB_MAX_WIDTH = 132
 local TAB_HEIGHT = 24
 local TAB_GAP = 4
-local TAB_ROW_GAP = 2
+local TAB_ROW_GAP = 4
+
+-- Width of the tab strip is derived from the longest label so translations do
+-- not clip ("WarbandMate 战队伙伴" used to run past the window edge).
+local function MeasureText(text)
+    if not UI.measure then
+        local measure = UIParent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        measure:Hide()
+        UI.measure = measure
+    end
+    UI.measure:SetText(text or "")
+    local width = UI.measure:GetStringWidth() or 0
+    return width
+end
 
 local BACKDROP = {
     bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -166,11 +180,65 @@ function UI:UpdateTabLayout()
     if self.contentScroll then
         self.contentScroll:ClearAllPoints()
         self.contentScroll:SetPoint("TOPLEFT", 18, -(40 + holderHeight + 8))
-        self.contentScroll:SetPoint("BOTTOMRIGHT", -34, 36)
+        -- Leave room for the status line and the dialog border.
+        self.contentScroll:SetPoint("BOTTOMRIGHT", -34, 40)
         if self.activeTab then
             self:UpdateTabScroll(self.tabFrames[self.activeTab])
         end
     end
+end
+
+-- Reflow every tab button. Called whenever a tab is registered so late plugin
+-- tabs get the same width and rows as the host tabs.
+function UI:LayoutTabs()
+    if not self.tabHolder then
+        return
+    end
+
+    local longest = 0
+    for _, id in ipairs(self.tabOrder) do
+        local tab = self.tabs[id]
+        if tab then
+            longest = math.max(longest, MeasureText(tab.name))
+        end
+    end
+
+    local width = math.min(TAB_MAX_WIDTH, math.max(TAB_MIN_WIDTH, longest + 26))
+
+    local available = self.tabHolder:GetWidth()
+    if not available or available <= 1 then
+        available = self.tabMaxWidth
+    end
+
+    local function PerRowFor(candidate)
+        return math.max(1, math.floor((available + TAB_GAP) / (candidate + TAB_GAP)))
+    end
+
+    -- Prefer two rows: shrink the buttons a little before adding a third row.
+    local needed = math.max(1, math.ceil(#self.tabOrder / 2))
+    while width > TAB_MIN_WIDTH and PerRowFor(width) < needed do
+        width = width - 4
+    end
+
+    local perRow = PerRowFor(width)
+    self.tabWidth = width
+
+    local rows = 1
+    for index, id in ipairs(self.tabOrder) do
+        local button = self.tabButtons[id]
+        if button then
+            local column = (index - 1) % perRow
+            local row = math.floor((index - 1) / perRow)
+            button:SetSize(width, TAB_HEIGHT)
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", self.tabHolder, "TOPLEFT",
+                column * (width + TAB_GAP), -row * (TAB_HEIGHT + TAB_ROW_GAP))
+            rows = math.max(rows, row + 1)
+        end
+    end
+
+    self.tabRows = rows
+    self:UpdateTabLayout()
 end
 
 function UI:ClearPoints(frame)
@@ -263,26 +331,22 @@ function UI:CreateTabButton(tab)
         return
     end
 
-    local button = self:CreateButton(self.tabHolder, tab.name, TAB_WIDTH, TAB_HEIGHT, function()
+    local button = self:CreateButton(self.tabHolder, tab.name, TAB_MIN_WIDTH, TAB_HEIGHT, function()
         UI:SelectTab(tab.id)
     end)
 
-    local index = 1
-    for position, id in ipairs(self.tabOrder) do
-        if id == tab.id then
-            index = position
-            break
-        end
-    end
-
-    local perRow = math.max(1, math.floor((self.tabMaxWidth + TAB_GAP) / (TAB_WIDTH + TAB_GAP)))
-    local column = (index - 1) % perRow
-    local row = math.floor((index - 1) / perRow)
-    button:SetPoint("TOPLEFT", column * (TAB_WIDTH + TAB_GAP), -row * (TAB_HEIGHT + TAB_ROW_GAP))
-    self.tabRows = math.max(self.tabRows or 1, row + 1)
+    -- Labels are truncated by the button; the tooltip keeps the full name.
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(tab.name or tab.id or "")
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
 
     self.tabButtons[tab.id] = button
-    self:UpdateTabLayout()
+    self:LayoutTabs()
     return button
 end
 

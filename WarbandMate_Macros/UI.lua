@@ -184,7 +184,7 @@ local function CreateMacros(panel)
 
     local list = CreateFrame("Frame", nil, panel)
     list:SetPoint("TOPLEFT", 0, -114)
-    list:SetSize(500, 426)
+    list:SetSize(500, 364)
     panel.list = list
 
     panel.rows = {}
@@ -219,7 +219,7 @@ local function CreateMacros(panel)
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 520, -114)
-    detail:SetSize(420, 426)
+    detail:SetSize(420, 364)
     detail:SetBackdrop(MACRO_BACKDROP)
     panel.detail = detail
 

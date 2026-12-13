@@ -12,6 +12,8 @@ Options.checkboxes = {}
 Options.subcategories = {}
 Options.pendingSubcategories = {}
 Options.ownerPages = {}
+Options.pageHandles = {}
+Options.pageIds = {}
 
 local function CreateCheckbox(parent, label, key, y)
     local checkbox = CreateFrame("CheckButton", nil, parent)
@@ -84,6 +86,8 @@ function Options:RegisterSubcategory(name, frame, ownerId)
     end
     if ownerId then
         self.ownerPages[ownerId] = true
+        self.pageHandles[ownerId] = sub
+        self.pageIds[ownerId] = sub.GetID and sub:GetID() or sub.ID
     end
     self.subcategories[#self.subcategories + 1] = sub
     return true
@@ -93,7 +97,10 @@ function Options:FlushPendingSubcategories()
     if not self.category then
         return
     end
+    -- Detach the queue first: Register* checks the pending list for duplicate
+    -- owners, so an entry that is still queued would reject its own page.
     local pending = self.pendingSubcategories
+    self.pendingSubcategories = {}
     for index = 1, #pending do
         local entry = pending[index]
         if entry.vertical and entry.build then
@@ -102,7 +109,6 @@ function Options:FlushPendingSubcategories()
             self:RegisterSubcategory(entry.name, entry.frame, entry.ownerId)
         end
     end
-    self.pendingSubcategories = {}
 end
 
 local function SafeVariable(name)
@@ -159,9 +165,23 @@ function Options:RegisterVerticalSubcategory(name, build, ownerId)
     end
     if ownerId then
         self.ownerPages[ownerId] = true
+        self.pageHandles[ownerId] = sub
+        self.pageIds[ownerId] = sub.GetID and sub:GetID() or sub.ID
     end
     self.subcategories[#self.subcategories + 1] = sub
     return true
+end
+
+-- Open the ESC > AddOns page that belongs to one module. Falls back to the
+-- add-on root category so every "settings" button lands somewhere useful.
+function Options:OpenPage(ownerId)
+    local pageID = ownerId and self.pageIds and self.pageIds[ownerId]
+    if pageID and Settings and Settings.OpenToCategory then
+        Settings.OpenToCategory(pageID)
+        return true
+    end
+    self:OpenSettings()
+    return false
 end
 
 function Options:RegisterOptionsPage(name, descriptors, ownerId)
@@ -609,57 +629,56 @@ function Options:BuildRootVertical(category, layout)
             nil,
             true
         ))
+    end
+end
+
+-- Layout actions and the error log are diagnostics, not everyday options: keep
+-- them on their own page so the general page stays readable.
+function Options:RegisterDiagnosticsPage()
+    if not CreateSettingsButtonInitializer then
+        return false
+    end
+
+    local function buttonLayout(layout, name, text, onClick, description)
         layout:AddInitializer(CreateSettingsButtonInitializer(
-            L.WM_COMMANDS_EDIT,
-            L.WM_COMMANDS_EDIT,
-            function()
-                if ns.Panels then
-                    ns.Panels:ToggleEditMode()
-                end
-            end,
-            L.WM_PANELS_EDIT_HINT,
-            true
-        ))
-        layout:AddInitializer(CreateSettingsButtonInitializer(
-            L.WM_COMMANDS_RESET_LAYOUT,
-            L.WM_COMMANDS_RESET_LAYOUT,
-            function()
-                if ns.Panels then
-                    ns.Panels:ResetLayout()
-                end
-            end,
-            nil,
-            true
-        ))
-        layout:AddInitializer(CreateSettingsButtonInitializer(
-            L.WM_ERRORS_WINDOW_TITLE,
-            L.WM_ERRORS_OPEN,
-            function()
-                ns.ErrorLog:ShowWindow()
-            end,
-            nil,
-            true
-        ))
-        layout:AddInitializer(CreateSettingsButtonInitializer(
-            L.WM_OPTIONS_COPY_DIAGNOSTICS,
-            L.WM_OPTIONS_COPY_DIAGNOSTICS,
-            function()
-                ns.ErrorLog:Copy()
-            end,
-            nil,
-            true
-        ))
-        layout:AddInitializer(CreateSettingsButtonInitializer(
-            L.WM_OPTIONS_CLEAR_ERRORS,
-            L.WM_OPTIONS_CLEAR_ERRORS,
-            function()
-                ns.ErrorLog:Clear()
-                ns:Print(L.WM_OPTIONS_ERRORS_CLEARED)
-            end,
-            nil,
+            name,
+            text,
+            onClick,
+            description,
             true
         ))
     end
+
+    return self:RegisterVerticalSubcategory(L.WM_OPTIONS_DIAGNOSTICS, function(sub, layout)
+        if CreateSettingsListSectionHeaderInitializer then
+            layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.WM_OPTIONS_DIAGNOSTICS_HINT))
+        end
+
+        buttonLayout(layout, L.WM_COMMANDS_EDIT, L.WM_COMMANDS_EDIT, function()
+            if ns.Panels then
+                ns.Panels:ToggleEditMode()
+            end
+        end, L.WM_PANELS_EDIT_HINT)
+
+        buttonLayout(layout, L.WM_COMMANDS_RESET_LAYOUT, L.WM_COMMANDS_RESET_LAYOUT, function()
+            if ns.Panels then
+                ns.Panels:ResetLayout()
+            end
+        end, nil)
+
+        buttonLayout(layout, L.WM_ERRORS_WINDOW_TITLE, L.WM_ERRORS_OPEN, function()
+            ns.ErrorLog:ShowWindow()
+        end, nil)
+
+        buttonLayout(layout, L.WM_OPTIONS_COPY_DIAGNOSTICS, L.WM_OPTIONS_COPY_DIAGNOSTICS, function()
+            ns.ErrorLog:Copy()
+        end, nil)
+
+        buttonLayout(layout, L.WM_OPTIONS_CLEAR_ERRORS, L.WM_OPTIONS_CLEAR_ERRORS, function()
+            ns.ErrorLog:Clear()
+            ns:Print(L.WM_OPTIONS_ERRORS_CLEARED)
+        end, nil)
+    end, "diagnostics")
 end
 
 function Options:OnEnable()
@@ -684,6 +703,7 @@ function Options:OnEnable()
             if not flushed and ns.ErrorLog then
                 ns.ErrorLog:Add("settings:flush", tostring(flushError))
             end
+            pcall(self.RegisterDiagnosticsPage, self)
             if C_Timer and C_Timer.After then
                 C_Timer.After(0.1, function()
                     Options:CreatePluginPages()
@@ -710,6 +730,7 @@ function Options:OnEnable()
             self.categoryID = category.ID
         end
         self:FlushPendingSubcategories()
+        pcall(self.RegisterDiagnosticsPage, self)
         -- Plugins enable right after the host modules, so wait one frame before
         -- creating their pages; custom pages registered by plugins win.
         if C_Timer and C_Timer.After then

@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 ns.name = addonName
-ns.version = "1.5.5"
+ns.version = "1.5.6"
 ns.errorCommand = "/wm errors"
 ns.API = { version = 2, pluginVersion = 3 }
 ns.API.ErrorLog = ns.ErrorLog
@@ -861,6 +861,15 @@ function ns.API:OpenSettings()
     if ns.Options then
         ns.Options:OpenSettings()
     end
+end
+
+-- Open the settings page of one module (the page registered with ownerId).
+-- Use this from a module's own "settings" button instead of the root page.
+function ns.API:OpenSettingsPage(ownerId)
+    if ns.Options then
+        return ns.Options:OpenPage(ownerId)
+    end
+    return false
 end
 
 function ns.API:OpenEnhancements()

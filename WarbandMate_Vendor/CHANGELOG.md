@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- The tab's "Open automatic settings" button now opens the VendorMate page in `ESC > AddOns` instead of the WarbandMate root page
+
 ## 1.2.0
 
 - Removed manual repair/sell buttons from the vendor tab
