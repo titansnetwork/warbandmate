@@ -12,7 +12,7 @@ local DETAIL_BACKDROP = {
 
 local function CreateNameRow(parent, index)
     local row = CreateFrame("Button", nil, parent)
-    row:SetSize(500, 32)
+    row:SetSize(228, 32)
     row:SetPoint("TOPLEFT", 0, -(index - 1) * 34)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
@@ -26,31 +26,35 @@ local function CreateNameRow(parent, index)
 
     local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     name:SetPoint("TOPLEFT", 8, -4)
-    name:SetWidth(150)
+    name:SetWidth(118)
+    name:SetWordWrap(false)
     name:SetJustifyH("LEFT")
     row.name = name
 
     local zh = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     zh:SetPoint("TOPLEFT", 8, -18)
-    zh:SetWidth(150)
+    zh:SetWidth(104)
+    zh:SetWordWrap(false)
     zh:SetJustifyH("LEFT")
     row.zh = zh
 
+    -- Meaning rides on the zh line in the narrow menu column (see Refresh).
     local meaning = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     meaning:SetPoint("TOPLEFT", 166, -4)
     meaning:SetWidth(150)
     meaning:SetJustifyH("LEFT")
+    meaning:Hide()
     row.meaning = meaning
 
     local culture = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     culture:SetPoint("TOPRIGHT", -8, -4)
-    culture:SetWidth(150)
+    culture:SetWidth(90)
     culture:SetJustifyH("RIGHT")
     row.culture = culture
 
     local faction = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     faction:SetPoint("TOPRIGHT", -8, -18)
-    faction:SetWidth(100)
+    faction:SetWidth(70)
     faction:SetJustifyH("RIGHT")
     row.faction = faction
 
@@ -162,7 +166,7 @@ local function CreateNames(panel)
 
     local list = CreateFrame("Frame", nil, panel)
     list:SetPoint("TOPLEFT", 0, -86)
-    list:SetSize(500, 396)
+    list:SetSize(228, 396)
     panel.list = list
 
     panel.rows = {}
@@ -196,14 +200,14 @@ local function CreateNames(panel)
     panel.pageText:SetText("")
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    detail:SetPoint("TOPLEFT", 520, -86)
-    detail:SetSize(420, 396)
+    detail:SetPoint("TOPLEFT", 240, -86)
+    detail:SetSize(708, 396)
     detail:SetBackdrop(DETAIL_BACKDROP)
     panel.detail = detail
 
     panel.detailEmpty = detail:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     panel.detailEmpty:SetPoint("CENTER", 0, 20)
-    panel.detailEmpty:SetWidth(360)
+    panel.detailEmpty:SetWidth(640)
     panel.detailEmpty:SetJustifyH("CENTER")
     panel.detailEmpty:SetText(L.WM_NAMES_SELECT)
 
@@ -213,17 +217,17 @@ local function CreateNames(panel)
 
     panel.detailName = content:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     panel.detailName:SetPoint("TOPLEFT", 14, -14)
-    panel.detailName:SetWidth(392)
+    panel.detailName:SetWidth(680)
     panel.detailName:SetJustifyH("LEFT")
 
     panel.detailZh = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     panel.detailZh:SetPoint("TOPLEFT", 14, -40)
-    panel.detailZh:SetWidth(392)
+    panel.detailZh:SetWidth(680)
     panel.detailZh:SetJustifyH("LEFT")
 
     panel.detailMeta = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.detailMeta:SetPoint("TOPLEFT", 14, -62)
-    panel.detailMeta:SetWidth(392)
+    panel.detailMeta:SetWidth(680)
     panel.detailMeta:SetJustifyH("LEFT")
 
     local reasonTitle = content:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
@@ -232,7 +236,7 @@ local function CreateNames(panel)
 
     panel.detailReason = content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.detailReason:SetPoint("TOPLEFT", 14, -186)
-    panel.detailReason:SetWidth(392)
+    panel.detailReason:SetWidth(680)
     panel.detailReason:SetJustifyH("LEFT")
     panel.detailReason:SetSpacing(2)
 
@@ -246,8 +250,8 @@ local function CreateNames(panel)
     panel.copyButton:SetPoint("BOTTOMLEFT", 14, 14)
 
     local disclaimer = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    disclaimer:SetPoint("BOTTOMLEFT", 132, 17)
-    disclaimer:SetWidth(274)
+    disclaimer:SetPoint("BOTTOMRIGHT", -14, 17)
+    disclaimer:SetWidth(400)
     disclaimer:SetJustifyH("RIGHT")
     disclaimer:SetText(L.WM_NAMES_DISCLAIMER)
 
@@ -350,7 +354,7 @@ local function CreateNames(panel)
             if entry then
                 row.entry = entry
                 row.name:SetText(entry.name)
-                row.zh:SetText(entry.zh or "")
+                row.zh:SetText((entry.zh or "") .. (entry.meaning and (" · " .. entry.meaning) or ""))
                 row.meaning:SetText(entry.meaning or "")
                 row.culture:SetText(ns.Names:GetCultureName(entry.culture))
 

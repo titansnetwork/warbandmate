@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.14
+
+- Layout now follows a 12-column grid (948px): default left/right splits are 1:1 (Overview, Characters, Profile, Fishing tab), menu list+detail pages are 1:3 (Names joins Macros at 228/708px)
+- Character details no longer show or edit weekly tasks; weekly tracking lives only on the Activities page
+
 ## 1.5.13
 
 - Character stats panel: top edge now aligns with the action bar top (falling back to bottom alignment when the bar is too low for the panel height), and the gap on its right side widened from 18px to 36px; saved panel position resets once so the new default applies

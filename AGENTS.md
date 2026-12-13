@@ -87,3 +87,9 @@ as `wow-runtime-logs`.
 - ESC page registration is deferred and flushed in group order — never rely
   on addon load order for page/tab position. See `docs/SETTINGS_UX.md` and
   `docs/PLUGIN_API.md` ("分组与排序").
+- Layout uses a 12-column grid over the 948px content width (68px columns,
+  12px gutters; `UI.GRID` / `UI:GridSpan()` in `UI.lua`). Default left/right
+  splits are 1:1 (6+6 columns, 468px each); menu-style list+detail pages
+  (Macros, Names) are 1:3 (3+9 columns, 228px / 708px). Full-width tables
+  and single-column pages span all 12 columns. Weekly task tracking lives
+  on the Activities page only — not in character details.

@@ -92,7 +92,7 @@ local function CreateCharacterRow(parent, index)
     -- Two text lines need the same 34px rhythm as the Macros/Names rows:
     -- GameFontHighlight occupies about 15px, so the info line at -16 used to
     -- sit on top of the name line's lower half.
-    row:SetSize(430, 32)
+    row:SetSize(468, 32)
     row:SetPoint("TOPLEFT", 0, -124 - (index - 1) * 34)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
@@ -186,7 +186,7 @@ local function CreateCharacters(panel)
 
     local list = CreateFrame("Frame", nil, panel)
     list:SetPoint("TOPLEFT", 0, 0)
-    list:SetSize(430, 479)
+    list:SetSize(468, 479)
     panel.list = list
 
     local title = list:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
@@ -350,8 +350,8 @@ local function CreateCharacters(panel)
     panel.pageText:SetText("")
 
     local detail = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    detail:SetPoint("TOPLEFT", 450, 0)
-    detail:SetSize(490, 479)
+    detail:SetPoint("TOPLEFT", 480, 0)
+    detail:SetSize(468, 479)
     detail:SetBackdrop(DETAIL_BACKDROP)
     panel.detail = detail
 
@@ -402,10 +402,10 @@ local function CreateCharacters(panel)
     local function CreateDetailScroll(contentHeight)
         local scroll = CreateFrame("ScrollFrame", nil, detail, "UIPanelScrollFrameTemplate")
         scroll:SetPoint("TOPLEFT", 14, -118)
-        scroll:SetSize(462, 352)
+        scroll:SetSize(440, 352)
         scroll:EnableMouseWheel(true)
         local content = CreateFrame("Frame", nil, scroll)
-        content:SetSize(440, contentHeight)
+        content:SetSize(412, contentHeight)
         scroll:SetScrollChild(content)
         scroll.content = content
         scroll:SetScript("OnMouseWheel", function(self, delta)
@@ -423,12 +423,12 @@ local function CreateCharacters(panel)
         title:SetTextColor(0.85, 0.7, 0.35)
         local line = parent:CreateTexture(nil, "ARTWORK")
         line:SetColorTexture(1, 1, 1, 0.14)
-        line:SetSize(440, 1)
+        line:SetSize(412, 1)
         line:SetPoint("TOPLEFT", 0, y - 16)
         return title
     end
 
-    local infoScroll, infoPage = CreateDetailScroll(500)
+    local infoScroll, infoPage = CreateDetailScroll(400)
     infoScroll:Hide()
     panel.infoPage = infoScroll
 
@@ -443,7 +443,7 @@ local function CreateCharacters(panel)
         labelText:SetText(label)
         local value = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         value:SetPoint("TOPLEFT", x + 68, y)
-        value:SetWidth(146)
+        value:SetWidth(138)
         value:SetWordWrap(false)
         value:SetJustifyH("LEFT")
         value:SetText("--")
@@ -452,11 +452,11 @@ local function CreateCharacters(panel)
     end
 
     AddStat(infoPage, 0, -22, "level", L.WM_SHARED_LEVEL)
-    AddStat(infoPage, 220, -22, "ilvl", L.WM_SHARED_ITEM_LEVEL)
+    AddStat(infoPage, 206, -22, "ilvl", L.WM_SHARED_ITEM_LEVEL)
     AddStat(infoPage, 0, -40, "gold", L.WM_SHARED_GOLD)
-    AddStat(infoPage, 220, -40, "lastSeen", L.WM_SHARED_LAST_SEEN)
+    AddStat(infoPage, 206, -40, "lastSeen", L.WM_SHARED_LAST_SEEN)
     local zoneValue = AddStat(infoPage, 0, -58, "lastZone", L.WM_SHARED_LAST_ZONE)
-    zoneValue:SetWidth(360)
+    zoneValue:SetWidth(344)
 
     AddSectionTitle(infoPage, -86, L.WM_SHARED_PROFESSIONS)
 
@@ -482,7 +482,7 @@ local function CreateCharacters(panel)
     AddSectionTitle(infoPage, -212, L.WM_SHARED_NOTES)
 
     local notes = CreateFrame("EditBox", nil, infoPage, "BackdropTemplate")
-    notes:SetSize(440, 44)
+    notes:SetSize(412, 44)
     notes:SetPoint("TOPLEFT", 0, -232)
     notes:SetMultiLine(true)
     notes:SetAutoFocus(false)
@@ -506,26 +506,10 @@ local function CreateCharacters(panel)
     for index = 1, 5 do
         local row = infoPage:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         row:SetPoint("TOPLEFT", 0, -310 - (index - 1) * 15)
-        row:SetWidth(440)
+        row:SetWidth(412)
         row:SetJustifyH("LEFT")
         row:Hide()
         panel.lockRows[index] = row
-    end
-
-    AddSectionTitle(infoPage, -399, L.WM_ACTIVITIES_WEEKLY_TASKS)
-
-    panel.taskBoxes = {}
-    for index, task in ipairs(ns.Data.tasks) do
-        local column = (index - 1) % 2
-        local rowIndex = math.floor((index - 1) / 2)
-        local checkbox = ns.UI:CreateCheckbox(infoPage, ns.Data:GetTaskName(task.key), false, function(_, checked)
-            local key = ns.UI.selectedCharKey
-            if key then
-                ns.Roster:SetTask(key, task.key, checked)
-            end
-        end)
-        checkbox:SetPoint("TOPLEFT", column * 219, -419 - rowIndex * 22)
-        panel.taskBoxes[task.key] = checkbox
     end
 
     local snapshotScroll, snapshotPage = CreateDetailScroll(800)
@@ -534,7 +518,7 @@ local function CreateCharacters(panel)
 
     panel.snapshotText = snapshotPage:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     panel.snapshotText:SetPoint("TOPLEFT", 0, 0)
-    panel.snapshotText:SetWidth(440)
+    panel.snapshotText:SetWidth(412)
     panel.snapshotText:SetJustifyH("LEFT")
     panel.snapshotText:SetSpacing(2)
 
@@ -783,9 +767,6 @@ local function CreateCharacters(panel)
             for _, row in ipairs(self.lockRows) do
                 row:Hide()
             end
-            for _, checkbox in pairs(self.taskBoxes) do
-                checkbox:Hide()
-            end
             self.deleteButton:Hide()
             self.refreshing = false
             return
@@ -860,11 +841,6 @@ local function CreateCharacters(panel)
         if not char.lockouts or #char.lockouts == 0 then
             self.lockRows[1]:SetText(L.WM_CHARACTERS_NO_LOCKOUTS)
             self.lockRows[1]:Show()
-        end
-
-        for taskKey, checkbox in pairs(self.taskBoxes) do
-            checkbox:Show()
-            checkbox:SetChecked(ns.Roster:IsTaskDone(char, taskKey))
         end
 
         self.favoriteButton:SetText(char.favorite

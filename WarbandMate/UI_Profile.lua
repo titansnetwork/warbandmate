@@ -161,7 +161,7 @@ end
 
 local function CreateRow(parent, index, top)
     local row = CreateFrame("Button", nil, parent)
-    row:SetSize(450, 32)
+    row:SetSize(468, 32)
     row:SetPoint("TOPLEFT", 0, top - (index - 1) * 34)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
@@ -461,7 +461,7 @@ local function CreateSavedPage(host)
 
     local list = CreateFrame("Frame", nil, page)
     list:SetPoint("TOPLEFT", 0, -28)
-    list:SetSize(450, 426)
+    list:SetSize(468, 426)
     page.list = list
 
     page.rows = {}
@@ -496,7 +496,7 @@ local function CreateSavedPage(host)
 
     local detail = CreateFrame("Frame", nil, page, "BackdropTemplate")
     detail:SetPoint("TOPLEFT", 480, -28)
-    detail:SetSize(450, 426)
+    detail:SetSize(468, 426)
     detail:SetBackdrop(PROFILE_BACKDROP)
     page.detail = detail
 

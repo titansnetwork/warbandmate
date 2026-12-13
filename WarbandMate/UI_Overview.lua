@@ -20,7 +20,8 @@ end
 local function CreateOverview(panel)
     local left = CreateFrame("Frame", nil, panel)
     left:SetPoint("TOPLEFT", 0, 0)
-    left:SetSize(300, 479)
+    -- 12-column grid: left/right halves are 6 columns (468px) each.
+    left:SetSize(468, 479)
     panel.left = left
 
     local title = left:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
@@ -94,19 +95,19 @@ local function CreateOverview(panel)
 
     -- Narrower matrix: slimmer race label column and 26px class columns
     -- (24x12 cells) keep the whole grid inside the content viewport.
-    local raceLabelWidth = 92
+    local raceLabelWidth = 120
     local cellWidth = 26
     local cellHeight = 12
     local rowHeight = 14
 
     local right = CreateFrame("Frame", nil, panel)
-    right:SetPoint("TOPLEFT", left, "TOPRIGHT", 20, 0)
-    right:SetSize(raceLabelWidth + #ns.Data.classes * cellWidth + 8, 44 + #ns.Data.races * 14 + 12)
+    right:SetPoint("TOPLEFT", 480, 0)
+    right:SetSize(raceLabelWidth + #ns.Data.classes * cellWidth + 10, 44 + #ns.Data.races * 14 + 12)
     panel.right = right
 
     local divider = panel:CreateTexture(nil, "ARTWORK")
     divider:SetColorTexture(1, 1, 1, 0.08)
-    divider:SetPoint("TOPLEFT", right, "TOPLEFT", -12, -50)
+    divider:SetPoint("TOPLEFT", right, "TOPLEFT", -6, -50)
     divider:SetSize(1, 44 + #ns.Data.races * 14)
     panel.divider = divider
 

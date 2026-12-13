@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.6
+
+- Tab columns snapped to the host 12-column grid (stats 6 columns, history 6 columns)
+
 ## 1.2.5
 
 - Chat notifications now use the shared short `<WM>` prefix instead of "FishingMate"

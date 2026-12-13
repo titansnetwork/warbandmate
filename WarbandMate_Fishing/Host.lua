@@ -27,7 +27,7 @@ local function AddStatRow(parent, x, y, label, columnWidth)
 
     local right = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     -- Anchor the value to the column's right edge, not to the frame's top-right.
-    right:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + (columnWidth or 410), y)
+    right:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + (columnWidth or 468), y)
     right:SetWidth(150)
     right:SetJustifyH("RIGHT")
     right:SetText("--")
@@ -63,7 +63,7 @@ local function CreateFishingTab(panel)
     local divider = panel:CreateTexture(nil, "ARTWORK")
     divider:SetColorTexture(1, 1, 1, 0.14)
     divider:SetSize(1, 404)
-    divider:SetPoint("TOPLEFT", 442, -52)
+    divider:SetPoint("TOPLEFT", 474, -52)
 
     panel.hostCasts = AddStatRow(panel, 0, -76, L.WM_FISH_UI_CASTS)
     panel.hostCatches = AddStatRow(panel, 0, -100, L.WM_FISH_UI_CATCHES)
@@ -77,13 +77,13 @@ local function CreateFishingTab(panel)
     panel.hostLure = AddStatRow(panel, 0, -292, L.WM_FISH_UI_LURE)
 
     local historyTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    historyTitle:SetPoint("TOPLEFT", 470, -52)
+    historyTitle:SetPoint("TOPLEFT", 480, -52)
     historyTitle:SetText(L.WM_FISH_UI_HISTORY)
     historyTitle:SetTextColor(0.85, 0.7, 0.35)
 
     local historyHolder = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    historyHolder:SetPoint("TOPLEFT", 470, -76)
-    historyHolder:SetSize(470, 400)
+    historyHolder:SetPoint("TOPLEFT", 480, -76)
+    historyHolder:SetSize(468, 400)
     historyHolder:SetBackdrop(HISTORY_BACKDROP)
 
     local historyScroll = CreateFrame("ScrollFrame", nil, historyHolder, "UIPanelScrollFrameTemplate")
@@ -97,7 +97,7 @@ local function CreateFishingTab(panel)
     end)
 
     local historyContent = CreateFrame("Frame", nil, historyScroll)
-    historyContent:SetSize(442, 400)
+    historyContent:SetSize(440, 400)
     historyScroll:SetScrollChild(historyContent)
     panel.hostHistoryContent = historyContent
 
@@ -106,12 +106,12 @@ local function CreateFishingTab(panel)
         local y = -((index - 1) * HISTORY_ROW_HEIGHT)
         local line1 = historyContent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         line1:SetPoint("TOPLEFT", 0, y)
-        line1:SetWidth(442)
+        line1:SetWidth(440)
         line1:SetWordWrap(false)
         line1:SetJustifyH("LEFT")
         local line2 = historyContent:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
         line2:SetPoint("TOPLEFT", 0, y - 16)
-        line2:SetWidth(442)
+        line2:SetWidth(440)
         line2:SetWordWrap(false)
         line2:SetJustifyH("LEFT")
         panel.hostHistory[index] = { line1 = line1, line2 = line2 }
@@ -230,7 +230,7 @@ local function CreateFishingTab(panel)
             end
         end
         if self.hostHistoryContent then
-            self.hostHistoryContent:SetSize(442, math.max(400, #history * HISTORY_ROW_HEIGHT))
+            self.hostHistoryContent:SetSize(440, math.max(400, #history * HISTORY_ROW_HEIGHT))
         end
     end
 

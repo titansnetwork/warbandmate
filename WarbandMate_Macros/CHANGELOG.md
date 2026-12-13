@@ -2,6 +2,10 @@
 
 Older changes are listed in `WarbandMate/CHANGELOG.md`.
 
+## 1.1.5
+
+- Columns snapped to the exact 12-grid 3+9 span (228px list / 708px detail)
+
 ## 1.1.4
 
 - Layout is now 1:3 (narrow list, wide detail); the macro body uses a widened fixed-height box

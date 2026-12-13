@@ -55,6 +55,18 @@ local TAB_GROUP_BY_ID = {
     sync = "character",
 }
 
+-- 12-column layout grid over the 948px content width (68px columns, 12px
+-- gutters). Default split is 1:1 (6+6 columns = 468px each, one gutter
+-- between); menu-style list+detail pages use 1:3 (3+9 = 228px / 708px).
+-- See AGENTS.md ("Settings and tab organization").
+UI.GRID = { columns = 12, unit = 68, gutter = 12, contentWidth = 948 }
+
+function UI:GridSpan(startColumn, spanColumns)
+    local x = (startColumn - 1) * (self.GRID.unit + self.GRID.gutter)
+    local width = spanColumns * self.GRID.unit + (spanColumns - 1) * self.GRID.gutter
+    return x, width
+end
+
 -- Width of the tab strip is derived from the longest label so translations do
 -- not clip ("WarbandMate 战队伙伴" used to run past the window edge).
 local function MeasureText(text)
