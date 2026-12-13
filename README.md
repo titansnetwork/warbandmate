@@ -128,7 +128,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\Get-WarbandMateLog.ps1
 
 ## 版本
 
-- 宿主版本：`1.5.4`
+- 宿主版本：`1.5.5`
 - 任务插件版本：`1.1.0`
 - 聊天插件版本：`1.1.0`
 - 界面插件版本：`1.1.0`

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.5
+
+- Fixed Blizzard settings-page assertions: pass the required `addSearchTags` argument to `CreateSettingsButtonInitializer` on the root page and every module page
+- Applies to the settings pages for fishing, cooking, archaeology, macros, gold, teleport and the host root
+
 ## 1.5.4
 
 - Release page error reports can now include a screenshot by file upload or clipboard paste

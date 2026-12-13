@@ -175,7 +175,8 @@ function Options:RegisterOptionsPage(name, descriptors, ownerId)
                     descriptor.name or "",
                     descriptor.label or descriptor.name or "",
                     descriptor.onClick or function() end,
-                    descriptor.description
+                    descriptor.description,
+                    true
                 ))
             elseif kind == "boolean" then
                 local variable = "WM_" .. SafeVariable(descriptor.variable or descriptor.key or descriptor.name)
@@ -605,7 +606,8 @@ function Options:BuildRootVertical(category, layout)
                     ns.UI:Show()
                 end
             end,
-            nil
+            nil,
+            true
         ))
         layout:AddInitializer(CreateSettingsButtonInitializer(
             L.WM_COMMANDS_EDIT,
@@ -615,7 +617,8 @@ function Options:BuildRootVertical(category, layout)
                     ns.Panels:ToggleEditMode()
                 end
             end,
-            L.WM_PANELS_EDIT_HINT
+            L.WM_PANELS_EDIT_HINT,
+            true
         ))
         layout:AddInitializer(CreateSettingsButtonInitializer(
             L.WM_COMMANDS_RESET_LAYOUT,
@@ -625,7 +628,8 @@ function Options:BuildRootVertical(category, layout)
                     ns.Panels:ResetLayout()
                 end
             end,
-            nil
+            nil,
+            true
         ))
         layout:AddInitializer(CreateSettingsButtonInitializer(
             L.WM_ERRORS_WINDOW_TITLE,
@@ -633,7 +637,8 @@ function Options:BuildRootVertical(category, layout)
             function()
                 ns.ErrorLog:ShowWindow()
             end,
-            nil
+            nil,
+            true
         ))
         layout:AddInitializer(CreateSettingsButtonInitializer(
             L.WM_OPTIONS_COPY_DIAGNOSTICS,
@@ -641,7 +646,8 @@ function Options:BuildRootVertical(category, layout)
             function()
                 ns.ErrorLog:Copy()
             end,
-            nil
+            nil,
+            true
         ))
         layout:AddInitializer(CreateSettingsButtonInitializer(
             L.WM_OPTIONS_CLEAR_ERRORS,
@@ -650,7 +656,8 @@ function Options:BuildRootVertical(category, layout)
                 ns.ErrorLog:Clear()
                 ns:Print(L.WM_OPTIONS_ERRORS_CLEARED)
             end,
-            nil
+            nil,
+            true
         ))
     end
 end

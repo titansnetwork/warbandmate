@@ -228,11 +228,23 @@ $entryCount = $records.Count
 $headerVersion = ($records | Where-Object { $_.version } | Select-Object -First 1).version
 $headerInterface = ($records | Where-Object { $_.interface } | Select-Object -First 1).interface
 
+$installedVersion = $null
+if ($file -match '(?i)^(.*\\_retail_)\\') {
+    $toc = Join-Path $Matches[1] 'Interface\AddOns\WarbandMate\WarbandMate.toc'
+    if (Test-Path $toc) {
+        $tocLine = Select-String -Path $toc -Pattern '^##\s*Version:\s*(.+)$' | Select-Object -First 1
+        if ($tocLine) { $installedVersion = $tocLine.Matches[0].Groups[1].Value.Trim() }
+    }
+}
+
 Write-Output "WarbandMate runtime log - $entryCount entr$(if ($entryCount -eq 1) { 'y' } else { 'ies' })"
 Write-Output "Source : $file"
 Write-Output "Saved  : $($info.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))$staleNote"
+if ($installedVersion) {
+    Write-Output "Install: v$installedVersion"
+}
 if ($headerVersion -or $headerInterface) {
-    Write-Output "Addon  : v$headerVersion  Interface $headerInterface"
+    Write-Output "Logged : v$headerVersion  Interface $headerInterface"
 }
 Write-Output ''
 
