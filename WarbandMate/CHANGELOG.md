@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.10
+
+- Overview: fixed stat and class-count values sitting half a panel too low (center "RIGHT" anchor used with a y offset; now top-right anchored like their labels)
+- Overview: race/class matrix narrowed (race labels 120→92px, class cells 32→26px) so the right column fits the viewport
+
 ## 1.5.9
 
 - Chat notifications now use the short `<WM>` prefix instead of the full WarbandMate name everywhere (host and module messages)

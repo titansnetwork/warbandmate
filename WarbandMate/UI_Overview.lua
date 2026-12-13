@@ -7,9 +7,10 @@ local function CreateStatRow(parent, label, y)
     left:SetText(label)
 
     local right = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    -- Anchor to the LEFT column's right edge. "TOPRIGHT" with a positive x
-    -- offset used to push the values past the column and under the matrix.
-    right:SetPoint("RIGHT", parent, "RIGHT", -8, y)
+    -- Anchor to the left column's top-right corner. A "RIGHT" (center) point
+    -- would offset from the frame's vertical center and push every value
+    -- half a panel too low.
+    right:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, y)
     right:SetWidth(170)
     right:SetJustifyH("RIGHT")
     right:SetText("--")
@@ -53,13 +54,13 @@ local function CreateOverview(panel)
         name:SetText(ns.Data:GetClassName(class.id))
 
         local alliance = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        alliance:SetPoint("RIGHT", left, "RIGHT", -66, y)
+        alliance:SetPoint("TOPRIGHT", left, "TOPRIGHT", -66, y)
         alliance:SetWidth(34)
         alliance:SetJustifyH("RIGHT")
         alliance:SetText("0")
 
         local horde = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        horde:SetPoint("RIGHT", left, "RIGHT", -8, y)
+        horde:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, y)
         horde:SetWidth(34)
         horde:SetJustifyH("RIGHT")
         horde:SetText("0")
@@ -71,14 +72,14 @@ local function CreateOverview(panel)
     end
 
     local legendA = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    legendA:SetPoint("RIGHT", left, "RIGHT", -66, -258)
+    legendA:SetPoint("TOPRIGHT", left, "TOPRIGHT", -66, -258)
     legendA:SetWidth(34)
     legendA:SetJustifyH("RIGHT")
     legendA:SetText("A")
     legendA:SetTextColor(0.3, 0.6, 1)
 
     local legendH = left:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    legendH:SetPoint("RIGHT", left, "RIGHT", -8, -258)
+    legendH:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -258)
     legendH:SetWidth(34)
     legendH:SetJustifyH("RIGHT")
     legendH:SetText("H")
@@ -91,9 +92,16 @@ local function CreateOverview(panel)
 
 
 
+    -- Narrower matrix: slimmer race label column and 26px class columns
+    -- (24x12 cells) keep the whole grid inside the content viewport.
+    local raceLabelWidth = 92
+    local cellWidth = 26
+    local cellHeight = 12
+    local rowHeight = 14
+
     local right = CreateFrame("Frame", nil, panel)
     right:SetPoint("TOPLEFT", left, "TOPRIGHT", 20, 0)
-    right:SetSize(640, 44 + #ns.Data.races * 14 + 12)
+    right:SetSize(raceLabelWidth + #ns.Data.classes * cellWidth + 8, 44 + #ns.Data.races * 14 + 12)
     panel.right = right
 
     local divider = panel:CreateTexture(nil, "ARTWORK")
@@ -107,16 +115,12 @@ local function CreateOverview(panel)
     gridTitle:SetText(L.WM_OVERVIEW_RACE_CLASS_MATRIX)
 
     local headerY = -26
-    local raceLabelWidth = 120
-    local cellWidth = 32
-    local cellHeight = 12
-    local rowHeight = 14
 
     panel.gridCells = {}
 
     for classIndex, class in ipairs(ns.Data.classes) do
         local header = right:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-        header:SetPoint("TOPLEFT", raceLabelWidth + (classIndex - 1) * cellWidth + 8, headerY)
+        header:SetPoint("TOPLEFT", raceLabelWidth + (classIndex - 1) * cellWidth, headerY)
         header:SetWidth(cellWidth)
         header:SetJustifyH("CENTER")
         header:SetText(ns.Data:GetClassShort(class.id))
