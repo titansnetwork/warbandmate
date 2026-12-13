@@ -27,20 +27,27 @@ local function CreateOverview(panel)
     local title = ns.UI:MakeLabel(left, "pageTitle", 0, 0)
     title:SetText(L.WM_UI_TAB_OVERVIEW)
 
-    panel.total = CreateStatRow(left, L.WM_OVERVIEW_TOTAL_CHARS, -36)
-    panel.maxLevel = CreateStatRow(left, L.WM_OVERVIEW_MAX_LEVEL_CHARS, -58)
-    panel.coverage = CreateStatRow(left, L.WM_OVERVIEW_COVERAGE, -80)
-    panel.allianceCoverage = CreateStatRow(left, L.WM_OVERVIEW_ALLIANCE_COVERAGE, -102)
-    panel.hordeCoverage = CreateStatRow(left, L.WM_OVERVIEW_HORDE_COVERAGE, -124)
-    panel.totalGold = CreateStatRow(left, L.WM_OVERVIEW_TOTAL_GOLD, -146)
-    panel.vaultReady = CreateStatRow(left, L.WM_OVERVIEW_VAULT_READY, -168)
+    local statPitch = ns.UI.Style.spacing.statRowPitch
+    local statDefs = {
+        { "total", L.WM_OVERVIEW_TOTAL_CHARS },
+        { "maxLevel", L.WM_OVERVIEW_MAX_LEVEL_CHARS },
+        { "coverage", L.WM_OVERVIEW_COVERAGE },
+        { "allianceCoverage", L.WM_OVERVIEW_ALLIANCE_COVERAGE },
+        { "hordeCoverage", L.WM_OVERVIEW_HORDE_COVERAGE },
+        { "totalGold", L.WM_OVERVIEW_TOTAL_GOLD },
+        { "vaultReady", L.WM_OVERVIEW_VAULT_READY },
+    }
+    for index, def in ipairs(statDefs) do
+        panel[def[1]] = CreateStatRow(left, def[2], -36 - (index - 1) * statPitch)
+    end
 
     local classTitle = ns.UI:MakeLabel(left, "sectionTitle", 0, -200)
     classTitle:SetText(L.WM_OVERVIEW_CLASS_DISTRIBUTION)
 
     panel.classRows = {}
+    local classPitch = ns.UI.Style.spacing.classRowPitch
     for index, class in ipairs(ns.Data.classes) do
-        local y = -230 - (index - 1) * 16
+        local y = -230 - (index - 1) * classPitch
         local swatch = left:CreateTexture(nil, "ARTWORK")
         swatch:SetSize(10, 10)
         swatch:SetPoint("TOPLEFT", 0, y - 2)
@@ -85,10 +92,8 @@ local function CreateOverview(panel)
     legendH:SetText("H")
     legendH:SetTextColor(hordeColor[1], hordeColor[2], hordeColor[3])
 
-    local dataVersion = left:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    dataVersion:SetPoint("BOTTOMLEFT", 0, 0)
-    dataVersion:SetText(string.format("%s: %s", L.WM_SHARED_DATA_VERSION, ns.Data.version))
-    panel.dataVersion = dataVersion
+    -- Data-table version is global info: shown once in the main window
+    -- status bar (UI:Refresh), not repeated per page.
 
 
 
@@ -97,17 +102,17 @@ local function CreateOverview(panel)
     local raceLabelWidth = 108
     local cellWidth = 26
     local cellHeight = 12
-    local rowHeight = 14
+    local rowHeight = ns.UI.Style.spacing.matrixRowPitch
 
     local right = CreateFrame("Frame", nil, panel)
     right:SetPoint("TOPLEFT", 492, 0)
-    right:SetSize(raceLabelWidth + #ns.Data.classes * cellWidth + 10, 44 + #ns.Data.races * 14 + 12)
+    right:SetSize(raceLabelWidth + #ns.Data.classes * cellWidth + 10, 44 + #ns.Data.races * rowHeight + 12)
     panel.right = right
 
     local divider = panel:CreateTexture(nil, "ARTWORK")
     divider:SetColorTexture(1, 1, 1, 0.08)
     divider:SetPoint("TOPLEFT", right, "TOPLEFT", -18, -50)
-    divider:SetSize(1, 44 + #ns.Data.races * 14)
+    divider:SetSize(1, 44 + #ns.Data.races * rowHeight)
     panel.divider = divider
 
     local gridTitle = right:CreateFontString(nil, "ARTWORK", "GameFontNormal")

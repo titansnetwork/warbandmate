@@ -101,6 +101,21 @@ UI.Style = {
         emptyState = "GameFontDisable",
         edit = "ChatFontNormal",
     },
+    -- Spacing scale in pixels (see docs/UI_STANDARD.md §3). Page-level
+    -- offsets (rows at -36, -58, …) derive from these instead of literals.
+    spacing = {
+        subtitleOffset = 26,
+        sectionGap = 18,
+        statRowPitch = 22,
+        classRowPitch = 18,
+        listRowPitchDouble = 34,
+        listRowHeightDouble = 32,
+        tableRowPitch = 26,
+        tableRowHeight = 24,
+        matrixRowPitch = 14,
+        detailPad = 14,
+        midGutter = 24,
+    },
 }
 
 local STYLE_KIND_COLORS = {

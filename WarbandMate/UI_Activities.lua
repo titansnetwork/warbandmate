@@ -8,7 +8,7 @@ local L = ns.L
 -- reward item levels come from the character snapshot.
 
 local PAGE_SIZE = 14
-local ROW_STEP = 26
+local ROW_STEP = ns.UI.Style.spacing.tableRowPitch
 
 local function VaultEntries(char, vaultType)
     local vault = char.snapshot and char.snapshot.vault

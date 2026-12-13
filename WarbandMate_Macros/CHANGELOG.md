@@ -2,6 +2,10 @@
 
 Older changes are listed in `WarbandMate/CHANGELOG.md`.
 
+## 1.1.9
+
+- Row height/pitch now come from the shared spacing tokens
+
 ## 1.1.8
 
 - Page title moved to the shared UI standard label helper

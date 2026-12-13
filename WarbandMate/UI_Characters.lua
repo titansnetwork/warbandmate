@@ -92,8 +92,8 @@ local function CreateCharacterRow(parent, index)
     -- Two text lines need the same 34px rhythm as the Macros/Names rows:
     -- GameFontHighlight occupies about 15px, so the info line at -16 used to
     -- sit on top of the name line's lower half.
-    row:SetSize(468, 32)
-    row:SetPoint("TOPLEFT", 0, -102 - (index - 1) * 34)
+    row:SetSize(468, ns.UI.Style.spacing.listRowHeightDouble)
+    row:SetPoint("TOPLEFT", 0, -102 - (index - 1) * ns.UI.Style.spacing.listRowPitchDouble)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()

@@ -51,16 +51,18 @@
 
 | 场景 | 尺寸 |
 |---|---|
-| 页面标题 → 副标题 | 26px |
-| 小节标题 → 内容首行 | 16–20px |
-| 两行列表行 | 行高 32px，行距 34px（次行在 -18px） |
-| 单行表格行 | 行高 24px，行距 26px |
-| 标签/数值行 | 行距 16px（HUD）或 22px（页面统计） |
+| 页面标题 → 副标题 | 26px（`subtitleOffset`） |
+| 小节标题 → 内容首行 | 16–20px（`sectionGap` 为小节间距基准 18px） |
+| 两行列表行 | 行高 32px，行距 34px（次行在 -18px）（`listRowHeightDouble/listRowPitchDouble`） |
+| 单行表格行 | 行高 24px，行距 26px（`tableRowHeight/tableRowPitch`） |
+| 标签/数值行 | 行距 22px（页面统计 `statRowPitch`）、职业分布行 18px（`classRowPitch`）、HUD 16px |
+| 矩阵行 | 行距 14px（`matrixRowPitch`），仅种族/职业矩阵使用 |
 | 多行文本块 | `SetSpacing(2)` |
-| 详情面板内边距 | 左 14px，内容宽 = 面板宽 − 28px |
-| 分隔线 | 1px 高、白 alpha 0.14、与内容同宽 |
+| 详情面板内边距 | 左 14px（`detailPad`），内容宽 = 面板宽 − 28px |
+| 分隔线 | 1px 高、白 alpha 0.14、与内容同宽；双列页两侧留白各 ≥12px（沟槽 24px，`midGutter`） |
 | 按钮组间隙 | 6–8px；主操作靠左（最重要的按钮放最左） |
 | 按钮高度 | 22px（选项卡用原生模板高度） |
+| 全局信息 | 角色总数/数据表版本/错误数只在主窗口底部状态栏显示一次，模块页内禁止重复 |
 
 ## 4. 对齐
 

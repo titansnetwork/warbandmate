@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.24
+
+- Spacing unified via UI.Style.spacing tokens (stat/class/list/table/matrix pitches); overview class rows widened from 16px to the standard 18px pitch
+- Removed the duplicated data-table version from the overview column; global counts (characters/data table/errors) now show once in the main window status bar only
+
 ## 1.5.23
 
 - Codebase refactor: removed the legacy custom settings panel and canvas fallbacks (retail native vertical layout only), deleted the retired Gaps tab and its loc keys, extracted a shared viewer-window helper for the copy dialog and error log, deduplicated section titles onto UI:AddSectionTitle, tokenized faction colors

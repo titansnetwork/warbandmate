@@ -44,8 +44,8 @@ end
 
 local function CreateMacroRow(parent, index)
     local row = CreateFrame("Button", nil, parent)
-    row:SetSize(228, 32)
-    row:SetPoint("TOPLEFT", 0, -(index - 1) * 34)
+    row:SetSize(228, ns.UI.Style.spacing.listRowHeightDouble)
+    row:SetPoint("TOPLEFT", 0, -(index - 1) * ns.UI.Style.spacing.listRowPitchDouble)
 
     local bg = row:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
