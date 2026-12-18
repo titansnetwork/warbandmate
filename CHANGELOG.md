@@ -2,6 +2,28 @@
 
 ## Unreleased - 2026-12-18
 
+### Gear preview header: remove duplicate level and item-level prefix
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was still `2026-12-18 23:51:00` and only held
+  historical pre-fix blocked entries from older loaded builds (already fixed;
+  no new installed-version error types). Re-check the log after `/reload`.
+- **Header subtitle**: `GetGearUnitSubtitle` still resolves the character level
+  for the avatar badge, but no longer prepends `等级 N` / `Level N` to the
+  spec/class subtitle (`守护 德鲁伊` / `Guardian Druid`); the level appears only
+  in the badge under the portrait.
+- **Average item level**: `BuildGearPreviewData` now passes only the numeric
+  value (for example `143.4`) to `header.itemLevelText`; the header no longer
+  renders the `平均物品等级:` / `Average Item Level:` prefix. Updated the
+  feature/option descriptions and gear preview docs accordingly.
+- **Tests & docs**: gear preview test asserts the subtitle omits the level and
+  the header item level equals the numeric string only; `python scripts\check_v2.py`
+  passes (64 Lua files) and `lua tests\v2\run.lua` reports 55/55 passed;
+  updated `docs/v2/COMPONENTS.md` and `docs/v2/LESSONS.md`.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-004630.zip`. Use `/reload` in game to apply, then
+  re-check the runtime log.
+
 ### WoW API lookup workflow and one-finding-one-entry pitfall registry
 
 - **Pre-flight reference**: added `docs/v2/WOW_API_NOTES.md` documenting the

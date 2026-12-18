@@ -1540,10 +1540,11 @@ end
 
 -- Character / inspect gear preview panel -------------------------------------
 -- Host-owned visual shell for the character preview panel: portrait + header
--- (name, level/spec/class subtitle, average item level) and 16 pooled slot
--- rows (slot badge, item level, quality-colored item name, enchant/gem status
--- buttons and optional inspect comparison). Callers provide localized data
--- and hover callbacks; all frames, textures, fonts and style tokens stay here.
+-- (name, spec/class subtitle and numeric average item level, plus level badge
+-- on the portrait) and 16 pooled slot rows (slot badge, item level,
+-- quality-colored item name, enchant/gem status buttons and optional inspect
+-- comparison). Callers provide localized data and hover callbacks; all
+-- frames, textures, fonts and style tokens stay here.
 function UI:CreateGearPreviewPanel(parent, opts)
     local UI = self
     opts = opts or {}

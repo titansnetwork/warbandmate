@@ -4296,14 +4296,14 @@ test("character preview panel follows character frame with gear enchant and sock
     check(panel:GetWidth() >= 200 and panel:GetWidth() <= 520, "gear preview panel width bounded")
     checkEqual(panel.titleText:GetText(), "Testchar", "gear preview header name")
     local previewSubtitle = panel.subtitleText:GetText()
-    check(previewSubtitle:find("80", 1, true) ~= nil, "gear preview subtitle includes level")
+    check(previewSubtitle ~= "" and previewSubtitle:find("80", 1, true) == nil,
+        "gear preview subtitle should omit the duplicated level")
     check(previewSubtitle:find("·", 1, true) == nil, "gear preview subtitle should not use level dot")
     checkEqual(panel.levelText:GetText(), "80", "gear preview avatar level number")
     check(panel.levelBadge ~= nil and panel.levelBadge:IsShown(), "gear preview avatar level badge missing")
     check(panel.levelText:GetParent() == panel.levelBadge, "level number should display directly on avatar badge")
     check(panel.itemLevelText ~= nil and panel.itemLevelText:IsShown(), "gear preview header item level missing")
-    check(panel.itemLevelText:GetText():find("625.0", 1, true) ~= nil,
-        "gear preview header average item level")
+    checkEqual(panel.itemLevelText:GetText(), "625.0", "gear preview header item level should show the number only")
     local itemLevelPoint, _, itemLevelRelativePoint = panel.itemLevelText:GetPoint(1)
     checkEqual(itemLevelPoint, "TOPRIGHT", "header item level anchor point")
     checkEqual(itemLevelRelativePoint, "TOPRIGHT", "header item level relative point")
@@ -4427,8 +4427,8 @@ test("character preview panel follows character frame with gear enchant and sock
     lifecycle:SetFeatureOption(module, feature, "showItemLevel", true)
     checkEqual(headRow.levelText:GetText(), "610", "item level option restores row item level")
     check(panel.itemLevelText:IsShown(), "item level option restores header item level")
-    check(panel.itemLevelText:GetText():find("625.0", 1, true) ~= nil,
-        "item level option restores header average")
+    checkEqual(panel.itemLevelText:GetText(), "625.0",
+        "item level option restores numeric header average")
 
     _G.InspectFrame.unit = "target"
     _G.InspectFrame:Show()

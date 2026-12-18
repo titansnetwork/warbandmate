@@ -824,15 +824,12 @@ local function GetGearUnitClassInfo(unit)
 end
 
 local function GetGearUnitSubtitle(unit, localizedClass)
-    local parts = {}
     local level
     if type(UnitLevel) == "function" then
         local ok, value = pcall(UnitLevel, unit)
         level = ok and ToNumber(value) or nil
     end
-    if level and level > 0 then
-        parts[#parts + 1] = string.format(T("Level %d", "等级 %d"), math.floor(level))
-    end
+    local parts = {}
     local specName
     if unit == "player" and type(GetSpecialization) == "function"
         and type(GetSpecializationInfo) == "function" then
@@ -983,7 +980,7 @@ local function BuildGearPreviewData(unit, isInspect, opts)
         portraitIcon = classIcon,
         itemLevelColor = "accent",
         itemLevelText = (opts.showItemLevel ~= false and itemLevel)
-            and string.format("%s: %.1f", T("Average Item Level", "平均物品等级"), itemLevel) or "",
+            and string.format("%.1f", itemLevel) or "",
     }
     return header, rows
 end
@@ -2932,8 +2929,8 @@ WarbandMateAPI:DefineModule({
         {
             id = "gearlv.panel",
             name = T("Character preview panel", "角色预览面板"),
-            description = T("Shows a character preview panel beside the character and inspect panels with portrait, name, level/spec, average item level and each equipment slot's item, enchant and socket status.",
-                "在角色与观察面板旁显示角色预览面板，包含头像、姓名、等级/专精、平均物品等级，以及各部位装备、附魔与插槽状态。"),
+            description = T("Shows a character preview panel beside the character and inspect panels with portrait, name, specialization/class, avatar level badge, average item level number and each equipment slot's item, enchant and socket status.",
+                "在角色与观察面板旁显示角色预览面板，包含头像、姓名、专精/职业、头像等级角标、平均物品等级数值，以及各部位装备、附魔与插槽状态。"),
             group = T("Gear", "装备"),
             order = 10,
             default = false,
@@ -2943,8 +2940,8 @@ WarbandMateAPI:DefineModule({
                     type = "boolean",
                     default = true,
                     name = T("Show item level", "显示物品等级"),
-                    description = T("Show the average equipped item level in the header and each equipped item's rounded item level in the rows.",
-                        "在标题显示平均装备物品等级，并在每行显示各部位物品等级。"),
+                    description = T("Show the average equipped item level number in the header and each equipped item's rounded item level in the rows.",
+                        "在标题显示平均装备物品等级数值，并在每行显示各部位物品等级。"),
                     keywords = { "item level", "ilvl", "物品等级" },
                 },
                 {
