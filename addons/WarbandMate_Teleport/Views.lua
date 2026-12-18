@@ -545,7 +545,7 @@ function Views.CreateList(page, ctx)
         allEntries = {},
         filtered = {},
         kindFilter = "all",
-        availableOnly = false,
+        availableOnly = true,
     }
 
     local search = UI:CreateSearchBox(page, {
@@ -588,7 +588,7 @@ function Views.CreateList(page, ctx)
         x = 492,
         y = -2,
         labelWidth = 86,
-        checked = false,
+        checked = true,
         onChange = function(checked)
             panel.availableOnly = checked and true or false
             panel:ApplyFilter()
@@ -827,7 +827,7 @@ function Views.CreateList(page, ctx)
                 sectionTitle = SectionTitle(section),
                 available = available,
                 statusText = statusText,
-                subtitle = kindLabel .. " ? " .. statusText,
+                subtitle = kindLabel,
                 subtitleKind = available and "good" or "muted",
             }
         end

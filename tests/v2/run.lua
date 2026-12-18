@@ -1642,6 +1642,34 @@ test("teleport compendium groups grid rows and casts securely", function()
         end
         check(ids[30544] and ids[18984] and ids[18986], "engineering teleport item ids corrected")
         check(not ids[23486] and not ids[23489] and not ids[36954] and not ids[36955], "invalid catalog ids removed")
+        local total = #panel.allEntries
+
+        -- Available-only filter is selected by default; availability uses color styling.
+        checkEqual(panel.availableOnly, true, "teleport available-only filter should default on")
+        checkEqual(panel.availableCheckbox:GetChecked(), true, "available-only checkbox default checked")
+        checkEqual(tgrid:GetEntryCount(), 3, "default available-only cards count")
+        local defaultSections = {}
+        for _, section in ipairs(tgrid.sections) do
+            defaultSections[#defaultSections + 1] = section.key
+        end
+        checkEqual(#defaultSections, 2, "default available-only should only show sections with available entries")
+        checkEqual(defaultSections[1], "home", "default available-only home section")
+        checkEqual(defaultSections[2], "classic", "default available-only classic section")
+        for _, button in ipairs(tgrid.buttons) do
+            if button:IsShown() then
+                local entry = button._entry
+                check(entry ~= nil and entry.available == true, "default cards should all be available")
+                checkEqual(entry.subtitle, entry.kindLabel, "card subtitle should show kind only")
+                checkEqual(button.subtitle:GetText(), entry.kindLabel, "card subtitle text should show kind only")
+                check(entry.subtitle:find("?", 1, true) == nil and entry.subtitle:find("？", 1, true) == nil,
+                    "card subtitle should not use status separator")
+            end
+        end
+        panel:SetAvailableOnly(false)
+        checkEqual(panel.availableOnly, false, "available-only filter disabled")
+        checkEqual(panel.availableCheckbox:GetChecked(), false, "available-only checkbox unchecked")
+        checkEqual(tgrid:GetEntryCount(), total, "turning off available-only restores all cards")
+
         local sectionKeys = {}
         for _, section in ipairs(tgrid.sections) do
             sectionKeys[#sectionKeys + 1] = section.key
@@ -1675,7 +1703,9 @@ test("teleport compendium groups grid rows and casts securely", function()
         check(firstButton.label ~= nil and firstButton.subtitle ~= nil, "teleport card text missing")
         check(firstButton.favorite ~= nil, "teleport favorite star missing")
 
-        local total, availableCount = #panel.allEntries, 0
+        local availableCount = 0
+        local goodColor = UI:GetColor("good")
+        local mutedColor = UI:GetColor("muted")
         local seenAvailableSpell, seenUnavailableSpell = false, false
         local seenAvailableItem, seenUnavailableItem = false, false
         local seenAvailableToy, seenUnavailableToy = false, false
@@ -1686,6 +1716,10 @@ test("teleport compendium groups grid rows and casts securely", function()
                 check(type(entry.available) == "boolean", "teleport entry availability missing")
                 check(type(entry.subtitle) == "string" and entry.subtitle ~= "",
                     "teleport entry subtitle missing")
+                checkEqual(entry.subtitle, entry.kindLabel, "teleport entry subtitle should be kind label only")
+                checkEqual(button.subtitle:GetText(), entry.kindLabel, "teleport card subtitle should be kind label only")
+                check(entry.subtitle:find("?", 1, true) == nil and entry.subtitle:find("？", 1, true) == nil,
+                    "teleport subtitle should not contain status separator")
                 check(button.label:GetText() == entry.name, "teleport card name mismatch")
                 if entry.kind == "spell" then
                     check(button.icon.texture == 200000 + entry.id, "teleport spell icon wrong")
@@ -1705,6 +1739,9 @@ test("teleport compendium groups grid rows and casts securely", function()
                     end
                     check(button._iconDesaturated == false, "available card icon should be full color")
                     checkEqual(button.icon:GetAlpha(), 1, "available icon alpha")
+                    local subtitleColor = button.subtitle.textColor
+                    check(subtitleColor ~= nil and math.abs(subtitleColor[1] - goodColor[1]) < 0.001,
+                        "available card subtitle should use good color style")
                 else
                     if entry.kind == "spell" then
                         seenUnavailableSpell = true
@@ -1717,6 +1754,9 @@ test("teleport compendium groups grid rows and casts securely", function()
                         "unavailable card must not carry a protected action")
                     check(button._iconDesaturated == true, "unavailable card icon should be desaturated")
                     check(button.icon:GetAlpha() ~= 1, "unavailable card icon should be dimmed")
+                    local subtitleColor = button.subtitle.textColor
+                    check(subtitleColor ~= nil and math.abs(subtitleColor[1] - mutedColor[1]) < 0.001,
+                        "unavailable card subtitle should use muted color style")
                 end
                 check(button:GetAttribute("type2") == nil, "teleport right click reserved")
             end

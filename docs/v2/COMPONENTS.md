@@ -199,15 +199,17 @@ and `emptyText` is shown when no entries remain.
 
 - **Variants**: `variant = "row"` (default; compact icon+label row, 2 columns
   by default) and `variant = "card"` (native collection-journal-style icon tile:
-  42 px framed icon, wrapping name label, subtitle/status line, favorite star
-  and full availability visual states). Card buttons expose `icon`, `iconFrame`,
+  42 px framed icon, wrapping name label, kind subtitle, favorite star and full
+  availability visual states). Card buttons expose `icon`, `iconFrame`,
   `label`, `subtitle`, `favorite`, `SetAvailable`, `SetSubtitle`,
   `SetDisplay`, `SetFavorite`, `SetTooltip`/`GetTooltip` and `_available`.
   Unavailable cards use a desaturated, dimmed icon, muted name/subtitle and dim
   surface/border; available cards use a full-color icon, warm name, semantic
-  status subtitle and stronger border. Entry fields consumed by card mode:
-  `name`/`label`, `icon`, `kind`, `id`/`actionID`, `subtitle`, `subtitleKind`,
-  `available` (default true), `favorite`, `tooltip`.
+  colored subtitle and stronger border. Availability is expressed through
+  color/desaturation styling rather than repeating status text in the subtitle.
+  Entry fields consumed by card mode: `name`/`label`, `icon`, `kind`,
+  `id`/`actionID`, `subtitle`, `subtitleKind`, `available` (default true),
+  `favorite`, `tooltip`.
 - **Actions**: entries with `kind = "spell"` set `type1 = "spell"`,
   `spell1 = id`, `unit = "player"` and `checkselfcast = true`; all other entries
   (items/toys) set `type1 = "macro"` with `macrotext1 = "/use item:<id>"`.

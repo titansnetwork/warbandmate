@@ -2,6 +2,30 @@
 
 ## Unreleased - 2026-12-18
 
+### Teleport compendium card subtitle and default filter polish
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-18 23:16:13` and still contained
+  historical old-build StatsPanel/Chat/Teleport/`list:bind` entries. No new
+  error types were introduced; headless suite records zero runtime errors.
+- **Card subtitles**: removed the broken `kind ? status` subtitle text (the
+  screenshot `玩具？可用` was caused by concatenating `kindLabel .. " ? " ..
+  statusText`). Card subtitles now show only the type label (`物品` / `玩具` /
+  `法术`); availability remains recognizable through existing color/visual
+  styling (green `good` subtitle + full-color icon + stronger border when
+  available; muted subtitle + desaturated dimmed icon + dim border when
+  unavailable).
+- **Default filter**: Teleport view now defaults `availableOnly = true` and
+  checks the `仅可用` checkbox on creation; toggling it off restores the full
+  catalog and search/count behavior.
+- **Tests & docs**: updated Teleport regression test for default
+  available-only state/filtered sections, kind-only subtitles and
+  available/unavailable color styles; updated `docs/v2/COMPONENTS.md` and
+  `docs/v2/LESSONS.md`. `python scripts\check_v2.py` passes (63 Lua files) and
+  `lua tests\v2\run.lua` reports 52/52 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261218-232340.zip`. Use `/reload` in game to apply.
+
 ### v2 public download site tooling
 
 - Added v2-compatible `scripts/build_site.sh` and `scripts/deploy-site.sh`
