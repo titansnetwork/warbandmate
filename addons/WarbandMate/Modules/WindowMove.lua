@@ -355,7 +355,7 @@ local function ApplySavedFrame(state)
         return
     end
     local frame = state.frame
-    if InCombat() and IsProtected(frame) then
+    if InCombat() then
         return
     end
     local options = state.options
@@ -388,7 +388,7 @@ local function AdjustScale(state, delta)
         return
     end
     local frame = state.frame
-    if not IsFrameObject(frame) or (InCombat() and IsProtected(frame)) then
+    if not IsFrameObject(frame) or InCombat() then
         return
     end
     local step = SafeNumber(delta)
@@ -420,7 +420,7 @@ local function OnHandleMouseDown(state, button)
         return
     end
     local frame = state.frame
-    if InCombat() and IsProtected(frame) then
+    if InCombat() then
         return
     end
     if type(frame.SetMovable) == "function" then
@@ -571,7 +571,7 @@ local function DetachState(info, state)
                 pcall(frame.SetClampedToScreen, frame, state.originalClamped)
             end
         end
-        if InCombat() and IsProtected(frame) then
+        if InCombat() then
             DeferRestore(restore)
         else
             restore()
@@ -588,7 +588,7 @@ local function AttachFrame(info, name, group)
     if existing and existing.frame == frame then
         return true
     end
-    if InCombat() and IsProtected(frame) then
+    if InCombat() then
         info.needsDeferred = true
         return false
     end
@@ -757,11 +757,16 @@ local function ResetPositions(module)
     end
     for frame, points in pairs(originalPoints) do
         if type(points) == "table" and IsFrameObject(frame) then
-            if not (InCombat() and IsProtected(frame)) then
+            local function restore()
                 ApplyPoints(frame, points)
                 if type(frame.SetUserPlaced) == "function" then
                     pcall(frame.SetUserPlaced, frame, false)
                 end
+            end
+            if InCombat() then
+                DeferRestore(restore)
+            else
+                restore()
             end
         end
     end
@@ -781,8 +786,15 @@ local function ResetScales(module)
         sessionScales[name] = nil
     end
     for frame, scale in pairs(originalScales) do
-        if IsFrameObject(frame) and not (InCombat() and IsProtected(frame)) then
-            pcall(frame.SetScale, frame, SafeNumber(scale) or 1)
+        if IsFrameObject(frame) then
+            local function restore()
+                pcall(frame.SetScale, frame, SafeNumber(scale) or 1)
+            end
+            if InCombat() then
+                DeferRestore(restore)
+            else
+                restore()
+            end
         end
     end
     ns:Print(T("Saved window scales reset.", "已重置保存的窗口缩放。"))

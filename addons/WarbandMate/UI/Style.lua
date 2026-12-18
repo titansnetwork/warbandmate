@@ -139,11 +139,33 @@ UI.Style = {
         tab = "GameFontNormal",
         levelingTitle = "GameFontNormalHuge",
         levelingText = "GameFontNormal",
+        itemLevelBadge = "GameFontNormalSmall",
     },
     -- Explicit glyph outline flags for native-style outlined HUD text.
     textFlags = {
         levelingTitle = "THICKOUTLINE",
         levelingText = "OUTLINE",
+        itemLevelBadge = "OUTLINE",
+    },
+    -- Compact item level badge over item icons. Insets keep the outlined
+    -- digits inside the icon border; only top positions are supported so the
+    -- bottom stack count stays clear.
+    itemLevelBadge = {
+        fontSize = 11,
+        compactFontSize = 9,
+        tinyFontSize = 8,
+        flags = "OUTLINE",
+        insetX = 3,
+        insetTop = 3,
+        compactInsetX = 1,
+        compactInsetTop = 2,
+        drawLayer = "OVERLAY",
+        drawSubLevel = 7,
+        positions = {
+            topLeft = { "TOPLEFT", "TOPLEFT", "LEFT" },
+            topCenter = { "TOP", "TOP", "CENTER" },
+            topRight = { "TOPRIGHT", "TOPRIGHT", "RIGHT" },
+        },
     },
     spacing = {
         contentWidth = 948,

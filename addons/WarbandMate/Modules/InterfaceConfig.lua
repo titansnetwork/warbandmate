@@ -1,6 +1,7 @@
 local addonName, ns = ...
 
 local T = ns.T
+local UI = ns.UI
 
 -- Weak-key tables holding state for Blizzard-created frames and textures.
 local hiddenState = setmetatable({}, { __mode = "k" })
@@ -936,7 +937,12 @@ local function BuildGearPreviewData(unit, isInspect, opts)
             row.itemLevel = itemLevel
             row.levelText = (opts.showItemLevel ~= false and itemLevel)
                 and string.format("%d", math.floor(itemLevel + 0.5)) or ""
-            row.levelColor = "value"
+            if itemLevel and UI and UI.ItemLevel then
+                local r, g, b = UI.ItemLevel.GetColor(link, itemLevel, quality)
+                row.levelColor = { r, g, b }
+            else
+                row.levelColor = "value"
+            end
             row.statuses = opts.showStatusIcons ~= false
                 and BuildGearRowStatuses(def, link) or {}
             if isInspect and opts.showOwnComparison then
@@ -1130,67 +1136,115 @@ local function HideGearPreviewTooltip(owner)
     end
 end
 
-local SLOT_FRAME_DEFS = {
-    { frame = "CharacterHeadSlot", slot = 1 },
-    { frame = "CharacterNeckSlot", slot = 2 },
-    { frame = "CharacterShoulderSlot", slot = 3 },
-    { frame = "CharacterBackSlot", slot = 15 },
-    { frame = "CharacterChestSlot", slot = 5 },
-    { frame = "CharacterWristSlot", slot = 9 },
-    { frame = "CharacterHandsSlot", slot = 10 },
-    { frame = "CharacterWaistSlot", slot = 6 },
-    { frame = "CharacterLegsSlot", slot = 7 },
-    { frame = "CharacterFeetSlot", slot = 8 },
-    { frame = "CharacterFinger0Slot", slot = 11 },
-    { frame = "CharacterFinger1Slot", slot = 12 },
-    { frame = "CharacterTrinket0Slot", slot = 13 },
-    { frame = "CharacterTrinket1Slot", slot = 14 },
-    { frame = "CharacterMainHandSlot", slot = 16 },
-    { frame = "CharacterOffHandSlot", slot = 17 },
-    { frame = "CharacterRangedSlot", slot = 19 },
+local SLOT_FRAME_SUFFIXES = {
+    { suffix = "HeadSlot", slot = 1 },
+    { suffix = "NeckSlot", slot = 2 },
+    { suffix = "ShoulderSlot", slot = 3 },
+    { suffix = "BackSlot", slot = 15 },
+    { suffix = "ChestSlot", slot = 5 },
+    { suffix = "WristSlot", slot = 9 },
+    { suffix = "HandsSlot", slot = 10 },
+    { suffix = "WaistSlot", slot = 6 },
+    { suffix = "LegsSlot", slot = 7 },
+    { suffix = "FeetSlot", slot = 8 },
+    { suffix = "Finger0Slot", slot = 11 },
+    { suffix = "Finger1Slot", slot = 12 },
+    { suffix = "Trinket0Slot", slot = 13 },
+    { suffix = "Trinket1Slot", slot = 14 },
+    { suffix = "MainHandSlot", slot = 16 },
+    { suffix = "SecondaryHandSlot", slot = 17 },
+    { suffix = "OffHandSlot", slot = 17 },
+    { suffix = "RangedSlot", slot = 19 },
 }
 
-local function UpdateSlotOverlays()
-    local UI = ns.UI
+local SLOT_FRAME_DEFS = {}
+local function AddSlotFrameDefs(prefix)
+    for _, item in ipairs(SLOT_FRAME_SUFFIXES) do
+        SLOT_FRAME_DEFS[#SLOT_FRAME_DEFS + 1] = {
+            frame = prefix .. item.suffix,
+            prefix = prefix,
+            slot = item.slot,
+        }
+    end
+end
+AddSlotFrameDefs("Character")
+AddSlotFrameDefs("Inspect")
+
+local slotOverlayRefreshHook = nil
+local slotOverlayOptions = { position = "topCenter" }
+
+local function GetSlotOverlayUnit(prefix)
+    if prefix == "Character" then
+        return "player"
+    end
+    return GetInspectGearUnit()
+end
+
+local function UpdateSlotOverlays(options)
+    if not UI or not UI.ItemLevel then
+        return
+    end
+    if UI.ItemLevel.InCombat() then
+        return
+    end
+    options = options or slotOverlayOptions
+    local position = options.position or "topCenter"
     for _, def in ipairs(SLOT_FRAME_DEFS) do
         local button = GetGlobal(def.frame)
         if button and type(button.CreateFontString) == "function" then
             local text = slotOverlays[button]
             if not text then
-                local inCombat = InCombatLockdown and InCombatLockdown()
-                if not inCombat and UI and type(UI.CreateLabel) == "function" then
-                    local ok, fontString = pcall(UI.CreateLabel, UI, button, {
-                        kind = "label",
-                        text = "",
-                        point = "BOTTOMRIGHT",
-                        relativePoint = "BOTTOMRIGHT",
-                        x = -2,
-                        y = 2,
-                        color = "value",
-                    })
-                    if ok and fontString then
-                        text = fontString
+                if UI.ItemLevel.CreateBadge then
+                    local ok, badge = pcall(UI.ItemLevel.CreateBadge, button)
+                    if ok and badge then
+                        text = badge
                         slotOverlays[button] = text
                     end
                 end
             end
             if text then
-                local link = GetEquippedLink(def.slot)
+                local unit = GetSlotOverlayUnit(def.prefix)
+                local link = unit and GetEquippedLink(def.slot, unit) or nil
                 local level = nil
                 if link then
-                    local _, baseLevel = GetItemInfoSafe(link)
-                    level = GetSlotItemLevel(link) or baseLevel
+                    level = GetGearSlotItemLevel(unit, def.slot, link)
                 end
-                if level then
-                    pcall(text.SetText, text, tostring(math.floor(level + 0.5)))
-                    pcall(text.Show, text)
+                if level and level > 0 then
+                    if UI.ItemLevel.UpdateBadge then
+                        pcall(UI.ItemLevel.UpdateBadge, text, button, level, link, nil, {
+                            position = position,
+                        })
+                    else
+                        pcall(text.SetText, text, tostring(math.floor(level + 0.5)))
+                        pcall(text.Show, text)
+                    end
                 else
-                    pcall(text.SetText, text, "")
-                    pcall(text.Hide, text)
+                    if UI.ItemLevel.HideBadge then
+                        pcall(UI.ItemLevel.HideBadge, text)
+                    else
+                        pcall(text.SetText, text, "")
+                        pcall(text.Hide, text)
+                    end
                 end
             end
         end
     end
+end
+
+local function SyncItemOverlay(ctx)
+    if not UI or not UI.ItemLevel or not UI.ItemLevel.ConfigureOverlay then
+        return
+    end
+    UI.ItemLevel.ConfigureOverlay({
+        enabled = true,
+        position = ctx:GetOption("position") or "topCenter",
+        showBags = ctx:GetOption("showBags") ~= false,
+        showBank = ctx:GetOption("showBank") ~= false,
+        showMerchant = ctx:GetOption("showMerchant") ~= false,
+        showAuction = ctx:GetOption("showAuction") ~= false,
+        showOther = ctx:GetOption("showOther") ~= false,
+        showFlyout = ctx:GetOption("showFlyout") ~= false,
+    })
 end
 
 -- Module: actionbars ----------------------------------------------------------
@@ -2867,12 +2921,13 @@ WarbandMateAPI:DefineModule({
     id = "gearlv",
     api = 1,
     title = T("Gear & Item Level", "装备与物品等级"),
-    description = T("A character preview panel that follows the character and inspect panels with equipment, enchant and socket details, plus item level overlays on character slots.",
-        "跟随角色与观察面板的角色预览面板，显示装备、附魔与插槽信息，以及在角色栏位显示物品等级。"),
+    description = T("A character preview panel that follows the character and inspect panels with equipment, enchant and socket details, plus item level badges on character slots and item icons.",
+        "跟随角色与观察面板的角色预览面板，显示装备、附魔与插槽信息，并在角色栏位与物品图标上显示物品等级角标。"),
     category = "interface",
     order = 70,
-    keywords = { "gearlv", "gear", "item level", "ilvl", "preview", "enchant", "socket", "装备", "物品等级", "预览", "附魔", "插槽" },
-    owns = { "CharacterFrame", "InspectFrame" },
+    keywords = { "gearlv", "gear", "item level", "ilvl", "badge", "preview", "enchant", "socket", "装备", "物品等级", "角标", "预览", "附魔", "插槽" },
+    owns = { "CharacterFrame", "InspectFrame", "MerchantFrame", "BankFrame", "BankPanel", "AuctionHouseFrame",
+        "InboxFrame", "OpenMailFrame", "GuildBankFrame", "GreatVaultFrame", "VaultFrame", "EquipmentFlyoutFrame" },
     features = {
         {
             id = "gearlv.panel",
@@ -3044,31 +3099,210 @@ WarbandMateAPI:DefineModule({
         {
             id = "gearlv.slotOverlay",
             name = T("Item level on character slots", "角色栏位显示物品等级"),
-            description = T("Displays each equipped item's item level on the character frame slots.",
-                "在角色框架的装备栏位上显示物品等级。"),
+            description = T("Displays each equipped item's item level on character and inspect slots, colored by item level tier with a configurable top position.",
+                "在角色与观察装备栏位上显示物品等级，按物品等级档位着色，并可设置顶部显示位置。"),
             group = T("Gear", "装备"),
             order = 20,
             default = false,
+            options = {
+                {
+                    key = "position",
+                    type = "select",
+                    default = "topCenter",
+                    name = T("Badge position", "角标位置"),
+                    description = T("Top edge position of the item level badge on equipment slots. Bottom positions are avoided so other indicators never overlap.",
+                        "装备栏位上物品等级角标的顶部位置；避开下方区域以避免与其他指示重叠。"),
+                    choices = {
+                        { value = "topLeft", label = T("Top left", "左上") },
+                        { value = "topCenter", label = T("Top center", "上中") },
+                        { value = "topRight", label = T("Top right", "右上") },
+                    },
+                    keywords = { "position", "corner", "位置", "左上", "上中", "右上" },
+                },
+            },
             activate = function(ctx)
+                local active = true
+                slotOverlayOptions = {
+                    position = ctx:GetOption("position") or "topCenter",
+                }
                 local function Refresh()
-                    UpdateSlotOverlays()
+                    if not active then
+                        return
+                    end
+                    UpdateSlotOverlays(slotOverlayOptions)
                 end
+                slotOverlayRefreshHook = Refresh
                 Refresh()
                 ctx:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", Refresh)
                 ctx:RegisterEvent("PLAYER_ENTERING_WORLD", Refresh)
                 ctx:RegisterEvent("PLAYER_LEVEL_UP", Refresh)
                 ctx:RegisterEvent("PLAYER_REGEN_ENABLED", Refresh)
+                ctx:RegisterEvent("ITEM_DATA_LOAD_RESULT", Refresh)
+                ctx:RegisterEvent("INSPECT_READY", Refresh)
+                ctx:RegisterEvent("ADDON_LOADED", function(_, loadedAddon)
+                    local name = type(loadedAddon) == "string" and loadedAddon or ""
+                    if name == "Blizzard_CharacterUI" or name == "Blizzard_InspectUI" or name == "Blizzard_UIPanels_Game" then
+                        HookGearPreviewFrames()
+                        Refresh()
+                    end
+                end)
                 local characterFrame = GetGlobal("CharacterFrame")
                 if IsFrameObject(characterFrame) then
                     ctx:HookScript(characterFrame, "OnShow", Refresh)
                 end
+                local paperDoll = GetGlobal("PaperDollFrame")
+                if IsFrameObject(paperDoll) then
+                    ctx:HookScript(paperDoll, "OnShow", Refresh)
+                end
+                local inspectFrame = GetGlobal("InspectFrame")
+                if IsFrameObject(inspectFrame) then
+                    ctx:HookScript(inspectFrame, "OnShow", Refresh)
+                    ctx:HookScript(inspectFrame, "OnHide", Refresh)
+                end
+                local inspectPaper = GetGlobal("InspectPaperDollFrame")
+                if IsFrameObject(inspectPaper) then
+                    ctx:HookScript(inspectPaper, "OnShow", Refresh)
+                end
                 ctx:AddCleanup(function()
-                    for _, text in pairs(slotOverlays) do
-                        if IsFrameObject(text) then
+                    active = false
+                    if slotOverlayRefreshHook == Refresh then
+                        slotOverlayRefreshHook = nil
+                    end
+                    for button, text in pairs(slotOverlays) do
+                        if UI and UI.ItemLevel and UI.ItemLevel.HideBadge then
+                            pcall(UI.ItemLevel.HideBadge, text)
+                        elseif IsFrameObject(text) then
                             pcall(text.Hide, text)
                         end
                     end
                 end)
+            end,
+            applyOption = function(ctx, key, value)
+                if key == "position" then
+                    slotOverlayOptions.position = type(value) == "string" and value or "topCenter"
+                end
+                if slotOverlayRefreshHook then
+                    slotOverlayRefreshHook()
+                end
+            end,
+        },
+        {
+            id = "gearlv.itemOverlay",
+            name = T("Item level on item icons", "物品图标显示物品等级"),
+            description = T("Displays item levels on equippable items in bags, banks, merchants, auction house, mail, guild bank, vault, equipment flyouts and WarbandMate item lists, colored by item level tier.",
+                "在背包、银行、战团银行、商人、拍卖行、邮件、公会银行、宝库、装备选择弹窗以及 WarbandMate 物品列表中为装备物品显示物品等级，并按物品等级档位着色。"),
+            group = T("Gear", "装备"),
+            order = 30,
+            default = false,
+            keywords = { "item level", "ilvl", "badge", "bag", "bank", "merchant", "auction", "mail", "物品等级", "角标", "背包", "银行", "商人", "拍卖行", "邮件" },
+            options = {
+                {
+                    key = "position",
+                    type = "select",
+                    default = "topCenter",
+                    name = T("Badge position", "角标位置"),
+                    description = T("Top edge position of item level badges. Only the top-left, top-center and top-right positions are offered so stack counts at the bottom stay readable.",
+                        "物品等级角标在图标顶部的位置。仅提供左上、上中、右上，避免遮挡下方的堆叠数量。"),
+                    choices = {
+                        { value = "topLeft", label = T("Top left", "左上") },
+                        { value = "topCenter", label = T("Top center", "上中") },
+                        { value = "topRight", label = T("Top right", "右上") },
+                    },
+                    keywords = { "position", "corner", "位置", "左上", "上中", "右上" },
+                },
+                {
+                    key = "showBags",
+                    type = "boolean",
+                    default = true,
+                    name = T("Show in bags", "显示于背包"),
+                    description = T("Show item levels on equippable items in bags.", "在背包中的装备物品上显示物品等级。"),
+                    keywords = { "bag", "backpack", "背包" },
+                },
+                {
+                    key = "showBank",
+                    type = "boolean",
+                    default = true,
+                    name = T("Show in banks", "显示于银行"),
+                    description = T("Show item levels on equippable items in character banks, warband banks and guild banks.",
+                        "在角色银行、战团银行与公会银行中的装备物品上显示物品等级。"),
+                    keywords = { "bank", "warband", "guild", "银行", "战团", "公会" },
+                },
+                {
+                    key = "showMerchant",
+                    type = "boolean",
+                    default = true,
+                    name = T("Show at merchants", "显示于商人"),
+                    description = T("Show item levels on equippable items sold by merchants.", "在商人出售的装备物品上显示物品等级。"),
+                    keywords = { "merchant", "vendor", "商人" },
+                },
+                {
+                    key = "showAuction",
+                    type = "boolean",
+                    default = true,
+                    name = T("Show at auction house", "显示于拍卖行"),
+                    description = T("Show item levels on equippable items in the auction house.", "在拍卖行中的装备物品上显示物品等级。"),
+                    keywords = { "auction", "拍卖行" },
+                },
+                {
+                    key = "showOther",
+                    type = "boolean",
+                    default = true,
+                    name = T("Show in mail and other windows", "显示于邮件与其他窗口"),
+                    description = T("Show item levels on equippable items in mail, vault and other item windows.",
+                        "在邮件、宝库与其他物品窗口中的装备物品上显示物品等级。"),
+                    keywords = { "mail", "vault", "other", "邮件", "宝库", "其他" },
+                },
+                {
+                    key = "showFlyout",
+                    type = "boolean",
+                    default = true,
+                    name = T("Show in equipment flyouts", "显示于装备选择弹窗"),
+                    description = T("Show item levels on equippable candidates in equipment selection flyouts.",
+                        "在装备选择弹窗的候选装备上显示物品等级。"),
+                    keywords = { "flyout", "equipment", "装备选择", "弹窗" },
+                },
+            },
+            activate = function(ctx)
+                local active = true
+                local function Refresh()
+                    if active and UI and UI.ItemLevel then
+                        UI.ItemLevel.RefreshNativeOverlay()
+                        UI.ItemLevel.RefreshCustomButtons()
+                    end
+                end
+                SyncItemOverlay(ctx)
+                local events = {
+                    "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ITEM_DATA_LOAD_RESULT",
+                    "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "BAG_OPEN", "BAG_CLOSED",
+                    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED",
+                    "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "BANK_TABS_CHANGED",
+                    "MERCHANT_SHOW", "MERCHANT_UPDATE", "MERCHANT_CLOSED",
+                    "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE",
+                    "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED",
+                    "GUILDBANKFRAME_OPENED", "GUILDBANKFRAME_CLOSED", "GUILDBANK_UPDATE_TABS",
+                }
+                for _, event in ipairs(events) do
+                    ctx:RegisterEvent(event, Refresh)
+                end
+                ctx:RegisterEvent("ADDON_LOADED", function(_, loadedAddon)
+                    local name = type(loadedAddon) == "string" and loadedAddon or ""
+                    if name == "Blizzard_CharacterUI" or name == "Blizzard_InspectUI"
+                        or name == "Blizzard_BankUI" or name == "Blizzard_AuctionHouseUI"
+                        or name == "Blizzard_MailFrame" or name == "Blizzard_GuildBankUI"
+                        or name == "Blizzard_GreatVault" or name == "Blizzard_UIPanels_Game"
+                    then
+                        SyncItemOverlay(ctx)
+                    end
+                end)
+                ctx:AddCleanup(function()
+                    active = false
+                    if UI and UI.ItemLevel then
+                        UI.ItemLevel.ConfigureOverlay({ enabled = false })
+                    end
+                end)
+            end,
+            applyOption = function(ctx)
+                SyncItemOverlay(ctx)
             end,
         },
     },

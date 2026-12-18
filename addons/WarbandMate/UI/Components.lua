@@ -229,6 +229,12 @@ function UI:CreateMoveHandle(parent, opts)
     if not parent then
         return nil
     end
+    if type(InCombatLockdown) == "function" then
+        local okCombat, inCombat = pcall(InCombatLockdown)
+        if okCombat and inCombat then
+            return nil
+        end
+    end
     opts = opts or {}
     local ok, handle = pcall(CreateFrame, "Frame", nil, parent, "PanelDragBarTemplate")
     if not ok or not handle then

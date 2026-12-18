@@ -2,6 +2,50 @@
 
 ## Unreleased - 2026-12-18
 
+### Item level badges for items + slot overlay position and tier colors
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits (SavedVariables `2026-12-18 23:29:58`) and again mid-update
+  (`2026-12-18 23:51:00`). The newer log contained the previously fixed
+  `Window.lua`/`Components.lua` entries from the prior loaded build plus a new
+  `ADDON_ACTION_BLOCKED` pair (`UNKNOWN() blocked`) from `CreateMoveHandle`
+  called by `WindowMove` during `ADDON_LOADED` while in combat. Fixed in this
+  update: `CreateMoveHandle` now returns `nil` during combat and `WindowMove`
+  defers all frame attach/handle creation, drag, scale, restore and reset frame
+  mutations until `PLAYER_REGEN_ENABLED`; added a combat-deferral regression
+  test. Re-check the log after `/reload` with this build.
+- **New item overlay**: added `gearlv.itemOverlay` ("物品图标显示物品等级") for
+  equippable item icons in bags/warband/character/guild banks, merchants,
+  auction house, mail, vault/other windows, equipment flyouts and WarbandMate
+  item lists (`UI:CreateItemButton`). Excludes paper doll slots (owned by
+  `gearlv.slotOverlay`), cosmetic/decor and non-equippable items.
+- **Colors**: shared `UI/ItemLevel.lua` resolver applies upgrade-track tier
+  colors detected from `C_Item.GetItemUpgradeInfo` (Explorer → Myth colors),
+  season threshold fallback, then item quality color. Gear preview row item
+  levels use the same color helper.
+- **Position & sizing**: both `gearlv.itemOverlay` and `gearlv.slotOverlay`
+  expose a position dropdown limited to top-left / top-center / top-right
+  (default top-center), keeping bottom stack counts clear. Badges use 11 px
+  outlined text inset 3 px from the border (compact host icons use 9/8 px with
+  1–2 px insets) so digits do not press the frame border.
+- **Slot overlays**: character and inspect slot frames are supported (including
+  secondary-hand and ranged fallbacks), use tier colors, configurable top
+  position and hide cleanly when disabled; combat updates wait for
+  `PLAYER_REGEN_ENABLED`.
+- **Native safety**: native Blizzard overlay uses weak tables (no fields on
+  Blizzard frames), hooks `SetItemButton*`/equipment flyout functions behind an
+  active-feature guard and schedules refreshes without mutating protected UI in
+  combat.
+- **Tests & docs**: added regression coverage for position choices, native
+  container item button badges, custom `CreateItemButton` badges, color
+  fallback/tier color, slot overlay position/color/font, feature cleanup and
+  combat-time move-handle deferral; `python scripts\check_v2.py` passes (64 Lua
+  files) and `lua tests\v2\run.lua` reports 55/55 passed; updated
+  `docs/v2/COMPONENTS.md`, `docs/v2/UI_STANDARD.md` and `docs/v2/LESSONS.md`.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-000026.zip`. Use `/reload` in game to apply, then
+  re-check the runtime log.
+
 ### Gear preview avatar level / header item level + combat-safe UI mutations
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

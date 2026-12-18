@@ -21,7 +21,9 @@
 - **筛选默认值贴合主场景**：传送图鉴默认勾选“仅可用”，用户需要全量时再取消，减少无关项干扰。
 - **长文本必须做碰撞保护**：底部左右分组布局先测量右侧固定组宽度，为左侧文本计算可用宽度并设置 `SetWidth`/不换行；同时提供短文本回退（如长 ETA 则省略括号内经验/时），避免缩短文案后仍因实际字体宽度发生遮挡。
 - **安全按钮会保护祖先帧**：主窗口/标签面板一旦包含 `SecureActionButtonTemplate`（如 Teleport 卡片），战斗中直接 `Hide`/`Show`/`SetVerticalScroll` 会触发 `ADDON_ACTION_BLOCKED`。窗口显隐、切页、子页切换和刷新应在战斗中入队，监听 `PLAYER_REGEN_ENABLED` 后执行；滚动偏移写入统一走战斗安全包装。
-- **头像与头部信息分工**：头像徽章显示等级数字（角色身份），平均装等放回头部右上角并与姓名对齐；计算面板宽度时同时纳入姓名、副标题和装等文本宽度，标题宽度扣除装等占位，避免历史截断问题再次出现。
+- **头像与头部信息分工**：头像徽章显示等级数字（角色身份），平均物品等级放回头部右上角并与姓名对齐；计算面板宽度时同时纳入姓名、副标题和物品等级文本宽度，标题宽度扣除其占位，避免历史截断问题再次出现。
+- **物品等级角标统一顶部三个位置**：角标位置只提供左上、上中、右上，避开下方的物品堆叠数量；数字使用 11 px 描边字体并内缩 3 px（小图标按尺寸降为 9/8 px、1–2 px 内缩），避免压住图标边框。颜色统一走 `UI.ItemLevel.GetColor`（升级档位色优先，回退品质色）。
+- **原生与自建物品按钮共用一套角标逻辑**：`UI.ItemLevel` 解析装备限制/物品等级/颜色并同时驱动角色栏位、原生暴雪物品按钮（背包/银行/商人/拍卖行/邮件/宝库/装备选择弹窗）和 `CreateItemButton`；原生按钮状态放弱表、不写 Blizzard 帧字段，战斗中跳过刷新并在 `PLAYER_REGEN_ENABLED` 后补刷。
 
 ## 2. 交互与原生系统一致性
 
@@ -41,7 +43,7 @@
 - 通用能力放在 host UI：tooltip 分发、业务按钮、集合行、配方行、装备预览面板；模块和 companion 只传数据/回调。
 - companion 不复制原生 tooltip 逻辑：例如 Teleport 卡片只传入 `{ kind = ..., id = ..., name = ... }` 原生描述。
 - 数据解析集中在 `UI/Data.lua`：新增字段（如宠物 journal `sourceText`/`description`）在数据层补齐，避免各视图重复读取 WoW API。
-- 保持已有 getter/字段兼容（`GetItem`/`GetSpell`、`levelText`、`portraitTexture` 等），只增加新字段（`_nativeTooltip`、`itemLevelBadge`、`portrait.ring/bg`），减少破坏性改动。
+- 保持已有 getter/字段兼容（`GetItem`/`GetSpell`、`levelText`、`portraitTexture` 等），只增加新字段（`_nativeTooltip`、`levelBadge`/`itemLevelText`、`portrait.ring/bg`），减少破坏性改动。
 - 不在 Blizzard 原生帧上写自定义字段；使用 host 组件或弱表保存状态。
 
 ## 4. 数据、本地化与术语
@@ -56,6 +58,7 @@
 - 可选 API 全部先检查类型并用 `pcall` 包裹；不可用或失败时走下一级回退。
 - 处理可能为 secret 的值前先判断 `issecretvalue`，避免战斗中比较/算术报错。
 - 不在战斗中修改受保护安全属性；不在原生 Blizzard 帧上覆写脚本，使用 `HookScript`/只读回调。
+- **战斗中不给新加载的 Blizzard 帧附加覆盖层**：`ADDON_LOADED` 可能在副本战斗中因 `LoadAddOn` 触发；即便帧的 `IsProtected()` 返回 false，`CreateMoveHandle` 给其创建/锚定子帧仍可能报 `UNKNOWN() blocked`。统一在 `CreateMoveHandle` 战斗中返回 `nil`，并让 `WindowMove` 在 `InCombatLockdown()` 时延迟所有挂载/拖拽/缩放/恢复/重置操作，待 `PLAYER_REGEN_ENABLED` 再同步。
 - 每次改动前先读取最新运行时日志，区分“已安装版本的历史遗留日志”和“本次新增错误”；部署后要求 `/reload` 并再次检查日志。
 
 ## 6. 测试与验证

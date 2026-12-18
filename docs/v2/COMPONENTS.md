@@ -173,10 +173,10 @@ user-visible strings.
     color), `portraitUnit`, `portraitIcon`, `itemLevelText`,
     `itemLevelColor`.
   - Row fields: `slotID`, `slotLabel`, `unit`, `itemLink`, `itemName`,
-    `itemColor` (quality color), `levelText`, `levelColor`, `statuses`
-    (`{ kind = "enchant"|"gem", active, atlas, tooltip }` entries), `compare`
-    (`{ text, color }` for inspect self-comparison) and `empty = true` for
-    dimmed empty slots.
+    `itemColor` (quality color), `levelText`, `levelColor` (item level tier or
+    quality color), `statuses` (`{ kind = "enchant"|"gem", active, atlas,
+    tooltip }` entries), `compare` (`{ text, color }` for inspect
+    self-comparison) and `empty = true` for dimmed empty slots.
 - **Behavior**: `SetPortraitTexture(texture, portraitUnit)` is used when
   available with the class icon fallback; the portrait ring/background/texture
   use `TempPortraitAlphaMask` via host-created mask textures so the avatar and
@@ -190,6 +190,36 @@ user-visible strings.
   `headerBg`, `headerDivider`, `rows` and each row's `slotText`, `levelText`,
   `itemText`, `compareText`, `statusButtons`, `entry`, `itemLink`, `slotID`,
   `unit`.
+
+## Overlay helper: `UI.ItemLevel`
+
+Shared item level resolver, color resolver and badge engine used by the
+`gearlv.slotOverlay` and `gearlv.itemOverlay` features.
+
+- **Resolution/color**: `Resolve(itemOrLink, extra)`, `GetRoundedLevel(link,
+  location)`, `GetColor(item, level, quality)`, `ShouldDisplay(item,
+  equipLoc)`. Equippable items are limited to `DISPLAY_EQUIP_LOC` slots and
+  exclude cosmetic/decor items; numeric item levels are rounded from
+  `GetCurrentItemLevel(location)` / `GetDetailedItemLevelInfo(link)`.
+  Colors come from `C_Item.GetItemUpgradeInfo` track colors/names, then
+  season track thresholds, then the item quality color via `Data.QualityColor`.
+- **Badges**: `CreateBadge(target, opts)`, `UpdateBadge(label, target, level,
+  link, quality, opts)`, `HideBadge(label)`, `SetBadgePosition(...)`.
+  Positions are limited to `topLeft`, `topCenter`, `topRight`; native badges
+  use 11 px outlined text with a 3 px top/side inset and compact host item
+  buttons use 9 px (or 8 px for tiny icons) with 1–2 px insets so digits stay
+  inside the icon border and clear of bottom stack counts.
+- **Host item buttons**: `CreateItemButton:SetItem` automatically tracks the
+  button and overlays the item level on equippable items while
+  `gearlv.itemOverlay` is enabled; non-equippable items and disabled features
+  hide the badge.
+- **Native Blizzard buttons**: `ConfigureOverlay(opts)` installs guarded
+  `hooksecurefunc` hooks and refreshes bags/containers, banks, merchants,
+  auction house, mail/vault roots, guild bank and equipment flyouts; paper doll
+  slots are explicitly excluded (owned by `gearlv.slotOverlay`). Hooks skip
+  all mutations during combat and refresh again on `PLAYER_REGEN_ENABLED`.
+  `RefreshNativeOverlay()`, `RefreshCustomButtons()`, `GetNativeLabel(button)`
+  and `GetCustomLabel(button)` support runtime refresh and tests.
 
 ## Content component: `UI:CreateGroupedActionGrid(parent, opts)`
 

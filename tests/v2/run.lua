@@ -2629,6 +2629,52 @@ test("window move settings and live movement work", function()
     end
 end)
 
+test("window move creation defers while in combat", function()
+    local ns = hostNS
+    local lifecycle = ns.Lifecycle
+    local module = ns.Registry:GetModule("windowmove")
+    check(module ~= nil, "windowmove module missing")
+    local UI = ns.UI
+    local oldGlobal = rawget(_G, "SpellBookFrame")
+    local oldCombat = rawget(_G, "InCombatLockdown")
+    local frame = CreateFrame("Frame", "SpellBookFrame", _G.UIParent)
+    frame.IsProtected = function() return false end
+    rawset(_G, "SpellBookFrame", frame)
+    local function FindHandle()
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if child.scripts and type(child.scripts.OnMouseDown) == "function" then
+                return child
+            end
+        end
+        return nil
+    end
+    local ok, err = xpcall(function()
+        lifecycle:SetFeatureEnabled("windowmove", "windowmove.drag", false)
+        rawset(_G, "InCombatLockdown", function() return true end)
+        check(UI:CreateMoveHandle(frame, {}) == nil, "move handle creation must be skipped in combat")
+        check(lifecycle:SetFeatureEnabled("windowmove", "windowmove.drag", true) == true,
+            "enable windowmove in combat failed")
+        check(FindHandle() == nil, "move handle must not be created during combat")
+        check(not frame:IsMovable(), "frame must not become movable during combat")
+        check(ns.WindowMove.GetActiveState(frame) == nil, "frame must not attach during combat")
+        rawset(_G, "InCombatLockdown", oldCombat)
+        stub.FireEvent("PLAYER_REGEN_ENABLED")
+        check(FindHandle() ~= nil, "move handle should be created after combat")
+        check(frame:IsMovable() == true, "frame should become movable after combat")
+        check(lifecycle:SetFeatureEnabled("windowmove", "windowmove.drag", false) == true,
+            "disable windowmove after combat failed")
+    end, debug.traceback)
+    rawset(_G, "InCombatLockdown", oldCombat)
+    rawset(_G, "SpellBookFrame", oldGlobal)
+    pcall(lifecycle.SetFeatureEnabled, lifecycle, "windowmove", "windowmove.drag", false)
+    ns.Storage:ResetModuleSettings(module)
+    module.db.windowMove = nil
+    stub.FlushTimers()
+    if not ok then
+        error(err, 0)
+    end
+end)
+
 test("global reload monitor drives top-right reload icon", function()
     local ns = hostNS
     local UI = ns.UI
@@ -4245,6 +4291,10 @@ test("character preview panel follows character frame with gear enchant and sock
     checkEqual(headRow.slotText:GetText(), "头部", "head slot label")
     checkEqual(headRow.itemText:GetText(), "Test Helm", "head item name")
     checkEqual(headRow.levelText:GetText(), "610", "head rounded item level")
+    local headLevelR, headLevelG, headLevelB = headRow.levelText:GetTextColor()
+    check(math.abs(headLevelR - 230 / 255) < 0.001 and math.abs(headLevelG - 204 / 255) < 0.001
+        and math.abs(headLevelB - 128 / 255) < 0.001,
+        "gear preview row item level should use item level tier color")
     local levelPoint, _, _, levelX = headRow.levelText:GetPoint(1)
     local itemPoint, _, _, itemX = headRow.itemText:GetPoint(1)
     checkEqual(levelPoint, "LEFT", "head item level anchor point")
@@ -4381,6 +4431,325 @@ test("character preview panel follows character frame with gear enchant and sock
     _G.C_Item.GetItemQualityColor = oldGetQualityColor
     _G.UnitName, _G.UnitClass, _G.UnitLevel, _G.UnitExists = oldUnitName, oldUnitClass, oldUnitLevel, oldUnitExists
     stub.FlushTimers()
+end)
+
+test("item level badges cover character slots, native item buttons and host item buttons", function()
+    local ns = hostNS
+    local UI = ns.UI
+    local ItemLevel = UI.ItemLevel
+    check(ItemLevel ~= nil, "UI.ItemLevel helper missing")
+    local module = ns.Registry:GetModule("gearlv")
+    local itemFeature = module and module.featuresByID["gearlv.itemOverlay"]
+    local slotFeature = module and module.featuresByID["gearlv.slotOverlay"]
+    check(itemFeature ~= nil, "gearlv.itemOverlay feature missing")
+    check(slotFeature ~= nil, "gearlv.slotOverlay feature missing")
+    local function FindOption(feature, key)
+        for _, option in ipairs(feature.options or {}) do
+            if option.key == key then
+                return option
+            end
+        end
+        return nil
+    end
+    local itemPosition = FindOption(itemFeature, "position")
+    check(itemPosition ~= nil and itemPosition.type == "select", "item overlay position select missing")
+    checkEqual(itemPosition.default, "topCenter", "item overlay default position")
+    local positionChoices = {}
+    for _, choice in ipairs(itemPosition.choices or {}) do
+        positionChoices[choice.value] = choice.label
+    end
+    check(positionChoices.topLeft ~= nil and positionChoices.topCenter ~= nil
+        and positionChoices.topRight ~= nil, "item overlay top position choices missing")
+    checkEqual(#(itemPosition.choices or {}), 3, "output item overlay should offer only three top positions")
+    local slotPosition = FindOption(slotFeature, "position")
+    check(slotPosition ~= nil and slotPosition.type == "select", "slot overlay position select missing")
+    checkEqual(slotPosition.default, "topCenter", "slot overlay default position")
+    for _, key in ipairs({ "showBags", "showBank", "showMerchant", "showAuction", "showOther", "showFlyout" }) do
+        local option = FindOption(itemFeature, key)
+        check(option ~= nil and option.default == true, "item overlay category option missing: " .. key)
+    end
+
+    local savedGlobals = {}
+    local function SaveGlobal(key)
+        savedGlobals[key] = rawget(_G, key)
+    end
+    for _, key in ipairs({
+        "C_Item", "ContainerFrame1", "ContainerFrame1Item1", "ContainerFrame1Item2",
+        "CharacterHeadSlot", "SetItemButtonQuality", "GetInventoryItemLink", "ItemLocation",
+    }) do
+        SaveGlobal(key)
+    end
+    local savedFields = {}
+    local function SaveField(tbl, key)
+        savedFields[tbl] = savedFields[tbl] or {}
+        savedFields[tbl][key] = rawget(tbl, key)
+    end
+    for _, key in ipairs({
+        "GetItemInfo", "GetItemInfoInstant", "GetDetailedItemLevelInfo", "IsEquippableItem",
+        "IsCosmeticItem", "IsDecorItem", "GetItemUpgradeInfo", "GetItemLink",
+        "GetItemQualityColor", "GetItemQuality",
+    }) do
+        SaveField(_G.C_Item, key)
+    end
+
+    local wasItemEnabled = module.settings.enabled["gearlv.itemOverlay"] == true
+    local wasSlotEnabled = module.settings.enabled["gearlv.slotOverlay"] == true
+    local oldItemOptions = {}
+    for _, key in ipairs({ "position", "showBags" }) do
+        oldItemOptions[key] = module.settings.options["gearlv.itemOverlay"]
+            and module.settings.options["gearlv.itemOverlay"][key]
+    end
+    local oldSlotPosition = module.settings.options["gearlv.slotOverlay"]
+        and module.settings.options["gearlv.slotOverlay"].position
+    local lifecycle = ns.Lifecycle
+
+    local links = {
+        ["1001"] = "|cffa335ee|Hitem:1001::::::::80:::::::|h[Test Helm]|h|r",
+        ["2002"] = "|cffffffff|Hitem:2002::::::::80:::::::|h[Cloth Scrap]|h|r",
+    }
+    local function ItemID(value)
+        if type(value) == "number" then
+            return value
+        end
+        if type(value) == "string" then
+            return tonumber(value:match("item:(%d+)")) or tonumber(value)
+        end
+        return nil
+    end
+
+    local ok, err = xpcall(function()
+        _G.C_Item.GetItemInfo = function(item)
+            local id = ItemID(item)
+            if id == 1001 then
+                return "Test Helm", links["1001"], 4, 610, 80, "Armor", "Cloth", 1,
+                    "INVTYPE_CHEST", 134400, 0, 4, 0
+            elseif id == 2002 then
+                return "Cloth Scrap", links["2002"], 1, 1, 1, "Misc", "Misc", 20,
+                    "", 134400, 1, 15, 0
+            end
+            return nil
+        end
+        _G.C_Item.GetItemInfoInstant = function(item)
+            local id = ItemID(item)
+            if id == 1001 then
+                return 1001, "Armor", "Cloth", "INVTYPE_CHEST", 134400, 4, 0
+            elseif id == 2002 then
+                return 2002, "Misc", "Misc", "", 134400, 15, 0
+            end
+            return nil
+        end
+        _G.C_Item.IsEquippableItem = function(item)
+            return ItemID(item) == 1001
+        end
+        _G.C_Item.IsCosmeticItem = function() return false end
+        _G.C_Item.IsDecorItem = function() return false end
+        _G.C_Item.GetDetailedItemLevelInfo = function(item)
+            return ItemID(item) == 1001 and 610.4 or nil
+        end
+        _G.C_Item.GetItemUpgradeInfo = function(item)
+            if ItemID(item) == 1001 then
+                return { upgradeTrackName = "Myth" }
+            end
+            return nil
+        end
+        _G.C_Item.GetItemLink = function(location)
+            if type(location) == "table" and location.bagID == 0 and location.slot == 1 then
+                return links["1001"]
+            end
+            return nil
+        end
+        _G.C_Item.GetItemQualityColor = function(quality)
+            if quality == 4 then return 0.72, 0.38, 0.95, 1 end
+            return 1, 1, 1, 1
+        end
+        _G.C_Item.GetItemQuality = function(item)
+            return ItemID(item) == 1001 and 4 or 1
+        end
+        _G.SetItemButtonQuality = function() end
+
+        local container = CreateFrame("Frame", "ContainerFrame1", _G.UIParent)
+        container.bagID = 0
+        container:Show()
+        local function MakeNativeButton(name, itemID)
+            local button = CreateFrame("Button", name, container)
+            button:SetSize(36, 36)
+            button.GetObjectType = function() return "ItemButton" end
+            button.GetItemID = function() return itemID end
+            button:Show()
+            return button
+        end
+        local nativeButton = MakeNativeButton("ContainerFrame1Item1", 1001)
+        local nonEquipButton = MakeNativeButton("ContainerFrame1Item2", 2002)
+        container.itemButtons = { nativeButton, nonEquipButton }
+        _G.ContainerFrame1 = container
+
+        local slotButton = CreateFrame("Button", "CharacterHeadSlot", _G.UIParent)
+        slotButton:SetSize(36, 36)
+        slotButton.GetObjectType = function() return "Button" end
+        slotButton.GetID = function() return 1 end
+        _G.CharacterHeadSlot = slotButton
+        _G.GetInventoryItemLink = function(unit, slot)
+            if slot == 1 then
+                return links["1001"]
+            end
+            return nil
+        end
+
+        local customButton = UI:CreateItemButton(container, { size = 20, itemID = 1001 })
+        local customNonEquip = UI:CreateItemButton(container, { size = 20, itemID = 2002 })
+
+        check(lifecycle:SetFeatureEnabled("gearlv", "gearlv.itemOverlay", true) == true,
+            "enable item level overlay failed")
+        _G.SetItemButtonQuality(nativeButton, 4, 1001)
+        stub.FlushTimers()
+        local label = ItemLevel.GetNativeLabel(nativeButton)
+        check(label ~= nil, "native item badge missing")
+        check(label:IsShown(), "native item badge should be visible")
+        checkEqual(label:GetText(), "610", "native item badge text")
+        local point, _, _, x, y = label:GetPoint(1)
+        checkEqual(point, "TOP", "native item badge default point")
+        checkEqual(x, 0, "native item badge default x")
+        checkEqual(y, -3, "native item badge default top inset")
+        local _, fontSize, flags = label:GetFont()
+        checkEqual(fontSize, 11, "native item badge font size")
+        checkEqual(flags, "OUTLINE", "native item badge outline")
+        local r, g, b = label:GetTextColor()
+        check(math.abs(r - 230 / 255) < 0.001 and math.abs(g - 204 / 255) < 0.001
+            and math.abs(b - 128 / 255) < 0.001, "native item badge should use item level tier color")
+        check(ItemLevel.GetNativeLabel(nonEquipButton) == nil, "non-equippable item must not show item level")
+
+        local customLabel = ItemLevel.GetCustomLabel(customButton)
+        check(customLabel ~= nil and customLabel:IsShown(), "host item button badge missing")
+        checkEqual(customLabel:GetText(), "610", "host item button badge text")
+        local _, compactSize = customLabel:GetFont()
+        checkEqual(compactSize, 9, "compact host item badge font size")
+        check(ItemLevel.GetCustomLabel(customNonEquip) == nil,
+            "non-equippable host item must not show item level")
+
+        check(lifecycle:SetFeatureOption(module, itemFeature, "position", "topRight") == true,
+            "item overlay position update failed")
+        label = ItemLevel.GetNativeLabel(nativeButton)
+        local rightPoint, _, _, rightX, rightY = label:GetPoint(1)
+        checkEqual(rightPoint, "TOPRIGHT", "native item badge top-right point")
+        checkEqual(rightX, -3, "native item badge top-right x")
+        checkEqual(rightY, -3, "native item badge top-right y")
+        customLabel = ItemLevel.GetCustomLabel(customButton)
+        local customRightPoint, _, _, customRightX, customRightY = customLabel:GetPoint(1)
+        checkEqual(customRightPoint, "TOPRIGHT", "host item badge top-right point")
+        checkEqual(customRightX, -1, "compact host badge top-right x")
+        checkEqual(customRightY, -2, "compact host badge top-right y")
+
+        check(lifecycle:SetFeatureOption(module, itemFeature, "position", "topLeft") == true,
+            "item overlay top-left update failed")
+        label = ItemLevel.GetNativeLabel(nativeButton)
+        local leftPoint, _, _, leftX, leftY = label:GetPoint(1)
+        checkEqual(leftPoint, "TOPLEFT", "native item badge top-left point")
+        checkEqual(leftX, 3, "native item badge top-left x")
+        checkEqual(leftY, -3, "native item badge top-left y")
+
+        check(lifecycle:SetFeatureOption(module, itemFeature, "showBags", false) == true,
+            "item overlay category toggle failed")
+        label = ItemLevel.GetNativeLabel(nativeButton)
+        check(not label:IsShown(), "bag item badge should hide when bags are disabled")
+        check(lifecycle:SetFeatureOption(module, itemFeature, "showBags", true) == true,
+            "item overlay category restore failed")
+        label = ItemLevel.GetNativeLabel(nativeButton)
+        check(label:IsShown(), "bag item badge should return when bags are enabled")
+
+        _G.C_Item.GetItemUpgradeInfo = function() return nil end
+        local qr, qg, qb = ItemLevel.GetColor(links["1001"], 200, 4)
+        check(math.abs(qr - 0.72) < 0.001 and math.abs(qg - 0.38) < 0.001
+            and math.abs(qb - 0.95) < 0.001, "item level color should fall back to quality color")
+        _G.C_Item.GetItemUpgradeInfo = function(item)
+            if ItemID(item) == 1001 then
+                return { upgradeTrackName = "Myth" }
+            end
+            return nil
+        end
+
+        check(lifecycle:SetFeatureEnabled("gearlv", "gearlv.slotOverlay", true) == true,
+            "enable slot overlay failed")
+        local function FindSlotLabel()
+            for _, region in ipairs(slotButton.regions or {}) do
+                if region._type == "FontString" and region:GetText() == "610" then
+                    return region
+                end
+            end
+            return nil
+        end
+        local slotLabel = FindSlotLabel()
+        check(slotLabel ~= nil and slotLabel:IsShown(), "character slot item level badge missing")
+        local _, slotFontSize, slotFlags = slotLabel:GetFont()
+        checkEqual(slotFontSize, 11, "character slot badge font size")
+        checkEqual(slotFlags, "OUTLINE", "character slot badge outline")
+        local slotPoint, _, _, slotX, slotY = slotLabel:GetPoint(1)
+        checkEqual(slotPoint, "TOP", "character slot badge default point")
+        checkEqual(slotX, 0, "character slot badge default x")
+        checkEqual(slotY, -3, "character slot badge top inset")
+        local slotR, slotG, slotB = slotLabel:GetTextColor()
+        check(math.abs(slotR - 230 / 255) < 0.001 and math.abs(slotG - 204 / 255) < 0.001
+            and math.abs(slotB - 128 / 255) < 0.001, "character slot badge tier color")
+        check(lifecycle:SetFeatureOption(module, slotFeature, "position", "topLeft") == true,
+            "slot overlay position update failed")
+        slotLabel = FindSlotLabel()
+        local slotLeftPoint, _, _, slotLeftX, slotLeftY = slotLabel:GetPoint(1)
+        checkEqual(slotLeftPoint, "TOPLEFT", "character slot badge top-left point")
+        checkEqual(slotLeftX, 3, "character slot badge top-left x")
+        checkEqual(slotLeftY, -3, "character slot badge top-left y")
+        check(lifecycle:SetFeatureEnabled("gearlv", "gearlv.slotOverlay", false) == true,
+            "disable slot overlay failed")
+        check(not slotLabel:IsShown(), "character slot badge should hide when disabled")
+
+        check(lifecycle:SetFeatureEnabled("gearlv", "gearlv.itemOverlay", false) == true,
+            "disable item level overlay failed")
+        label = ItemLevel.GetNativeLabel(nativeButton)
+        check(not label:IsShown(), "native item badge should hide when feature is disabled")
+        customLabel = ItemLevel.GetCustomLabel(customButton)
+        check(not customLabel:IsShown(), "host item badge should hide when feature is disabled")
+    end, debug.traceback)
+
+    if not ok then
+        pcall(lifecycle.SetFeatureEnabled, lifecycle, "gearlv", "gearlv.itemOverlay", false)
+        pcall(lifecycle.SetFeatureEnabled, lifecycle, "gearlv", "gearlv.slotOverlay", false)
+    end
+    for _, key in ipairs({ "ContainerFrame1Item1", "ContainerFrame1Item2" }) do
+        rawset(_G, key, savedGlobals[key])
+    end
+    for key, value in pairs(savedGlobals) do
+        if key ~= "ContainerFrame1Item1" and key ~= "ContainerFrame1Item2" then
+            rawset(_G, key, value)
+        end
+    end
+    for tbl, fields in pairs(savedFields) do
+        for key, value in pairs(fields) do
+            rawset(tbl, key, value)
+        end
+    end
+    if itemFeature then
+        lifecycle:SetFeatureEnabled("gearlv", "gearlv.itemOverlay", wasItemEnabled)
+        if oldItemOptions.position ~= nil then
+            lifecycle:SetFeatureOption(module, itemFeature, "position", oldItemOptions.position)
+        else
+            lifecycle:SetFeatureOption(module, itemFeature, "position", "topCenter")
+        end
+        if oldItemOptions.showBags ~= nil then
+            lifecycle:SetFeatureOption(module, itemFeature, "showBags", oldItemOptions.showBags)
+        else
+            lifecycle:SetFeatureOption(module, itemFeature, "showBags", true)
+        end
+    end
+    if slotFeature then
+        lifecycle:SetFeatureEnabled("gearlv", "gearlv.slotOverlay", wasSlotEnabled)
+        if oldSlotPosition ~= nil then
+            lifecycle:SetFeatureOption(module, slotFeature, "position", oldSlotPosition)
+        else
+            lifecycle:SetFeatureOption(module, slotFeature, "position", "topCenter")
+        end
+    end
+    stub.FlushTimers()
+    if not ok then
+        error(err, 0)
+    end
 end)
 
 test("all module features enable and disable cleanly", function()

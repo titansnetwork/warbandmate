@@ -157,6 +157,9 @@ function UI:CreateItemButton(parent, opts)
             self._nativeTooltip = nil
         end
         self._tooltipText = item.link or item.name
+        if UI.ItemLevel then
+            UI.ItemLevel.TrackCustomButton(self, item, extra)
+        end
         return self
     end
     function button:SetCount(countValue)

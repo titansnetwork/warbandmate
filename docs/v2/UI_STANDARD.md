@@ -86,7 +86,8 @@ The complete standard catalog and opts-table API is in
   `CreatePetButton`/`CreateTransmogButton`, `CreateMoneyFrame`,
   `CreateProfessionRow`, `CreateRecipeRow`, `CreateLevelingBar`,
   `CreateGearPreviewPanel`; data resolvers/formatters live in
-  `UI.Data` and `UI:Format*`. Entity lists (characters, items, spells, toys,
+  `UI.Data` and `UI:Format*`; item level badges/colors and native/custom item
+  overlay resolution live in `UI.ItemLevel`. Entity lists (characters, items, spells, toys,
   mounts, pets, transmog, recipes) must reuse these rows instead of name-only
   labels.
 - Host UI owns raw `CreateFrame`/`CreateFontString` and `UI.Style` token access;
