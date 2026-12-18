@@ -1647,7 +1647,7 @@ function UI:CreateGearPreviewPanel(parent, opts)
     frame.portrait = portrait
     frame.portraitTexture = portrait.texture
 
-    local itemLevelBadge = self:CreatePanel(portrait, {
+    local levelBadge = self:CreatePanel(portrait, {
         width = 48,
         height = 14,
         point = "CENTER",
@@ -1657,12 +1657,12 @@ function UI:CreateGearPreviewPanel(parent, opts)
         y = 1,
         variant = "inset",
     })
-    if itemLevelBadge.SetFrameLevel then
+    if levelBadge.SetFrameLevel then
         local level = portrait.GetFrameLevel and portrait:GetFrameLevel() or 1
-        pcall(itemLevelBadge.SetFrameLevel, itemLevelBadge, level + 3)
+        pcall(levelBadge.SetFrameLevel, levelBadge, level + 3)
     end
-    frame.itemLevelBadge = itemLevelBadge
-    frame.levelText = self:CreateLabel(itemLevelBadge, {
+    frame.levelBadge = levelBadge
+    frame.levelText = self:CreateLabel(levelBadge, {
         kind = "value",
         text = "",
         point = "CENTER",
@@ -1688,6 +1688,17 @@ function UI:CreateGearPreviewPanel(parent, opts)
         x = 68,
         y = -28,
         width = 190,
+        wrap = false,
+    })
+    frame.itemLevelText = self:CreateLabel(frame, {
+        kind = "value",
+        text = "",
+        point = "TOPRIGHT",
+        relativePoint = "TOPRIGHT",
+        x = -14,
+        y = -11,
+        width = 80,
+        align = "right",
         wrap = false,
     })
     frame.headerDivider = self:CreateDivider(frame, {
@@ -1883,12 +1894,24 @@ function UI:CreateGearPreviewPanel(parent, opts)
         local subtitleColor = UI:GetColor(header.subtitleColor or "label")
         frame.subtitleText:SetTextColor(subtitleColor[1], subtitleColor[2], subtitleColor[3])
 
-        local levelText = Text(header.itemLevelText)
+        local levelText = Text(header.levelText)
         frame.levelText:SetText(levelText)
-        local levelColor = UI:GetColor(header.itemLevelColor or "accent")
+        local levelColor = UI:GetColor(header.levelColor or "accent")
         frame.levelText:SetTextColor(levelColor[1], levelColor[2], levelColor[3])
-        if frame.itemLevelBadge then
-            frame.itemLevelBadge:SetShown(levelText ~= "")
+        if frame.levelBadge then
+            frame.levelBadge:SetShown(levelText ~= "")
+        end
+
+        local itemLevelText = Text(header.itemLevelText)
+        frame.itemLevelText:SetText(itemLevelText)
+        local itemLevelColor = UI:GetColor(header.itemLevelColor or "accent")
+        frame.itemLevelText:SetTextColor(itemLevelColor[1], itemLevelColor[2], itemLevelColor[3])
+        local itemLevelTextWidth = math.ceil(UI:MeasureText(itemLevelText, "value") + 2)
+        frame.itemLevelText:SetWidth(math.max(0, itemLevelTextWidth))
+        if itemLevelText ~= "" then
+            frame.itemLevelText:Show()
+        else
+            frame.itemLevelText:Hide()
         end
 
         local fallbackIcon = header.portraitIcon or "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -2047,12 +2070,19 @@ function UI:CreateGearPreviewPanel(parent, opts)
         local nameWidth = math.ceil(UI:MeasureText(title, "bodyStrong"))
         local subtitleWidth = math.ceil(UI:MeasureText(subtitle, "secondary"))
         local headerWidth = 68 + math.max(nameWidth, subtitleWidth) + 14
+        if itemLevelTextWidth > 0 then
+            headerWidth = math.max(headerWidth, 68 + nameWidth + 12 + itemLevelTextWidth + 14)
+        end
         maxRowWidth = math.max(maxRowWidth, headerWidth - HORIZONTAL_PADDING)
         local panelWidth = math.max(MIN_PANEL_WIDTH, math.min(MAX_PANEL_WIDTH,
             math.floor(maxRowWidth + HORIZONTAL_PADDING + 0.5)))
         frame._rowHeight = rowHeight
         frame._panelWidth = panelWidth
         frame:SetSize(panelWidth, height)
+        local titleAvailable = panelWidth - 68 - 14
+            - (itemLevelTextWidth > 0 and (itemLevelTextWidth + 12) or 0)
+        frame.titleText:SetWidth(math.max(80, titleAvailable))
+        frame.subtitleText:SetWidth(math.max(80, panelWidth - 68 - 14))
         frame.headerDivider:ClearAllPoints()
         frame.headerDivider:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -70)
         frame.headerDivider:SetWidth(math.max(10, panelWidth - 24))

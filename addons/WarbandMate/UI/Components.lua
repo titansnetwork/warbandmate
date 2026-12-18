@@ -2,6 +2,20 @@ local addonName, ns = ...
 
 local UI = ns.UI
 
+local function InCombatBlocked()
+    return type(InCombatLockdown) == "function" and InCombatLockdown() and true or false
+end
+
+local function SafeSetVerticalScroll(scroll, value)
+    if not scroll or InCombatBlocked() then
+        return false
+    end
+    if type(scroll.SetVerticalScroll) ~= "function" then
+        return false
+    end
+    return pcall(scroll.SetVerticalScroll, scroll, value)
+end
+
 -- Standard GUI component library. All signatures use `(parent, opts)` tables
 -- and return native WoW frames/handles so business modules stay declarative.
 -- Visual tokens come exclusively from UI/Style.lua.
@@ -796,9 +810,12 @@ function UI:EnsureTooltipPanel()
         })
     end
     scroll:SetScript("OnMouseWheel", function(self, delta)
+        if InCombatBlocked() then
+            return
+        end
         local current = self:GetVerticalScroll() or 0
         local maxScroll = self:GetVerticalScrollRange() or 0
-        self:SetVerticalScroll(math.max(0, math.min(maxScroll, current - delta * 36)))
+        SafeSetVerticalScroll(self, math.max(0, math.min(maxScroll, current - delta * 36)))
         if self.UpdateScrollBar then
             self.UpdateScrollBar()
         end
@@ -877,7 +894,7 @@ function UI:HideStructuredTooltip(owner)
     if not owner or tooltipOwner == owner then
         panel:Hide()
         if panel.scroll then
-            panel.scroll:SetVerticalScroll(0)
+            SafeSetVerticalScroll(panel.scroll, 0)
         end
         tooltipOwner = nil
     end
@@ -1345,7 +1362,7 @@ function UI:ShowStructuredTooltip(owner, rawSpec)
     scroll._hideScrollBar = contentHeight <= visibleHeight + 0.5
     content:SetSize(math.max(80, width - 2), contentHeight)
     panel:SetSize(width, visibleHeight)
-    scroll:SetVerticalScroll(0)
+    SafeSetVerticalScroll(scroll, 0)
     AnchorTooltipPanel(panel, owner, width, visibleHeight)
     panel:Show()
     if scroll.UpdateScrollBar then
@@ -2689,7 +2706,7 @@ local function AttachSlimScrollBar(scroll, barParent, opts)
         if scroll._status and not scroll._statusRestored and range > 0 then
             local ratio = tonumber(scroll._status.scroll) or 0
             ratio = math.max(0, math.min(1, ratio))
-            scroll:SetVerticalScroll(range * ratio)
+            SafeSetVerticalScroll(scroll, range * ratio)
             scroll._statusRestored = true
         end
         local childHeight = 0
@@ -2705,7 +2722,7 @@ local function AttachSlimScrollBar(scroll, barParent, opts)
         if scroll._hideScrollBar or range <= 1
             or (viewHeight > 0 and childHeight > 0 and childHeight <= viewHeight + 1) then
             if scroll.SetVerticalScroll then
-                scroll:SetVerticalScroll(0)
+                SafeSetVerticalScroll(scroll, 0)
             end
             bar:Hide()
             return
@@ -2764,7 +2781,7 @@ local function AttachSlimScrollBar(scroll, barParent, opts)
     function scroll:SetScrollRatio(ratio)
         ratio = math.max(0, math.min(1, tonumber(ratio) or 0))
         local range = tonumber(self:GetVerticalScrollRange()) or 0
-        self:SetVerticalScroll(range * ratio)
+        SafeSetVerticalScroll(self, range * ratio)
         if self._status then
             self._status.scroll = ratio
         end
@@ -2820,7 +2837,7 @@ local function AttachSlimScrollBar(scroll, barParent, opts)
         local cursorY = (cy / scale) - (bar._dragOffset or 0)
         local offset = math.max(0, math.min(maxOffset, top - cursorY))
         local range = tonumber(scroll:GetVerticalScrollRange()) or 0
-        scroll:SetVerticalScroll(offset / maxOffset * range)
+        SafeSetVerticalScroll(scroll, offset / maxOffset * range)
         saveStatus()
         update()
     end
@@ -2859,7 +2876,7 @@ local function AttachSlimScrollBar(scroll, barParent, opts)
     scroll:SetScript("OnMouseWheel", function(self, delta)
         local current = self:GetVerticalScroll() or 0
         local maxScroll = self:GetVerticalScrollRange() or 0
-        self:SetVerticalScroll(math.max(0, math.min(maxScroll, current - delta * 48)))
+        SafeSetVerticalScroll(self, math.max(0, math.min(maxScroll, current - delta * 48)))
         saveStatus()
         update()
     end)
@@ -3721,7 +3738,7 @@ function UI:CreateDropdown(parent, opts)
             row._hovered = false
         end
         menu:SetHeight(visibleHeight)
-        scroll:SetVerticalScroll(0)
+        SafeSetVerticalScroll(scroll, 0)
         self._blocker:Show()
         menu:Show()
         if scroll.UpdateScrollBar then
@@ -3989,7 +4006,7 @@ function UI:CreateList(parent, opts)
         if scroll.SetScrollRatio then
             scroll:SetScrollRatio(restoreRatio)
         else
-            scroll:SetVerticalScroll(math.max(0, restoreRatio * (scroll:GetVerticalScrollRange() or 0)))
+            SafeSetVerticalScroll(scroll, math.max(0, restoreRatio * (scroll:GetVerticalScrollRange() or 0)))
         end
         if self.status then
             self.status.scroll = restoreRatio
@@ -4019,7 +4036,7 @@ function UI:CreateList(parent, opts)
         if scroll.SetScrollRatio then
             scroll:SetScrollRatio(0)
         else
-            scroll:SetVerticalScroll(0)
+            SafeSetVerticalScroll(scroll, 0)
         end
     end
     function list:Select(index)
@@ -4530,7 +4547,7 @@ function UI:CreateGroupedActionGrid(parent, opts)
         if scroll.SetScrollRatio then
             scroll:SetScrollRatio(restoreRatio)
         else
-            scroll:SetVerticalScroll(math.max(0, restoreRatio * (scroll:GetVerticalScrollRange() or 0)))
+            SafeSetVerticalScroll(scroll, math.max(0, restoreRatio * (scroll:GetVerticalScrollRange() or 0)))
         end
         if self.status then
             self.status.scroll = restoreRatio
@@ -4549,7 +4566,7 @@ function UI:CreateGroupedActionGrid(parent, opts)
         if scroll.SetScrollRatio then
             scroll:SetScrollRatio(0)
         else
-            scroll:SetVerticalScroll(0)
+            SafeSetVerticalScroll(scroll, 0)
         end
         if self.status then
             self.status.scroll = 0
@@ -5482,7 +5499,7 @@ function UI:CreateIconGrid(parent, opts)
         if scroll.SetScrollRatio then
             scroll:SetScrollRatio(restoreRatio)
         else
-            scroll:SetVerticalScroll(math.max(0, restoreRatio * (scroll:GetVerticalScrollRange() or 0)))
+            SafeSetVerticalScroll(scroll, math.max(0, restoreRatio * (scroll:GetVerticalScrollRange() or 0)))
         end
         if self.status then
             self.status.scroll = restoreRatio
@@ -5535,7 +5552,7 @@ function UI:CreateIconGrid(parent, opts)
         if scroll.SetScrollRatio then
             scroll:SetScrollRatio(0)
         else
-            scroll:SetVerticalScroll(0)
+            SafeSetVerticalScroll(scroll, 0)
         end
     end
     return grid

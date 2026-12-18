@@ -602,6 +602,56 @@ test("window opens first module and switches to settings", function()
     stub.FlushTimers()
 end)
 
+test("window and scroll mutations defer during combat", function()
+    local UI = hostNS.UI
+    local frame = UI:EnsureFrame()
+    local wasShown = frame:IsShown()
+    local oldTab = UI.activeTab
+    if not frame:IsShown() then
+        UI:Show()
+    end
+    check(frame:IsShown(), "window shown for combat test")
+    local otherId = oldTab == "chat" and "loot" or "chat"
+    local oldCombat = _G.InCombatLockdown
+    _G.InCombatLockdown = function() return true end
+    local ok, err = xpcall(function()
+        local close = frame.CloseButton or _G.WarbandMateFrameCloseButton
+        check(close ~= nil, "window close button missing")
+        stub.FireScript(close, "OnClick")
+        check(frame:IsShown(), "window hide should wait out combat")
+        check(UI:SelectTab(otherId) == true, "deferred SelectTab should succeed")
+        checkEqual(UI.activeTab, oldTab, "tab should not change in combat")
+        local parent = CreateFrame("Frame", nil, _G.UIParent)
+        local list = UI:CreateList(parent, { rowHeight = 24, rowWidth = 200, rightInset = 8 })
+        local entries = {}
+        for index = 1, 20 do
+            entries[index] = { name = "Row" .. index }
+        end
+        list:SetData(entries)
+        local scroll = list.scroll
+        local wheel = scroll:GetScript("OnMouseWheel")
+        check(type(wheel) == "function", "list wheel handler missing")
+        local before = scroll:GetVerticalScroll()
+        wheel(scroll, -12)
+        checkEqual(scroll:GetVerticalScroll(), before, "combat wheel should not mutate scroll")
+    end, debug.traceback)
+    _G.InCombatLockdown = oldCombat
+    stub.FireEvent("PLAYER_REGEN_ENABLED")
+    check(not frame:IsShown(), "deferred hide should apply after combat")
+    checkEqual(UI.activeTab, otherId, "deferred tab should apply after combat")
+    if oldTab then
+        UI:SelectTab(oldTab)
+    end
+    if wasShown then
+        UI:Show()
+    else
+        UI:Hide()
+    end
+    if not ok then
+        error(err, 0)
+    end
+end)
+
 test("all module views and settings pages build and refresh", function()
     local registry = hostNS.Registry
     local UI = hostNS.UI
@@ -4161,9 +4211,15 @@ test("character preview panel follows character frame with gear enchant and sock
     local previewSubtitle = panel.subtitleText:GetText()
     check(previewSubtitle:find("80", 1, true) ~= nil, "gear preview subtitle includes level")
     check(previewSubtitle:find("·", 1, true) == nil, "gear preview subtitle should not use level dot")
-    checkEqual(panel.levelText:GetText(), "625.0", "gear preview avatar item level")
-    check(panel.itemLevelBadge ~= nil and panel.itemLevelBadge:IsShown(), "gear preview item level badge missing")
-    check(panel.levelText:GetParent() == panel.itemLevelBadge, "item level should display directly on avatar badge")
+    checkEqual(panel.levelText:GetText(), "80", "gear preview avatar level number")
+    check(panel.levelBadge ~= nil and panel.levelBadge:IsShown(), "gear preview avatar level badge missing")
+    check(panel.levelText:GetParent() == panel.levelBadge, "level number should display directly on avatar badge")
+    check(panel.itemLevelText ~= nil and panel.itemLevelText:IsShown(), "gear preview header item level missing")
+    check(panel.itemLevelText:GetText():find("625.0", 1, true) ~= nil,
+        "gear preview header average item level")
+    local itemLevelPoint, _, itemLevelRelativePoint = panel.itemLevelText:GetPoint(1)
+    checkEqual(itemLevelPoint, "TOPRIGHT", "header item level anchor point")
+    checkEqual(itemLevelRelativePoint, "TOPRIGHT", "header item level relative point")
     check(panel.portrait ~= nil and panel.portrait.texture ~= nil
         and panel.portrait.ring ~= nil and panel.portrait.bg ~= nil, "circular portrait parts missing")
     check(panel.portrait.circular == true, "gear preview portrait should use circular mask")
@@ -4273,11 +4329,15 @@ test("character preview panel follows character frame with gear enchant and sock
     lifecycle:SetFeatureOption(module, feature, "showStatusIcons", true)
     lifecycle:SetFeatureOption(module, feature, "showItemLevel", false)
     checkEqual(headRow.levelText:GetText(), "", "item level option off should hide row item level")
-    checkEqual(panel.levelText:GetText(), "", "item level option off should hide header average")
-    check(not panel.itemLevelBadge:IsShown(), "item level option off should hide avatar item level badge")
+    checkEqual(panel.itemLevelText:GetText(), "", "item level option off should hide header average")
+    check(not panel.itemLevelText:IsShown(), "item level option off should hide header item level")
+    checkEqual(panel.levelText:GetText(), "80", "item level option off should keep avatar level")
+    check(panel.levelBadge:IsShown(), "item level option off should keep avatar level badge")
     lifecycle:SetFeatureOption(module, feature, "showItemLevel", true)
     checkEqual(headRow.levelText:GetText(), "610", "item level option restores row item level")
-    check(panel.itemLevelBadge:IsShown(), "item level option restores avatar item level badge")
+    check(panel.itemLevelText:IsShown(), "item level option restores header item level")
+    check(panel.itemLevelText:GetText():find("625.0", 1, true) ~= nil,
+        "item level option restores header average")
 
     _G.InspectFrame.unit = "target"
     _G.InspectFrame:Show()

@@ -13,6 +13,60 @@ UI.activeCategory = nil
 UI.tabPanels = {}
 UI.refreshQueued = false
 
+local function IsInCombat()
+    return type(InCombatLockdown) == "function" and InCombatLockdown() and true or false
+end
+
+local deferredCombat = {
+    visibility = nil,
+    tab = nil,
+    subtabModule = nil,
+    subtabKey = nil,
+    refresh = false,
+}
+local combatDeferToken = nil
+
+local function EnsureCombatDefer()
+    if combatDeferToken or not ns.Runtime then
+        return
+    end
+    combatDeferToken = ns.Runtime:RegisterEvent("PLAYER_REGEN_ENABLED", function()
+        local token = combatDeferToken
+        combatDeferToken = nil
+        if token then
+            ns.Runtime:UnregisterEvent(token)
+        end
+        if IsInCombat() then
+            return
+        end
+        local state = deferredCombat
+        local visibility = state.visibility
+        local tab = state.tab
+        local subtabModule = state.subtabModule
+        local subtabKey = state.subtabKey
+        local refresh = state.refresh
+        state.visibility = nil
+        state.tab = nil
+        state.subtabModule = nil
+        state.subtabKey = nil
+        state.refresh = false
+        if tab then
+            UI:SelectTab(tab)
+        end
+        if visibility == "show" then
+            UI:Show()
+        elseif visibility == "hide" then
+            UI:Hide()
+        end
+        if subtabModule and subtabKey then
+            UI:ShowModuleSubtab(subtabModule, subtabKey)
+        end
+        if refresh and UI.frame and UI.frame:IsShown() then
+            UI:Refresh()
+        end
+    end, "ui-defer")
+end
+
 local function CreateViewContext(module)
     local ctx = {
         module = module,
@@ -246,7 +300,7 @@ function UI:EnsureFrame()
     local close = frame.CloseButton or _G["WarbandMateFrameCloseButton"]
     if close and close.SetScript then
         close:SetScript("OnClick", function()
-            frame:Hide()
+            UI:Hide()
         end)
     end
 
@@ -692,6 +746,12 @@ function UI:ShowModuleSubtab(module, key)
     end
     module._lastSubtab = key
     module.activeSubtab = key
+    if IsInCombat() then
+        deferredCombat.subtabModule = module
+        deferredCombat.subtabKey = key
+        EnsureCombatDefer()
+        return
+    end
     for id, page in pairs(module._subtabFrames) do
         if id == key then
             page:Show()
@@ -756,6 +816,11 @@ function UI:SelectTab(id)
     if not module then
         return false
     end
+    if IsInCombat() then
+        deferredCombat.tab = id
+        EnsureCombatDefer()
+        return true
+    end
     self:EnsureFrame()
     UI:CloseActivePopup()
     UI:ClearFocus()
@@ -776,6 +841,11 @@ function UI:SelectTab(id)
 end
 
 function UI:Refresh()
+    if IsInCombat() then
+        deferredCombat.refresh = true
+        EnsureCombatDefer()
+        return
+    end
     if ns.Reload then
         ns.Reload:Evaluate()
     end
@@ -813,6 +883,11 @@ function UI:RequestRefresh()
 end
 
 function UI:Show()
+    if IsInCombat() then
+        deferredCombat.visibility = "show"
+        EnsureCombatDefer()
+        return
+    end
     local frame = self:EnsureFrame()
     if not self.activeTab then
         local modules = ns.Registry:GetModules()
@@ -827,6 +902,11 @@ function UI:Show()
 end
 
 function UI:Hide()
+    if IsInCombat() then
+        deferredCombat.visibility = "hide"
+        EnsureCombatDefer()
+        return
+    end
     if self.frame then
         self.frame:Hide()
     end
@@ -834,7 +914,7 @@ end
 
 function UI:Toggle()
     if self.frame and self.frame:IsShown() then
-        self.frame:Hide()
+        self:Hide()
     else
         self:Show()
     end
@@ -844,6 +924,12 @@ function UI:OpenTab(id)
     local module = ns.Registry:GetModule(id)
     if not module then
         return false
+    end
+    if IsInCombat() then
+        deferredCombat.tab = id
+        deferredCombat.visibility = "show"
+        EnsureCombatDefer()
+        return true
     end
     self:SelectTab(id)
     self.frame:Show()
@@ -856,6 +942,16 @@ function UI:OpenSettings(moduleId)
     local module = ns.Registry:GetModule(moduleId)
     if not module then
         return false
+    end
+    if IsInCombat() then
+        deferredCombat.tab = module.id
+        deferredCombat.visibility = "show"
+        if module.hasSettings then
+            deferredCombat.subtabModule = module
+            deferredCombat.subtabKey = module.id .. ".settings"
+        end
+        EnsureCombatDefer()
+        return true
     end
     self:OpenTab(module.id)
     if module.hasSettings then

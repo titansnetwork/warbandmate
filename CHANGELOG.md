@@ -2,6 +2,29 @@
 
 ## Unreleased - 2026-12-18
 
+### Gear preview avatar level / header item level + combat-safe UI mutations
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-18 23:29:58` and contained new
+  installed-version `ADDON_ACTION_BLOCKED` entries from combat UI actions
+  (`WarbandMateFrame:Hide()`, tab `Frame:Hide()`,
+  `ScrollFrame:SetVerticalScroll()`). Fixed in this update by deferring
+  visibility/tab/subtab/refresh mutations until `PLAYER_REGEN_ENABLED` and
+  wrapping scroll offset writes with a combat guard; added regression test.
+- **Gear preview header**: avatar badge now shows the character level number
+  (`83`) instead of item level; average item level is restored to the header
+  top-right (`平均物品等级: 131.2`) aligned with the character name, with
+  dynamic width measurement and panel-width reservation so it never clips;
+  level/spec/class subtitle continues without the dot separator.
+- **Tests & docs**: updated gear preview tests for avatar level/header item
+  level and item-level option hide/show; added combat deferral test for close
+  button, tab switch, and scroll wheel. `python scripts\check_v2.py` passes (63
+  Lua files) and `lua tests\v2\run.lua` reports 53/53 passed; updated
+  `docs/v2/COMPONENTS.md` and `docs/v2/LESSONS.md`.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261218-233629.zip`. Use `/reload` in game to apply, then
+  re-check the runtime log to confirm blocked entries are gone.
+
 ### Leveling HUD ETA wording and overlap protection
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

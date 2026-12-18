@@ -150,8 +150,9 @@ Host-owned visual shell for the character / inspect character preview panel.
 Creates a hidden dark panel (`surfacePanel` surface with `borderStrong` edge),
 circular class-colored masked portrait with dark inner ring, class icon
 fallback, header labels (class-colored name and localized level/spec/class
-subtitle without separator dots), an average item-level badge overlaid directly
-on the portrait (raw numeric value, hidden when item level is disabled),
+subtitle without separator dots), a level-number badge overlaid directly on the
+portrait, average item level in the top-right header aligned with the name
+(width-aware so it is never clipped, hidden when item level is disabled),
 hairline divider and 16 pooled slot rows. Each row has a centered slot badge,
 fixed-width right-aligned item level column with an 8 px gap before the
 quality-colored item name, pooled enchant/gem status buttons with structured
@@ -167,9 +168,10 @@ user-visible strings.
   match the available anchor height (minimum 280 px), adaptive panel width
   200–520 px, row height clamped to 10–28 px (default 424 px height yields
   ~20 px rows), 16 px bottom padding and persistent pooled status buttons.
-  - Header fields: `name`, `subtitle`, `nameColor`, `subtitleColor`,
-    `accentColor` (token or `{r,g,b}` class color), `portraitUnit`,
-    `portraitIcon`, `itemLevelText`, `itemLevelColor`.
+  - Header fields: `name`, `subtitle`, `levelText`, `levelColor`,
+    `nameColor`, `subtitleColor`, `accentColor` (token or `{r,g,b}` class
+    color), `portraitUnit`, `portraitIcon`, `itemLevelText`,
+    `itemLevelColor`.
   - Row fields: `slotID`, `slotLabel`, `unit`, `itemLink`, `itemName`,
     `itemColor` (quality color), `levelText`, `levelColor`, `statuses`
     (`{ kind = "enchant"|"gem", active, atlas, tooltip }` entries), `compare`
@@ -184,9 +186,10 @@ user-visible strings.
   status tooltip. Slot labels are centered horizontally and vertically inside
   their badge and use full Chinese slot names (`脚部`, `腕部`, `手部`, `手指`,
   `手指`, `饰品`, `饰品`). Exposed fields: `titleText`, `subtitleText`,
-  `levelText`, `itemLevelBadge`, `portrait`, `portraitTexture`, `headerBg`,
-  `headerDivider`, `rows` and each row's `slotText`, `levelText`, `itemText`,
-  `compareText`, `statusButtons`, `entry`, `itemLink`, `slotID`, `unit`.
+  `levelText`, `levelBadge`, `itemLevelText`, `portrait`, `portraitTexture`,
+  `headerBg`, `headerDivider`, `rows` and each row's `slotText`, `levelText`,
+  `itemText`, `compareText`, `statusButtons`, `entry`, `itemLink`, `slotID`,
+  `unit`.
 
 ## Content component: `UI:CreateGroupedActionGrid(parent, opts)`
 

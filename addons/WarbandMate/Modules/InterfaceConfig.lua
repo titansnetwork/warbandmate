@@ -853,7 +853,7 @@ local function GetGearUnitSubtitle(unit, localizedClass)
     elseif localizedClass and localizedClass ~= "" then
         parts[#parts + 1] = localizedClass
     end
-    return table.concat(parts, " ")
+    return table.concat(parts, " "), level and level > 0 and math.floor(level) or nil
 end
 
 local function GetGearUnitItemLevel(unit, rows)
@@ -964,9 +964,12 @@ local function BuildGearPreviewData(unit, isInspect, opts)
         rows[#rows + 1] = row
     end
     local itemLevel = GetGearUnitItemLevel(unit, rows)
+    local subtitle, level = GetGearUnitSubtitle(unit, localizedClass)
     local header = {
         name = name,
-        subtitle = GetGearUnitSubtitle(unit, localizedClass),
+        subtitle = subtitle,
+        levelText = level and string.format("%d", level) or "",
+        levelColor = "accent",
         nameColor = classColor,
         subtitleColor = classColor,
         accentColor = classColor,
@@ -974,7 +977,7 @@ local function BuildGearPreviewData(unit, isInspect, opts)
         portraitIcon = classIcon,
         itemLevelColor = "accent",
         itemLevelText = (opts.showItemLevel ~= false and itemLevel)
-            and string.format("%.1f", itemLevel) or "",
+            and string.format("%s: %.1f", T("Average Item Level", "平均物品等级"), itemLevel) or "",
     }
     return header, rows
 end
