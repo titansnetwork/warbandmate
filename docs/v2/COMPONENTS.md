@@ -62,12 +62,24 @@ to callers (`ns.T(en, zh)` / companion `ns.L`).
 - `Style.textFlags`: outline flags for host-owned outlined text
   (`levelingTitle = "THICKOUTLINE"`, `levelingText = "OUTLINE"`).
 - `Style.radii`: `xs=2`, `sm=2`, `md=2`, `lg=3`, `xl=4`, `control=2`,
-  `inset=2`, `card=3`, `tab=3`, `panel=3`.
+  `inset=2`, `card=4`, `tab=3`, `panel=3` (bordered data rows/cards use the
+  4 px card mask; compact controls/insets stay 2 px; tabs/panels 3 px).
 - `Style.effects`: `highlight` and `insetShadow` (1 px top highlight / inset
   shadow line alpha; legacy shadow/glow entries are zeroed and not rendered).
 - `Style.surfaceAssets`: 9-slice mask/border paths (`rounded` 2/3/4 px,
   `topRounded`, `roundedBorder`, `topBorder` for attached tabs matching the
   content panel's 1 px edge).
+- `Style.sizes`: compact controls stay native-adjacent (`buttonHeight=22`,
+  `inputHeight=22`, `sliderHeight=24`, `sliderButtonSize=20`, `sliderGap=4`,
+  `sliderValueWidth=30`, `sliderArrowWidth=5`, `sliderArrowHeight=8`), while
+  bordered data rows use roomier tokens (`rowHeightSingle=32`,
+  `rowPitchSingle=36`, `rowHeightDouble=42`, `rowPitchDouble=46`) and
+  dropdown menus use `dropdownArrowWidth=10`, `dropdownArrowHeight=7`,
+  `dropdownRowHeight=28`. Settings rows use `settingHeaderHeight=30`,
+  `settingRowHeight=30`, `settingRowCompact=28`, `settingRowSlider=34`;
+  card/tile/progress/leveling defaults are `cardWidth=288`, `cardHeight=48`,
+  `tile=40`, `progressPillHeight=18`, `levelingBarWidth=450`,
+  `levelingBarHeight=12`, `levelingHeight=64`.
 - `Style.spacing`: `contentWidth=948`, `windowTabTop=54`, `windowTabOverlap=1`,
   `windowPanelLeft=16`, `windowPanelRight=16`, `windowPanelTop=86`,
   `windowPanelBottom=16`, `windowContentPaddingX=20`,
@@ -252,8 +264,8 @@ and `emptyText` is shown when no entries remain.
   `macrotext2`) stay nil; `PostClick` invokes `opts.onRightClick(button, entry)`
   once on right-button release for favorite toggles; `opts.onUnavailableClick`
   runs on left-click of an unavailable card for localized feedback.
-- **Layout opts**: `variant="row"`, `columns=2`, `rowHeight=28`, `gapX=8`,
-  `gapY=4`, `headerHeight=22`, `sectionGap=10`, `leftPadding=0`,
+- **Layout opts**: `variant="row"`, `columns=2`, `rowHeight=32`, `gapX=8`,
+  `gapY=6`, `headerHeight=28`, `sectionGap=12`, `leftPadding=0`,
   `rightPadding=4`, `topPadding=4`, `width=900`, `emptyText`, `onBind`,
   `onRightClick`, `onUnavailableClick`. For a full-width 3-column icon card
   grid pass `variant="card", width=924, columns=3, rowHeight=58, gapX=12`,

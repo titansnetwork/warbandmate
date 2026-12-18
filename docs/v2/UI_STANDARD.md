@@ -53,9 +53,9 @@ Use `ns.UI.Style` and helper functions (`UI:StyleText(fs, kind)`,
 |---|---|
 | `Style.colors` | semantic text/status colors, `accent`, `accentText`, flat surface/border/fill tokens (`surface`, `surfacePanel`, `surfaceInset`, `surfaceHover`, `surfaceSelected`, `surfaceDanger`, `surfaceDangerPressed`, `tile`, `tileHover`, `border`, `borderStrong`, `borderFocus`, `windowEdge`, `windowSurface`, `progressTrack`, `levelingFillStart/End`, `levelingSheen`, `levelingCompleted`, `levelingCompletedStart/End`, `levelingPending`, `levelingRested`, `levelingRestedStart/End`, `scrollTrack`, `scrollThumb`, `scrollThumbHover`), three tab-state pairs (`tabIdle*`, `tabHover*`, `tabActive*`) all ending at `windowSurface`, one main button face with interaction pairs (`buttonTop/Bottom`, `buttonHover*`, `buttonPressed*`, `buttonSelected*`, `buttonDisabled*`, `buttonEdge*`), plus micro-gradient pairs reserved for compact indicators/fills (`sliderTrack`, `sliderFill`, `progressFill`, checkbox accent) |
 | `Style.fonts` | `pageTitle`, `sectionTitle`, `columnHeader`, `label`, `body`, `bodyStrong`, `value`, `secondary`, `emptyState`, `edit`, `levelingTitle`, `levelingText`; `Style.textFlags` holds outline flags (`levelingTitle`, `levelingText`) applied by `UI:StyleOutlinedText` |
-| `Style.spacing` | `contentWidth=948`, `windowTabTop=54`, `windowTabOverlap=1`, `windowPanelLeft=16`, `windowPanelRight=16`, `windowPanelTop=86`, `windowPanelBottom=16`, `windowContentPaddingX=20`, `windowContentPaddingTop=20`, `windowContentPaddingBottom=20`, `windowContentLeft=36`, `windowContentRight=36`, `windowContentTop=106`, `windowContentBottom=36`, `pageHeaderHeight=50`, `subtabOffset=50`, `subtabContentOffset=90`, `midGutter=24`, `scrollBarGutter=20`, `listRowHeight=24`, `optionIndent=24`, `optionRowGap=6`, `levelingBarTop=24`, `levelingTopTextOverlap=3`, `levelingBottomGap=8`, `levelingStatGap=10`, `levelingDefaultTop=24`, ... |
-| `Style.radii` | `xs=2`, `sm=2`, `md=2`, `lg=3`, `xl=4`, `control=2`, `inset=2`, `card=3`, `tab=3`, `panel=3` |
-| `Style.sizes` | `scrollBarWidth=5`, `scrollBarMinThumb=24`, `settingHeaderHeight=28`, `settingRowHeight=28`, `settingRowCompact=26`, `settingRowSlider=32`, `tabHeight=32`, `buttonHeight=22`, `inputHeight=22`, `sliderHeight=24`, `sliderButtonSize=20`, `sliderGap=4`, `sliderValueWidth=30`, `sliderArrowWidth=5`, `sliderArrowHeight=8`, `dropdownArrowWidth=7`, `dropdownArrowHeight=4`, `tile=40`, `levelingBarWidth=450`, `levelingBarHeight=12`, `levelingHeight=64` |
+| `Style.spacing` | `contentWidth=948`, `windowTabTop=54`, `windowTabOverlap=1`, `windowPanelLeft=16`, `windowPanelRight=16`, `windowPanelTop=86`, `windowPanelBottom=16`, `windowContentPaddingX=20`, `windowContentPaddingTop=20`, `windowContentPaddingBottom=20`, `windowContentLeft=36`, `windowContentRight=36`, `windowContentTop=106`, `windowContentBottom=36`, `pageHeaderHeight=50`, `subtabOffset=50`, `subtabContentOffset=90`, `midGutter=24`, `scrollBarGutter=20`, `listRowHeight=32`, `listRowPitch=36`, `listRowHeightDouble=42`, `listRowPitchDouble=46`, `optionIndent=24`, `optionRowGap=6`, `levelingBarTop=24`, `levelingTopTextOverlap=3`, `levelingBottomGap=8`, `levelingStatGap=10`, `levelingDefaultTop=24`, ... |
+| `Style.radii` | `xs=2`, `sm=2`, `md=2`, `lg=3`, `xl=4`, `control=2`, `inset=2`, `card=4`, `tab=3`, `panel=3` |
+| `Style.sizes` | `scrollBarWidth=5`, `scrollBarMinThumb=24`, `settingHeaderHeight=30`, `settingRowHeight=30`, `settingRowCompact=28`, `settingRowSlider=34`, `tabHeight=32`, `buttonHeight=22`, `inputHeight=22`, `sliderHeight=24`, `sliderButtonSize=20`, `sliderGap=4`, `sliderValueWidth=30`, `sliderArrowWidth=5`, `sliderArrowHeight=8`, `rowHeightSingle=32`, `rowPitchSingle=36`, `rowHeightDouble=42`, `rowPitchDouble=46`, `dropdownArrowWidth=10`, `dropdownArrowHeight=7`, `dropdownRowHeight=28`, `tile=40`, `levelingBarWidth=450`, `levelingBarHeight=12`, `levelingHeight=64` |
 | `Style.effects` | `highlight` (1 px top inner highlight line), `insetShadow` (1 px recessed top shadow line); legacy glow/shadow entries remain zeroed for compatibility and are not rendered |
 | `Style.surfaceAssets` | restrained 9-slice mask/border templates (`ui_round_2/3/4.tga`, `ui_round_top_3.tga`, `ui_round_3_border.tga`, `ui_round_top_3_border.tga`) |
 | `Style.popupAlpha` | `0.96` |
@@ -120,7 +120,7 @@ frames on every refresh when `SetText`/`SetData` suffices.
   controls. The renderer disables/dims them while the parent is off and ignores
   callbacks until the parent is re-enabled.
 - Compact system-setting rows (default): every row is a single-line
-  `CreateSettingRow` (feature 28, option 26, slider 32, group header 28) with a
+  `CreateSettingRow` (feature 30, option 28, slider 34, group header 30) with a
   subtle bottom hairline (`UI:CreateSettingDivider`) and `rowHover` highlight.
   Group headers add the same hairline at their bottom boundary so following
   rows read as separated both above and below, with symmetric 7 px text
@@ -254,24 +254,30 @@ frames on every refresh when `SetText`/`SetData` suffices.
 - **Visual polish baseline**: single-line labels in rows/dropdowns disable word
   wrap (`CharacterRow`, dropdown value, feature/option titles); row meta widths
   are derived from remaining space so they cannot collide with or wrap into the
-  right-hand label. Page headers use a 26 px title-to-description offset
+  right-hand label. Bordered data rows/cards share the 4 px rounded mask
+  (`radii.card=4`) with roomier single/two-line heights (32/42 px, list pitch
+  36/46 px), and grouped action-grid rows also default to 32 px with 6 px row
+  gaps, 28 px section headers and 12 px section gaps so embedded card rows are
+  no longer cramped. Page headers use a 26 px title-to-description offset
   (`pageHeaderHeight=50`, `subtabOffset=50`, `subtabContentOffset=90`) so the
   description no longer crowds the page title. Checkboxes default to 20 px with
-  a restrained 2 px inset body, 2 px accent fill and checkmark. Sliders expose a
-  20 px left-arrow button, a 4 px gradient track/fill with 10×16 thumb
-  (hover-brightened), a 20 px right-arrow button (5×8 arrow textures with press
-  travel), and a tightened 30 px borderless numeric readout with no unit
-  (`sliderGap=4`); inputs/dropdowns use 2 px flat inset surfaces with a 1 px top
-  inset shadow line and a flat 1 px gold focus border (no glow). Slim scrollbars
-  are 5 px wide with 2 px rounded flat track/thumb, a 24 px minimum thumb,
-  subtle hover/drag colors, and are anchored to the scroll frame's own vertical
-  bounds so they follow re-anchored lists/pages. Dropdowns show an explicit
-  value label plus a compact 7×4 px triangle texture arrow (down/up flip, muted
-  → text → accent) whose color and border reflect open/hover/disabled state;
-  menus use 3 px corners and a flat strong border without shadow/glow. Buttons,
-  cards, tiles, badges and tooltips share the same 2-3 px radius, flat 1 px
-  borders and 1 px highlight/inset-shadow lines. The About “last error” block is
-  wrapped in an inset card instead of raw colored text.
+  a restrained 2 px inset body, 2 px accent fill, checkmark and 6 px label gap;
+  inputs/search boxes use aligned 8 px text insets and flat inset surfaces.
+  Sliders expose a 20 px left-arrow button, a 4 px gradient track/fill with
+  10×16 thumb (hover-brightened), a 20 px right-arrow button (5×8 arrow textures
+  with press travel), and a tightened 30 px borderless numeric readout with no
+  unit (`sliderGap=4`); inputs/dropdowns use 2 px flat inset surfaces with a
+  1 px top inset shadow line and a flat 1 px gold focus border (no glow). Slim
+  scrollbars are 5 px wide with 2 px rounded flat track/thumb, a 24 px minimum
+  thumb, subtle hover/drag colors, and are anchored to the scroll frame's own
+  vertical bounds so they follow re-anchored lists/pages. Dropdowns show an
+  explicit value label inset 10 px plus a legible 10×7 px triangle texture arrow
+  (down/up flip, muted → text → accent) with a 3 px gap before the arrow; menus
+  use 3 px corners, 4 px inner padding, 28 px rows and a flat strong border
+  without shadow/glow. Buttons use 10 px label padding, cards/rows use 4 px
+  radii, compact controls/panels/tiles/badges/tooltips keep restrained 2-3 px
+  radii, flat 1 px borders and 1 px highlight/inset-shadow lines. The About
+  “last error” block is wrapped in an inset card instead of raw colored text.
 - **Profiles integration**: profile operations emit observable hooks via
   `ns.ProfileHooks` (`saved`, `applied`, `copied`, `deleted`, `backupCreated`,
   `backupRestored`, `backupDeleted`, `imported`, `reset`); automatic backup

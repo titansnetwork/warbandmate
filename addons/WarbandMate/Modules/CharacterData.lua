@@ -1474,7 +1474,7 @@ local function BuildCharactersView()
             state.listHolder = listHolder
 
             local listView = UI:CreateList(listHolder, {
-                rowHeight = 32,
+                rowHeight = 36,
                 rowWidth = 448,
                 rightInset = 20,
                 emptyText = ns.T("No characters match these filters.", "没有符合筛选条件的角色。"),
@@ -1491,7 +1491,7 @@ local function BuildCharactersView()
                     if not row.character then
                         row.character = UI:CreateCharacterRow(row, {
                             width = 448,
-                            height = 28,
+                            height = 32,
                             x = 0,
                             y = -2,
                             nameWidth = 118,
@@ -2288,7 +2288,7 @@ local function BuildWeeklyView()
             state.listHolder = tableHolder
 
             local weeklyList = UI:CreateList(tableHolder, {
-                rowHeight = 28,
+                rowHeight = 36,
                 rowWidth = 436,
                 rightInset = 20,
                 emptyText = ns.T("No weekly records yet. Click Refresh Snapshot to record the current character.",
@@ -2305,9 +2305,9 @@ local function BuildWeeklyView()
                     if not row.character then
                         row.character = UI:CreateCharacterRow(row, {
                             width = 436,
-                            height = 26,
+                            height = 32,
                             x = 0,
-                            y = -1,
+                            y = -2,
                             showLevel = false,
                             showRealm = false,
                             showItemLevel = false,
@@ -2579,7 +2579,7 @@ local function BuildGoldView()
             state.listHolder = listHolder
 
             local listView = UI:CreateList(listHolder, {
-                rowHeight = 28,
+                rowHeight = 36,
                 rowWidth = 436,
                 rightInset = 20,
                 emptyText = ns.T("No gold records yet. Log in or click Refresh to record the current character.",
@@ -2591,9 +2591,9 @@ local function BuildGoldView()
                     if not row.character then
                         row.character = UI:CreateCharacterRow(row, {
                             width = 436,
-                            height = 26,
+                            height = 32,
                             x = 0,
-                            y = -1,
+                            y = -2,
                             showLevel = false,
                             showRealm = false,
                             showItemLevel = false,

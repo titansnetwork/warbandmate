@@ -482,7 +482,7 @@ function UI:CreateCollectionRow(parent, opts)
     opts = opts or {}
     local kind = COLLECTION_KIND_ALIASES[opts.kind or "item"] or "item"
     local width = opts.width or 440
-    local height = opts.height or 28
+    local height = opts.height or UI.Style.sizes.rowHeightSingle or 32
     local rightWidth = opts.rightWidth or 96
     local nameWidth = math.min(opts.nameWidth or math.floor(width * 0.42),
         math.max(80, width - rightWidth - 120))
@@ -772,7 +772,9 @@ function UI:CreateCharacterRow(parent, opts)
     opts = opts or {}
     local twoLine = opts.twoLine and true or false
     local width = opts.width or 440
-    local height = opts.height or (twoLine and 38 or 28)
+    local height = opts.height or (twoLine
+        and (UI.Style.sizes.rowHeightDouble or 42)
+        or (UI.Style.sizes.rowHeightSingle or 32))
     local rightWidth = opts.rightWidth or 90
     local nameWidth = math.min(opts.nameWidth or math.floor(width * 0.42),
         math.max(80, width - rightWidth - 100))
@@ -796,7 +798,7 @@ function UI:CreateCharacterRow(parent, opts)
     classIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     classIcon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
     if twoLine then
-        classIcon:SetPoint("TOPLEFT", 8, -5)
+        classIcon:SetPoint("TOPLEFT", 8, -7)
     else
         classIcon:SetPoint("LEFT", 8, 0)
     end
@@ -810,7 +812,7 @@ function UI:CreateCharacterRow(parent, opts)
             kind = "bodyStrong",
             point = "TOPLEFT",
             x = 30,
-            y = -5,
+            y = -7,
             width = lineNameWidth,
             wrap = false,
         })
@@ -818,7 +820,7 @@ function UI:CreateCharacterRow(parent, opts)
             kind = "secondary",
             point = "TOPLEFT",
             x = 30,
-            y = -21,
+            y = -23,
             width = math.max(60, width - 38),
             wrap = false,
             color = "muted",
@@ -827,7 +829,7 @@ function UI:CreateCharacterRow(parent, opts)
             kind = "secondary",
             point = "TOPRIGHT",
             x = -8,
-            y = -6,
+            y = -8,
             width = rightWidth,
             align = "right",
             wrap = false,
@@ -971,7 +973,7 @@ end
 function UI:CreateProfessionRow(parent, opts)
     opts = opts or {}
     local width = opts.width or 300
-    local height = opts.height or 28
+    local height = opts.height or UI.Style.sizes.rowHeightSingle or 32
     local row = UI:CreateCard(parent, {
         width = width,
         height = height,
@@ -1021,7 +1023,7 @@ end
 function UI:CreateRecipeRow(parent, opts)
     opts = opts or {}
     local width = opts.width or 456
-    local height = opts.height or 26
+    local height = opts.height or UI.Style.sizes.rowHeightSingle or 32
     local row = UI:CreateCard(parent, {
         width = width,
         height = height,

@@ -300,7 +300,7 @@ local function BuildWorkspace(panel, ctx, profId)
         else
             emptyText = ns.T("No records yet.", "还没有记录。")
         end
-        local rowHeight = col.kind == "records" and 38 or (col.kind == "skills" and 30 or 28)
+        local rowHeight = col.kind == "records" and 46 or 36
         local list = UI:CreateList(listHolder, {
             rowHeight = rowHeight,
             rowWidth = 280,
@@ -314,7 +314,7 @@ local function BuildWorkspace(panel, ctx, profId)
                     if not row.characterRow then
                         row.characterRow = UI:CreateCharacterRow(row, {
                             width = 280,
-                            height = 26,
+                            height = 32,
                             x = 0,
                             y = -2,
                             showLevel = false,
@@ -346,9 +346,9 @@ local function BuildWorkspace(panel, ctx, profId)
                     if not row.recipeRow then
                         row.recipeRow = UI:CreateRecipeRow(row, {
                             width = 280,
-                            height = 26,
+                            height = 32,
                             x = 0,
-                            y = -1,
+                            y = -2,
                         })
                     end
                     if entry then
@@ -364,9 +364,9 @@ local function BuildWorkspace(panel, ctx, profId)
                     if not row.characterRow then
                         row.characterRow = UI:CreateCharacterRow(row, {
                             width = 280,
-                            height = 36,
+                            height = 42,
                             x = 0,
-                            y = -1,
+                            y = -2,
                             twoLine = true,
                             showLevel = false,
                             showRealm = false,

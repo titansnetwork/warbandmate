@@ -2,6 +2,41 @@
 
 ## Unreleased - 2026-12-18
 
+### Data-list row breathing room, enlarged dropdown arrows and component spacing audit
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was still `2026-12-18 23:51:00` and only held
+  earlier pre-fix blocked entries (`CreateMoveHandle`, `WarbandMateFrame:Hide`,
+  `Frame:Hide`, `ScrollFrame:SetVerticalScroll`) from older loaded builds that
+  were already fixed in prior updates; no new installed-version error types
+  appeared. Re-check the log after `/reload` in game.
+- **Bordered data rows**: increased the shared card radius to 4 px via
+  `Style.radii.card = 4` (using the existing `ui_round_4.tga` mask) and raised
+  bordered row defaults to 32 px single-line / 42 px two-line with 36/46 px list
+  pitch. Updated `CreateCollectionRow`, `CreateCharacterRow`,
+  `CreateProfessionRow` and `CreateRecipeRow` defaults/two-line alignment, and
+  aligned embedded rows in Cooking recipes, Professions columns, CharacterData
+  character/weekly/gold lists and Ledger character summary with 2 px top/bottom
+  insets inside the roomier list rows.
+- **Dropdowns**: enlarged the down/up triangle texture from 7×4 to 10×7 px,
+  moved the value label to a 10 px inset with a safe right-side gap, and made
+  menu rows 28 px high with 4 px inner menu padding, 10 px label insets and a
+  3 px dropdown-to-menu gap.
+- **Other component audit**: setting rows now use 30 px feature/header rows,
+  28 px option rows and 34 px slider rows (header title re-centered at y -9);
+  buttons use 10 px label padding; checkbox labels sit 6 px from the box; input
+  text/hints use aligned 8/9 px insets; grouped action grids default to 32 px
+  rows, 6 px row gaps, 28 px section headers and 12 px section gaps; tables use
+  a 26 px header and 8 px column padding.
+- **Tests & docs**: added assertions for the 4 px row/card mask, new business
+  row defaults, enlarged dropdown arrow token and 28 px menu rows;
+  `python scripts\check_v2.py` passes (64 Lua files) and
+  `lua tests\v2\run.lua` reports 55/55 passed; updated
+  `docs/v2/UI_STANDARD.md` and `docs/v2/COMPONENTS.md`.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-002648.zip`. Use `/reload` in game to apply, then
+  re-check the runtime log.
+
 ### Waypoint in-world navigation cursor effect + `showInGameNavigation` CVar fix
 
 - **Root cause**: the client account config

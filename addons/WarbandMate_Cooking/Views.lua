@@ -501,9 +501,9 @@ function Views.CreateRecipes(parent, ctx)
         if not row.recipeRow then
             row.recipeRow = UI:CreateRecipeRow(row, {
                 width = 900,
-                height = 24,
+                height = 32,
                 x = 0,
-                y = -1,
+                y = -2,
             })
         end
         if type(entry) ~= "table" then
@@ -541,7 +541,7 @@ function Views.CreateRecipes(parent, ctx)
     })
 
     local list = UI:CreateList(listHolder, {
-        rowHeight = 26,
+        rowHeight = 36,
         rowWidth = 900,
         emptyText = L.EMPTY_NO_DATA,
         onBind = BindRecipeRow,

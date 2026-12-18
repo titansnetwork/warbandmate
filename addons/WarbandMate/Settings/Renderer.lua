@@ -503,7 +503,7 @@ function Renderer:RenderModule(container, module)
                 kind = "sectionTitle",
                 text = control.name or "",
                 x = leftPad + 4,
-                y = y - 7,
+                y = y - 9,
                 width = width - leftPad - rightPad - 8,
                 align = "left",
                 wrap = false,

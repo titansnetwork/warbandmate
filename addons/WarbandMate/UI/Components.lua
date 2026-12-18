@@ -1505,7 +1505,7 @@ function UI:CreateSettingRow(parent, opts)
     opts = opts or {}
     local row = CreateFrame("Frame", opts.name, parent)
     local width = opts.width or self.Style.spacing.contentWidth or 900
-    local height = opts.height or self.Style.sizes.settingRowHeight or 28
+    local height = opts.height or self.Style.sizes.settingRowHeight or 30
     row:SetSize(width, height)
     if opts.x or opts.y then
         row:SetPoint(opts.point or "TOPLEFT", opts.relativeTo or parent,
@@ -1921,9 +1921,9 @@ function UI:CreateButton(parent, opts)
             local text = self._text or ""
             if text ~= "" then
                 icon:ClearAllPoints()
-                icon:SetPoint("LEFT", self, "LEFT", 7, pressY)
-                label:SetPoint("LEFT", self, "LEFT", 7 + self._iconSize + 4, pressY)
-                label:SetPoint("RIGHT", self, "RIGHT", -6, pressY)
+                icon:SetPoint("LEFT", self, "LEFT", 9, pressY)
+                label:SetPoint("LEFT", self, "LEFT", 9 + self._iconSize + 5, pressY)
+                label:SetPoint("RIGHT", self, "RIGHT", -9, pressY)
                 label:SetJustifyH("LEFT")
             else
                 icon:ClearAllPoints()
@@ -1932,8 +1932,8 @@ function UI:CreateButton(parent, opts)
                 label:SetText("")
             end
         else
-            label:SetPoint("LEFT", self, "LEFT", 8, pressY)
-            label:SetPoint("RIGHT", self, "RIGHT", -8, pressY)
+            label:SetPoint("LEFT", self, "LEFT", 10, pressY)
+            label:SetPoint("RIGHT", self, "RIGHT", -10, pressY)
             label:SetJustifyH("CENTER")
         end
     end
@@ -2231,7 +2231,7 @@ function UI:CreateCheckbox(parent, opts)
             text = opts.text,
             point = "LEFT",
             relativePoint = "RIGHT",
-            x = 4,
+            x = 6,
             y = -1,
             width = opts.labelWidth,
             wrap = false,
@@ -2289,7 +2289,7 @@ function UI:CreateInput(parent, opts)
         innerShadow = 1,
     })
     edit:SetAutoFocus(opts.autoFocus and true or false)
-    edit:SetTextInsets(7, 7, 0, 0)
+    edit:SetTextInsets(8, 8, 0, 0)
     if edit.SetFontObject then
         edit:SetFontObject(self.Style.fonts.edit)
     end
@@ -2328,7 +2328,7 @@ function UI:CreateInput(parent, opts)
             text = opts.placeholder,
             point = "LEFT",
             relativePoint = "LEFT",
-            x = 8,
+            x = 9,
             y = 0,
         })
         self:StyleText(hint, "muted")
@@ -3505,20 +3505,20 @@ function UI:CreateDropdown(parent, opts)
         text = "",
         point = "LEFT",
         relativePoint = "LEFT",
-        x = 8,
+        x = 10,
         y = 0,
-        width = math.max(20, width - 28),
+        width = math.max(20, width - 32),
         wrap = false,
     })
     self:StyleText(dropdown.label, "text")
-    -- Small antialiased triangle texture instead of a large font glyph; stays
-    -- optically aligned with the 22-24 px control center.
-    local arrowWidth = self.Style.sizes.dropdownArrowWidth or 7
-    local arrowHeight = self.Style.sizes.dropdownArrowHeight or 4
+    -- Small antialiased triangle texture instead of a large font glyph; sized
+    -- to stay legible and optically centered in the compact control height.
+    local arrowWidth = self.Style.sizes.dropdownArrowWidth or 10
+    local arrowHeight = self.Style.sizes.dropdownArrowHeight or 7
     local arrow = dropdown:CreateTexture(nil, "ARTWORK")
     arrow:SetTexture("Interface\\AddOns\\WarbandMate\\media\\ui_dropdown_arrow.tga")
     arrow:SetSize(arrowWidth, arrowHeight)
-    arrow:SetPoint("RIGHT", dropdown, "RIGHT", -8, 0)
+    arrow:SetPoint("RIGHT", dropdown, "RIGHT", -9, 0)
     if arrow.SetTexCoord then
         arrow:SetTexCoord(0, 1, 0, 1)
     end
@@ -3640,20 +3640,21 @@ function UI:CreateDropdown(parent, opts)
         if menuWidth <= 0 then
             menuWidth = width
         end
-        local rowHeight = 24
-        local contentHeight = #items * rowHeight + 4
-        local visibleHeight = math.min(contentHeight, maxHeight + 4)
+        local rowHeight = UI.Style.sizes.dropdownRowHeight or 28
+        local menuPadding = 4
+        local contentHeight = #items * rowHeight + menuPadding * 2
+        local visibleHeight = math.min(contentHeight, maxHeight + menuPadding * 2)
         menu:SetWidth(menuWidth)
         menu:SetHeight(visibleHeight)
         menu:ClearAllPoints()
-        menu:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -2)
+        menu:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -3)
         local scroll = menu.scroll
         local content = menu.content
         scroll:ClearAllPoints()
         scroll:SetPoint("TOPLEFT", menu, "TOPLEFT", 0, 0)
         scroll:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -14, 0)
         content:SetSize(math.max(80, menuWidth - 18), contentHeight)
-        local columnWidth = math.max(60, menuWidth - 22)
+        local columnWidth = math.max(60, menuWidth - 26)
         for index, item in ipairs(items) do
             local row = menu.rows[index]
             if not row then
@@ -3666,8 +3667,8 @@ function UI:CreateDropdown(parent, opts)
                     highlight = 0,
                 })
                 row.label = row:CreateFontString(nil, "OVERLAY", UI.Style.fonts.body)
-                row.label:SetPoint("LEFT", 8, 0)
-                row.label:SetPoint("RIGHT", -8, 0)
+                row.label:SetPoint("LEFT", 10, 0)
+                row.label:SetPoint("RIGHT", -10, 0)
                 row.label:SetJustifyH("LEFT")
                 row:HookScript("OnEnter", function(clicked)
                     clicked._hovered = true
@@ -3730,7 +3731,7 @@ function UI:CreateDropdown(parent, opts)
                 UI:SetGlow(row, nil)
             end
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", content, "TOPLEFT", 2, -2 - (index - 1) * rowHeight)
+            row:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -menuPadding - (index - 1) * rowHeight)
             row:SetWidth(columnWidth)
             row:Show()
         end
@@ -4433,11 +4434,11 @@ function UI:CreateGroupedActionGrid(parent, opts)
         content = child,
         variant = opts.variant or "row",
         columns = math.max(1, tonumber(opts.columns) or 2),
-        rowHeight = tonumber(opts.rowHeight) or 28,
+        rowHeight = tonumber(opts.rowHeight) or self.Style.sizes.rowHeightSingle or 32,
         gapX = tonumber(opts.gapX) or 8,
-        gapY = tonumber(opts.gapY) or 5,
-        headerHeight = tonumber(opts.headerHeight) or 24,
-        sectionGap = tonumber(opts.sectionGap) or 10,
+        gapY = tonumber(opts.gapY) or 6,
+        headerHeight = tonumber(opts.headerHeight) or 28,
+        sectionGap = tonumber(opts.sectionGap) or 12,
         leftPadding = tonumber(opts.leftPadding) or 0,
         rightPadding = tonumber(opts.rightPadding) or 0,
         topPadding = tonumber(opts.topPadding) or 4,
@@ -4588,7 +4589,7 @@ function UI:CreateTable(parent, opts)
     local header = CreateFrame("Frame", nil, parent)
     header:SetPoint("TOPLEFT", 0, 0)
     header:SetPoint("TOPRIGHT", -self.Style.sizes.scrollGutter or -20, 0)
-    header:SetHeight(22)
+    header:SetHeight(26)
     local headerBg = self:CreatePanel(header, {
         variant = "inset", anchor = {
             { "TOPLEFT", header, "TOPLEFT", 0, 0 },
@@ -4601,7 +4602,7 @@ function UI:CreateTable(parent, opts)
         totalWidth = totalWidth + (column.width or 120)
     end
     local listHolder = CreateFrame("Frame", nil, parent)
-    listHolder:SetPoint("TOPLEFT", 0, -26)
+    listHolder:SetPoint("TOPLEFT", 0, -30)
     listHolder:SetPoint("BOTTOMRIGHT", 0, 0)
     local list = self:CreateList(listHolder, {
         rowHeight = rowHeight,
@@ -4614,9 +4615,9 @@ function UI:CreateTable(parent, opts)
                     if not row._cells then row._cells = {} end
                     cell = self:CreateLabel(row, {
                         kind = column.kind or "body",
-                        x = column._x or 6,
+                        x = column._x or 8,
                         y = (-rowHeight / 2) + 7,
-                        width = (column.width or 120) - 12,
+                        width = (column.width or 120) - 16,
                         align = column.align or "left",
                     })
                     row._cells = row._cells or {}
@@ -4640,7 +4641,7 @@ function UI:CreateTable(parent, opts)
     -- absolute column layout
     local x = 0
     for _, column in ipairs(columns) do
-        column._x = x + (column.padding or 6)
+        column._x = x + (column.padding or 8)
     end
     local sortRows = table.sort
     local table = {
@@ -4684,10 +4685,10 @@ function UI:CreateTable(parent, opts)
             local button = header._headerButtons[index]
             if not button then
                 button = CreateFrame("Button", nil, header)
-                button:SetHeight(22)
+                button:SetHeight(26)
                 button.label = button:CreateFontString(nil, "ARTWORK", UI.Style.fonts.columnHeader)
-                button.label:SetPoint("LEFT", 6, 0)
-                button.label:SetPoint("RIGHT", -6, 0)
+                button.label:SetPoint("LEFT", 8, 0)
+                button.label:SetPoint("RIGHT", -8, 0)
                 button.label:SetJustifyH(AlignJustify(column.align))
                 UI:StyleText(button.label, "header")
                 button:SetScript("OnClick", function()

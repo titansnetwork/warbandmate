@@ -2372,7 +2372,7 @@ local function CreateSummaryView(panel)
         variant = "transparent",
     })
     local charList = UI:CreateList(charHolder, {
-        rowHeight = 26,
+        rowHeight = 36,
         rowWidth = 432,
         rightInset = 18,
         emptyText = ns.T("No character records yet.", "还没有角色记录。"),
@@ -2383,9 +2383,9 @@ local function CreateSummaryView(panel)
             if not row.character then
                 row.character = UI:CreateCharacterRow(row, {
                     width = 432,
-                    height = 24,
+                    height = 32,
                     x = 0,
-                    y = -1,
+                    y = -2,
                     showLevel = false,
                     showRealm = false,
                     showItemLevel = false,

@@ -399,9 +399,11 @@ test("settings option sync, control polish and window content bounds", function(
     check(type(mode.dropdown.arrow.texture) == "string"
         and mode.dropdown.arrow.texture:find("ui_dropdown_arrow.tga", 1, true) ~= nil,
         "dropdown arrow texture present")
-    check(mode.dropdown.arrow:GetWidth() == (UI.Style.sizes.dropdownArrowWidth or 7)
-        and mode.dropdown.arrow:GetHeight() == (UI.Style.sizes.dropdownArrowHeight or 4),
-        "dropdown arrow should be a compact 7x4 texture, not a large font glyph")
+    check(mode.dropdown.arrow:GetWidth() == (UI.Style.sizes.dropdownArrowWidth or 10)
+        and mode.dropdown.arrow:GetHeight() == (UI.Style.sizes.dropdownArrowHeight or 7)
+        and (UI.Style.sizes.dropdownArrowWidth or 0) >= 9
+        and (UI.Style.sizes.dropdownArrowHeight or 0) >= 6,
+        "dropdown arrow should be a legible enlarged triangle texture, not a tiny glyph")
 
     local count = ctrl.byKey["chat.copy.count"]
     check(count ~= nil and count.slider ~= nil, "slider option entry missing")
@@ -965,8 +967,9 @@ test("standard GUI components and business components work", function()
     local parent = CreateFrame("Frame", nil, _G.UIParent)
     parent:SetSize(948, 520)
 
-    check((UI.Style.radii.panel or 99) <= 3 and (UI.Style.radii.control or 99) <= 2,
-        "restrained radii: panels/cards <=3 px and controls <=2 px")
+    check((UI.Style.radii.panel or 99) <= 3 and (UI.Style.radii.control or 99) <= 2
+        and (UI.Style.radii.card or 0) == 4,
+        "restrained radii: panels <=3 px, bordered cards/rows 4 px and controls <=2 px")
     local panel = UI:CreatePanel(parent, { width = 400, height = 200, variant = "inset" })
     check(panel ~= nil, "CreatePanel failed")
     local panelSurface = panel._wmSurface
@@ -1204,6 +1207,18 @@ test("standard GUI components and business components work", function()
     local card = UI:CreateCard(parent, { width = 200, height = 48, selected = true })
     card:SetSelected(false)
     check(card._state == "normal", "card state reset failed")
+    check(type(card._wmSurface.fill.texture) == "string"
+        and card._wmSurface.fill.texture:find("ui_round_4.tga", 1, true) ~= nil,
+        "bordered cards should use the 4 px rounded mask")
+    local charHeightRow = UI:CreateCharacterRow(parent, { width = 440 })
+    checkEqual(charHeightRow:GetHeight(), UI.Style.sizes.rowHeightSingle or 32,
+        "bordered character rows should use the roomier single-line height")
+    check(type(charHeightRow._wmSurface.fill.texture) == "string"
+        and charHeightRow._wmSurface.fill.texture:find("ui_round_4.tga", 1, true) ~= nil,
+        "bordered business rows should use the 4 px rounded mask")
+    local twoLineHeightRow = UI:CreateCharacterRow(parent, { width = 440, twoLine = true })
+    checkEqual(twoLineHeightRow:GetHeight(), UI.Style.sizes.rowHeightDouble or 42,
+        "two-line bordered rows should use the taller double-line height")
     local progress = UI:CreateProgressBar(parent, { width = 200, height = 14 })
     progress:SetValue(0.5, "50%")
     check(progress.label:GetText() == "50%", "progress text failed")
@@ -2967,7 +2982,9 @@ test("dropdown supports scrolling, disabled items, popup focus and row cleanup",
     check(dropdown._blocker ~= nil and dropdown._blocker:GetFrameStrata() == "FULLSCREEN",
         "dropdown blocker above the main window strata")
     checkEqual(menu.rows[2]._disabled, true, "disabled item flag")
-    check(menu:GetHeight() <= 52, "dropdown max height respected")
+    check(menu:GetHeight() <= 56, "dropdown max height respected with 4 px menu padding")
+    checkEqual(menu.rows[1]:GetHeight(), UI.Style.sizes.dropdownRowHeight or 28,
+        "dropdown menu rows use the roomier menu row height")
     check(menu.scroll ~= nil and menu.content:GetHeight() > menu:GetHeight(), "dropdown content scrollable")
     menu.rows[2]:GetScript("OnClick")(menu.rows[2])
     checkEqual(#changes, 0, "disabled dropdown item must not select")
@@ -3949,10 +3966,17 @@ test("business components unify character and collection rows", function()
     local container = CreateFrame("Frame", nil, _G.UIParent)
     local charRow = UI:CreateCharacterRow(container, {
         width = 436,
-        height = 26,
         showLevel = false,
         showGold = false,
     })
+    checkEqual(charRow:GetHeight(), UI.Style.sizes.rowHeightSingle or 32,
+        "character row default height uses token")
+    local collectionDefault = UI:CreateCollectionRow(container, { kind = "item", width = 400 })
+    checkEqual(collectionDefault:GetHeight(), UI.Style.sizes.rowHeightSingle or 32,
+        "collection row default height uses token")
+    local recipeDefault = UI:CreateRecipeRow(container, { width = 456 })
+    checkEqual(recipeDefault:GetHeight(), UI.Style.sizes.rowHeightSingle or 32,
+        "recipe row default height uses token")
     charRow:SetCharacter({
         name = "Tester",
         class = "Warrior",
