@@ -2,6 +2,33 @@
 
 ## Unreleased - 2026-12-18
 
+### Waypoint in-world navigation cursor effect + `showInGameNavigation` CVar fix
+
+- **Root cause**: the client account config
+  (`WTF/Account/<account>/config-gm13-cache.wtf`) had
+  `SET showInGameNavigation "0"`. WoW's native in-world navigation
+  arrow/3D waypoint marker is hidden when this CVar is off, so setting and
+  super-tracking the native user waypoint from `waypoint.nativePin` produced
+  no visible in-world cursor/arrow effect.
+- **Fix**: `WarbandMate_Waypoint/Views.lua` now reads the original
+  `showInGameNavigation` value and forces it to `1` while the native
+  navigation-pin feature is active/tracking (including re-asserting it when
+  tracking), then restores the original value on feature deactivate/cleanup.
+  Uses `C_CVar.GetCVar/SetCVar` with `GetCVar/SetCVar` fallback and weak-keyed
+  per-context restore state.
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was still `2026-12-18 23:51:00` and only held
+  earlier pre-fix blocked entries from the previous loaded build (no new
+  error types). Re-check the log after `/reload` with this build.
+- **Tests & docs**: extended the waypoint companion migration test to verify
+  enabling `waypoint.nativePin` sets `showInGameNavigation` to `1` and
+  disabling restores `0`; `python scripts\check_v2.py` passes (64 Lua files)
+  and `lua tests\v2\run.lua` reports 55/55 passed; added the CVar lesson to
+  `docs/v2/LESSONS.md`.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-001953.zip`. Use `/reload` in game to apply, then
+  re-check the runtime log.
+
 ### Item level badges for items + slot overlay position and tier colors
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

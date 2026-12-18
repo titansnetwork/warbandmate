@@ -766,6 +766,23 @@ test("waypoint companion rebinds SavedVariables and migrates legacy pins", funct
     check(_G.C_SuperTrack.IsSuperTrackingUserWaypoint() == true, "native waypoint should be super tracked")
     check(wpns.Waypoint.IsNativePinShown(data.waypoints[1]) == true, "native pin status should match")
 
+    local oldCVar = _G.__cvars.showInGameNavigation
+    local wasPinEnabled = mod.settings.enabled["waypoint.nativePin"]
+    ns.Lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", false)
+    _G.__cvars.showInGameNavigation = "0"
+    check(ns.Lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", true) == true,
+        "enable native navigation pin feature failed")
+    checkEqual(_G.__cvars.showInGameNavigation, "1",
+        "native waypoint feature should enable showInGameNavigation CVar")
+    check(ns.Lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", false) == true,
+        "disable native navigation pin feature failed")
+    checkEqual(_G.__cvars.showInGameNavigation, "0",
+        "disabling native waypoint feature should restore showInGameNavigation CVar")
+    ns.Lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", wasPinEnabled == true)
+    if oldCVar ~= nil then
+        _G.__cvars.showInGameNavigation = oldCVar
+    end
+
     _G.C_Map.ClearUserWaypoint()
     _G.C_SuperTrack.SetSuperTrackedUserWaypoint(false)
     _G.WarbandMate_WaypointDB = originalDB

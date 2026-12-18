@@ -59,6 +59,7 @@
 - 处理可能为 secret 的值前先判断 `issecretvalue`，避免战斗中比较/算术报错。
 - 不在战斗中修改受保护安全属性；不在原生 Blizzard 帧上覆写脚本，使用 `HookScript`/只读回调。
 - **战斗中不给新加载的 Blizzard 帧附加覆盖层**：`ADDON_LOADED` 可能在副本战斗中因 `LoadAddOn` 触发；即便帧的 `IsProtected()` 返回 false，`CreateMoveHandle` 给其创建/锚定子帧仍可能报 `UNKNOWN() blocked`。统一在 `CreateMoveHandle` 战斗中返回 `nil`，并让 `WindowMove` 在 `InCombatLockdown()` 时延迟所有挂载/拖拽/缩放/恢复/重置操作，待 `PLAYER_REGEN_ENABLED` 再同步。
+- **路标原生导航光标依赖 `showInGameNavigation` CVar**：只调用 `C_Map.SetUserWaypoint` + `C_SuperTrack.SetSuperTrackedUserWaypoint(true)` 时，若账号配置 `showInGameNavigation "0"`，世界内方向箭头/3D 路径点不会显示（只剩地图/小地图图钉，甚至看起来无任何效果）。启用路标导航功能时应临时把该 CVar 设为 `1`，并在停用/清理时恢复原值；WaypointUI 等插件也是同样做法。
 - 每次改动前先读取最新运行时日志，区分“已安装版本的历史遗留日志”和“本次新增错误”；部署后要求 `/reload` 并再次检查日志。
 
 ## 6. 测试与验证

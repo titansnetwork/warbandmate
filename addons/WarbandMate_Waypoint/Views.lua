@@ -65,6 +65,83 @@ local function Clamp01(value)
     return number
 end
 
+local navCVarOriginal = setmetatable({}, { __mode = "k" })
+
+local function ReadNavigationCVar()
+    local value
+    if C_CVar and type(C_CVar.GetCVar) == "function" then
+        local ok, result = pcall(C_CVar.GetCVar, "showInGameNavigation")
+        if ok then
+            value = result
+        end
+    end
+    if value == nil and type(GetCVar) == "function" then
+        local ok, result = pcall(GetCVar, "showInGameNavigation")
+        if ok then
+            value = result
+        end
+    end
+    if type(value) == "boolean" then
+        return value and "1" or "0"
+    elseif type(value) == "number" then
+        return tostring(value)
+    elseif type(value) == "string" then
+        return value
+    end
+    return nil
+end
+
+local function WriteNavigationCVar(value)
+    local text = tostring(value or "1")
+    if C_CVar and type(C_CVar.SetCVar) == "function" then
+        local ok, result = pcall(C_CVar.SetCVar, "showInGameNavigation", text)
+        if ok and result ~= false then
+            return true
+        end
+    end
+    if type(SetCVar) == "function" then
+        local ok, result = pcall(SetCVar, "showInGameNavigation", text)
+        if ok and result ~= false then
+            return true
+        end
+    end
+    return false
+end
+
+-- The native in-world navigation arrow / 3D waypoint marker is controlled by
+-- the showInGameNavigation CVar. Setting a user waypoint and super-tracking it
+-- has no visible in-world cursor effect while that CVar is "0", so keep it
+-- enabled while the navigation pin feature is active and restore it afterwards.
+local function EnsureNavigationCVar(ctx)
+    if not ctx then
+        return
+    end
+    if navCVarOriginal[ctx] == nil then
+        local current = ReadNavigationCVar()
+        if current == nil then
+            return
+        end
+        navCVarOriginal[ctx] = current
+    end
+    if ReadNavigationCVar() ~= "1" then
+        WriteNavigationCVar("1")
+    end
+end
+
+local function RestoreNavigationCVar(ctx)
+    if not ctx then
+        return
+    end
+    local original = navCVarOriginal[ctx]
+    if original == nil then
+        return
+    end
+    navCVarOriginal[ctx] = nil
+    if original ~= "1" then
+        WriteNavigationCVar(original)
+    end
+end
+
 local function EnsureData(module)
     if type(module) ~= "table" then
         return nil
@@ -418,6 +495,7 @@ local function TrackWaypoint(ctx, waypoint, silent)
     end
     data.trackedId = waypoint.id
     if NativePinEnabled(module) then
+        EnsureNavigationCVar(ctx)
         local ok, reason = SetNativePin(waypoint)
         if not ok then
             ctx:Print(PinFailureMessage(reason))
@@ -442,10 +520,17 @@ local function ApplyTrackedPin(ctx)
     if not NativePinEnabled(module) then
         return true
     end
+    EnsureNavigationCVar(ctx)
     return SetNativePin(waypoint)
 end
 
 function Views.ActivateNativePin(ctx)
+    EnsureNavigationCVar(ctx)
+    if ctx and type(ctx.AddCleanup) == "function" then
+        ctx:AddCleanup(function()
+            RestoreNavigationCVar(ctx)
+        end)
+    end
     local function apply()
         if ctx and type(ctx.IsActive) == "function" and not ctx:IsActive() then
             return
@@ -459,6 +544,7 @@ function Views.ActivateNativePin(ctx)
 end
 
 function Views.DeactivateNativePin(ctx)
+    RestoreNavigationCVar(ctx)
     ClearNativePin()
 end
 
