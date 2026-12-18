@@ -1,0 +1,16 @@
+## Interface: 120107
+## Title: WarbandMate · Leveling
+## Title-zhCN: WarbandMate · 升级
+## Notes: Leveling progress tracking and level-up history.
+## Notes-zhCN: 升级进度统计与升级履历记录。
+## Author: Jason
+## Version: 2.0.0
+## LoadSavedVariablesFirst: 1
+## SavedVariables: WarbandMate_LevelingDB
+## Dependencies: WarbandMate
+## Category: Character Advancement
+## Category-zhCN: 角色发展
+
+Localization.lua
+Views.lua
+Manifest.lua

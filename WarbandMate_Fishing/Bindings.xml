@@ -1,8 +1,0 @@
-<Bindings>
-	<Binding name="WARBANDMATE_FISHING_CAST" category="WARBANDMATE_FISHING">
-		WarbandMate_Fishing_OnKey()
-	</Binding>
-	<Binding name="WARBANDMATE_FISHING_INTERACT" category="WARBANDMATE_FISHING">
-		WarbandMate_Fishing_OnInteractKey()
-	</Binding>
-</Bindings>

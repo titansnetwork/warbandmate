@@ -1,0 +1,1602 @@
+# Changelog
+
+## Unreleased - 2026-12-18
+
+### Gear preview panel detail polish
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-18 21:45:50` and still contained
+  historical old-build StatsPanel/Chat/Teleport/`list:bind` entries. No new
+  error types were introduced; the headless suite records zero runtime errors.
+- **Slot labels**: updated Chinese equipment slot names to full official-style
+  labels (`脚部`, `腕部`, `手部`, `手指`, `手指`, `饰品`, `饰品`) and centered
+  the slot text horizontally/vertically inside its badge; label width now
+  measures the `label` font and fills the badge.
+- **Item level spacing**: widened the row item-level-to-item-name gap from 3 px
+  to 8 px (`ROW_LEVEL_GAP`), updating name layout, status icon position and
+  panel width calculations.
+- **Circular avatar with direct item level**: replaced the square framed
+  portrait with a circular masked avatar using `TempPortraitAlphaMask`
+  (class-colored ring, inset dark backdrop, circular portrait texture) and
+  moved the numeric average item level into a badge overlaid directly on the
+  circular portrait; removed the clipped `平均物品等级: ...` header text. The
+  badge hides when the item-level option is disabled.
+- **Subtitle**: removed the middle dot after the level (`等级 83 惩戒 圣骑士`).
+- **Tests**: updated the gear preview regression test for slot names/centering,
+  8 px item-name spacing, circular portrait masks, avatar item-level badge and
+  hidden badge when item level is off, and dot-free subtitle. Also extended
+  `tests/v2/stub.lua` with mask texture and justification getter/setter
+  support. `python scripts\check_v2.py` passes (63 Lua files) and
+  `lua tests\v2\run.lua` reports 52/52 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261218-215312.zip`. Use `/reload` in game to apply.
+
+### Leveling HUD bottom-row spacing and font consistency
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-18 21:40:58` and still contained
+  historical old-build StatsPanel/Chat/Teleport/`list:bind` entries. No new
+  error types were introduced; the headless suite records zero runtime errors.
+- **Bottom row label spacing**: Chinese ETA formats now render `预计升级33分钟`
+  / `预计升级--` with no space after `预计升级`; the Host leveling bar uses a
+  zero label gap for Chinese (`labelGap = 0`) so `已完成4%` and `双倍98.1%`
+  render without gaps, while English keeps its normal 5 px word spacing
+  (overridable via `opts.labelGap`).
+- **Uniform bottom font**: all five bottom HUD texts (`etaText`,
+  `completedLabel`, `completedValue`, `restedLabel`, `restedValue`) explicitly
+  use the same `levelingText` (`GameFontNormal` + `OUTLINE`) style as the top
+  XP/percent row; tests assert matching font object, size, outline, and zero
+  label gap.
+- **Tests**: `python scripts\check_v2.py` passes (63 Lua files) and
+  `lua tests\v2\run.lua` reports 52/52 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261218-214819.zip`. Use `/reload` in game to apply.
+
+### Native GameTooltip previews for items, toys, mounts, pets, spells and recipes
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-18 21:24:37` from the previously
+  loaded build and still contained historical old-build StatsPanel/Chat/
+  Teleport/`list:bind` entries. Current source guards those paths and the
+  headless suite records zero runtime errors.
+- **Host tooltip dispatch (`UI/Components.lua`)**: extended `UI:AttachTooltip`
+  to accept native GameTooltip specs (`{ native = { kind, id, ... } }` or direct
+  `kind` + ID fields) in addition to structured settings/status specs. Native
+  previews show immediately on hover (explicit `delay` overrides) and dispatch
+  native setters through `GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")`:
+  - items/transmog -> `SetItemByID` then `SetHyperlink`;
+  - toys -> `SetToyByItemID` then item/link fallback;
+  - spells -> `SetSpellByID` then spell link fallback;
+  - mounts -> `SetMountBySpellID` (resolving `spellID` via descriptor,
+    `C_MountJournal.GetMountInfoByID`, or `UI.Data.Mount`) then spell/item
+    fallback;
+  - pets -> `SetCompanionPet(petGUID)` (supplied GUID or resolved owned species
+    GUID from `C_PetJournal.GetPetInfoByIndex`) then item/link fallback, with a
+    guarded native `SetText`/`AddLine` journal source/description fallback;
+  - recipes -> `SetRecipeResultItem` then spell/item fallback.
+  All setters are `pcall`-guarded, check line/return success, and fall back to a
+  native `GameTooltip:SetText` title (plus pet description/source) if no entity
+  setter succeeds. Added `UI:ShowNativeTooltip`/`UI:HideNativeTooltip` with
+  owner-aware cleanup so stale `OnLeave` never hides a newer hover's tooltip;
+  structured settings tooltips remain unchanged.
+- **Business components (`UI/Business.lua`, `UI/Data.lua`)**: `CreateItemButton`,
+  `CreateSpellButton`, `CreateToyButton`, `CreateMountButton`,
+  `CreatePetButton`, `CreateTransmogButton`, `CreateCollectionRow` and
+  `CreateRecipeRow` now attach native preview metadata (`_nativeTooltip`) from
+  their resolved data while keeping getters, `_tooltipText` and explicit
+  `opts.tooltip` overrides. Row reuse clears stale native previews when no ID is
+  bound. `Data.Pet` now caches journal `sourceText`/`description` for the native
+  pet fallback.
+- **Teleport companion (`WarbandMate_Teleport/Views.lua`)**: card tooltips now
+  use direct native preview specs `{ kind = entry.kind, id = entry.id, name =
+  entry.name }` instead of the custom structured title/preview/status panel, so
+  hovering a teleport card behaves like hovering the real item/toy/spell.
+- **Cooking (`WarbandMate_Cooking/Views.lua`)**: recipe rows pass their recipe
+  ID through to `SetRecipe` so recipe result previews can use native
+  `SetRecipeResultItem` dispatch.
+- **Tests & docs**: extended `tests/v2/stub.lua` GameTooltip methods
+  (`SetOwner`/`GetOwner`/`IsOwned`, `SetItemByID`, `SetHyperlink`,
+  `SetToyByItemID`, `SetMountBySpellID`, `SetSpellByID`, `SetCompanionPet`,
+  `SetRecipeResultItem`, call logging and hide cleanup); updated Teleport tests
+  for native hover dispatch and added a regression covering all business button
+  kinds, collection row delegation, stale-row clearing, setter fallback,
+  adjacent-hover ownership, explicit custom tooltip override and native text
+  fallback. Updated `docs/v2/COMPONENTS.md`, `docs/v2/CONTRACT.md` and
+  `docs/v2/UI_STANDARD.md`. `python scripts\check_v2.py` passes (63 Lua files)
+  and `lua tests\v2\run.lua` reports 52/52 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261218-214450.zip`. Use `/reload` in game to apply.
+
+### Stats panel detail appearance settings
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-18 21:24:37` from the previously
+  loaded build and still contained historical old-build StatsPanel/Teleport/
+  Chat/`list:bind` entries. Current `StatsPanel` secret-number reads remain
+  guarded and the headless suite records zero runtime errors.
+- **New `statspanel.show` options** (all live via `applyOption` refresh):
+  - `backgroundOpacity` (`背景不透明度`, 0–100%, default 100% = current look):
+    scales only the panel background fill, border and top highlight alpha;
+    text stays solid and unaffected. At 0% the background and border fully
+    hide while labels/values remain readable.
+  - `rowSpacing` (`行距`, 10–32 px, default 16): vertical spacing between
+    attribute rows.
+  - `groupSpacing` (`分组间距`, 0–16 px, default 2): extra gap between the
+    item-level, primary and secondary groups.
+  - `horizontalPadding` (`水平内边距`, 4–20 px, default 10): left/right edge
+    padding for labels and values.
+  - `verticalPadding` (`垂直内边距`, 2–20 px, default 8): top/bottom panel
+    padding; panel height recalculates automatically.
+  - Renamed the existing whole-panel `opacity` label/description to
+    `整体不透明度 / Overall opacity` to distinguish it from background-only
+    opacity.
+- **Tests**: added `stats panel appearance settings control background opacity
+  and spacing` covering option schema/defaults, fill/border alpha scaling,
+  text-color preservation, interaction with overall opacity, 0% background
+  hiding/restoring border, geometry changes from spacing/padding, and reset to
+  defaults. `python scripts\check_v2.py` passes (63 Lua files) and
+  `lua tests/v2/run.lua` reports 51/51 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261218-213028.zip`. Use `/reload` in game to apply.
+
+### Teleport compendium redesigned as full-width icon card grid
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-18 21:07:57` from the previously
+  loaded build. It still lists historical old-build StatsPanel/Teleport/Chat/
+  `list:bind` entries from before the deployed fixes; no new error types were
+  introduced by this change (headless runtime records zero errors).
+- **Host component (`UI:CreateGroupedActionGrid`)**: added the `variant =
+  "card"` icon-card mode while preserving the existing row mode/defaults.
+  Card buttons now provide a 42 px framed icon, wrapping name label, subtitle/
+  status line, favorite star, hover/pressed visual states and full availability
+  styling (desaturated/dimmed icon, muted text and subdued border when
+  unavailable; full-color icon, warm name, semantic status subtitle and stronger
+  border when available). Unavailable entries clear secure `type1`/`spell1`/
+  `macrotext1` attributes and invoke `onUnavailableClick` for localized
+  feedback; right-click remains reserved for favorite toggles.
+- **Teleport view (`WarbandMate_Teleport`)**:
+  - Switched to a full-width 3-column card grid (`924` px grid = three `300` px
+    cards with `12` px gutters, `58` px card height, grouped headers) replacing
+    the cramped two-column text rows.
+  - Icon resolution now reads live APIs (`C_Item.GetItemIconByID`,
+    `GetItemInfoInstant`, `GetSpellTexture`, spell info, item info) and accepts
+    both numeric file IDs and path strings, so real icons render instead of
+    question marks; name resolution also falls back to item names/toy info.
+  - Added availability detection and status per kind: items via owned count
+    (account inventory service + item count APIs), toys via `PlayerHasToy`/
+    toy-box probes, spells via `IsPlayerSpell`/`IsSpellKnown`/spellbook probes.
+    Cards show `可用 / 未拥有 / 未收集 / 未学会` labels, unavailable items are
+    dimmed, and clicking an unavailable card prints the reason. Available
+    entries sort before unavailable ones within each expansion section.
+  - Added top-bar controls: taller search (`搜索名称、类型或资料片…`), kind
+    filter dropdown (`全部类型 / 物品 / 玩具 / 法术`), `仅可用` checkbox,
+    dynamic count (`共 %d 项 · 可用 %d 项`) and `刷新状态` button that
+    re-evaluates availability.
+  - Rich structured tooltip with item/spell/skill preview icon, title, kind+ID
+    badges, availability status, unavailable explanation and left/right-click
+    usage/favorite hints; tooltip updates after favoriting.
+- **Localization**: added bilingual keys for kind filters, availability
+  statuses/reasons, counts and refreshed messages; updated module description
+  and view keywords.
+- **Tests & docs**: expanded the teleport regression test to cover card layout
+  geometry (300×58 cards, 3 columns, 924 px fill), live icon textures,
+  availability states and cleared attributes, available-only/kind/search
+  filters, unavailable click feedback, rich tooltip metadata and favorite
+  toggling; updated `docs/v2/COMPONENTS.md` and `docs/v2/UI_STANDARD.md`.
+  `python scripts\check_v2.py` passes (63 Lua files) and
+  `lua tests/v2/run.lua` reports 50/50 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261218-212711.zip`. Use `/reload` in game to apply.
+
+### Restored bag, bank, merchant and Auction House feature set (v2 architecture)
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was still `2026-12-18 20:41:24` from the older
+  loaded build and contained only historical StatsPanel secret-number,
+  Teleport/`ctx`, Chat and `list:bind` entries. No new runtime errors were added
+  by this change; all fixes use the current v2 contracts and are covered by
+  headless tests.
+- **Host `prices` service (`Core/Prices.lua`, `WarbandMate.toc`,
+  `Core/Storage.lua`)**: added persisted read-only market cache under
+  `WarbandMateDB.prices` (`schemaVersion = 1`, 5000-entry cap, 6 h TTL, miss
+  cache), optional Auctionator API v1 provider (`auctionator`), manual prices,
+  diagnostics/clear, `/wm price [itemID | scan <itemID> | clear | status]`, and
+  user-triggered single-item `C_AuctionHouse` scans via
+  `COMMODITY_SEARCH_RESULTS_UPDATED` / `ITEM_SEARCH_RESULTS_UPDATED`.
+- **Inventory companion restored from the full legacy data model**:
+  - `Service.lua`: per-character `chars`, bags/reagent bag/character bank/
+    warband bank/equipped gear, offline mail/owned auctions/multi-guild bank/
+    void storage caches, schema/key migrations, account-wide totals and
+    per-character `chars`/`guilds` distributions, structured `Query` filters
+    (`id:`, `cat:`, `quality:`, `where:`, `count:`, `ilvl:`, `sell:`, `slot:`,
+    negations), `GetLocations`/`GetTotalAt`, multi-guild summaries, account-wide
+    currency aggregation (sum for personal currencies, max for account-wide),
+    shopping list with `prices` estimates, and Auctionator `CreateShoppingList`
+    export with graceful fallback.
+  - `Transfer.lua` and `BagSkin.lua`: native `C_Container`/`C_Bank` bag ↔
+    character/warband/guild bank transfers with combat/cursor/restriction
+    guards, native sort actions, and opt-in simplified native bag/bank skin
+    (weak-key state, `hooksecurefunc` refresh hooks, combat deferral and
+    restoration on disable).
+  - `Localization.lua` extracted the full bilingual legacy key set plus v2 view
+    keys; `Manifest.lua` now exposes the `inventory` module with search,
+    currency, guild-bank and shopping-list views, auto-scan/bank options,
+    bag-skin options, transfer/sort action controls and `/wm inv`
+    subcommands (`scan`, `find`, `cur`, `guilds`, `shop …`, transfers, sorts).
+  - `Views.lua`: richer item search (category/sort filters, detailed location/
+    market/character/guild breakdown), currency and guild master-detail views,
+    and shopping list with price/cost estimates and Auctionator export.
+- **Host `vendor` module restored features**: added `vendor.autoRestock`
+  (opt-in), `vendor.alerts` (low durability ≤ 20% / ≤ 2 free bag slots,
+  warning once per threshold crossing, silently primed), a Junk Items view,
+  enhanced Merchant view (status, junk vendor value, repair cost) and Restock
+  view (target/have/need, add cursor, clear, manual buy, Auctionator export),
+  plus `/wm vendor` commands and a `vendor` service. Auto repair/junk selling
+  stay opt-in.
+- **Tooltip inventory/Auction House additions**: `tooltip.inventory` gained
+  `showChars` / `showGuilds` options (up to 4 character or guild lines), and a
+  new off-by-default `tooltip.market` feature appends cached auction reference
+  price + source + optional data age from the `prices` service.
+- **Tests**: added four regression tests covering inventory containers/offline
+  scans/currencies/guilds/shopping/Auctionator/commands/views, native transfer
+  and bag-skin lifecycle, vendor restock/junk/alerts/commands/export, and
+  prices provider/cache/AH scan/tooltip market lines. `python
+  scripts\check_v2.py` passes (63 Lua files) and `lua tests/v2/run.lua` reports
+  50/50 passed.
+- **Deployment**: mirrored to the installed AddOns via `tools\deploy.ps1`;
+  backup saved as `backups\AddOns-20261218-211749.zip`. Run `/reload` in game
+  to flush SavedVariables, then re-check the runtime log.
+
+### Character preview panel reimplementation (Gear & Item Level)
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits (SavedVariables still saved 20:23:48 from the older loaded
+  build; historical StatsPanel/Teleport/Chat/`list:bind` entries unchanged).
+- **Cause**: the old `gearlv.panel` rendered every gear line into one
+  non-wrapping `FontString` via `body:SetText(table.concat(lines, "\n"))`, so
+  `/reload` collapsed the panel to an empty dark box with only its title and
+  average item level (the screenshot bug). It was also parented to `UIParent`
+  at a fixed center offset, so it could never follow or hide with the character
+  panel.
+- **Reimplementation**: restored the previous character preview panel as a
+  host-owned business component `UI:CreateGearPreviewPanel` (documented in
+  `docs/v2/COMPONENTS.md`, `UI_STANDARD.md` and `CONTRACT.md`) following v2
+  component/style rules with no raw frames in module code:
+  - Header: class-colored portrait card with live portrait/class-icon fallback,
+    class-colored character name, localized level/spec/class subtitle and
+    average equipped item level on the right.
+  - Rows: pooled 16 modern equipment slots (head, neck, shoulder, back, chest,
+    waist, legs, feet, wrist, hands, two rings, two trinkets, main/off hand)
+    with slot badge, right-aligned rounded item level, quality-colored item
+    name, enchant and gem-socket status icons (active/inactive atlases with
+    token fallbacks and localized hover tooltips), hover row highlight and
+    native `GameTooltip:SetInventoryItem` item detail hover.
+  - Panel matches the anchored paper doll height (rows scale 10–28 px with
+    16 px bottom padding, adaptive width 200–520 px), and is anchored flush to
+    `PaperDollFrame`'s top-right; when inspecting another player it switches to
+    `InspectPaperDollFrame` and follows whichever of the character/inspect
+    panels was opened last. `OnShow`/`OnHide`/`OnSizeChanged` hooks and
+    `ADDON_LOADED` re-hooking keep it following, showing and hiding with the
+    character panel; repositioning/dragging the character panel moves it too.
+  - Options `showItemLevel` (default true; header + per-row item levels),
+    `showStatusIcons` (default true; enchant/socket icons) and
+    `showOwnComparison` (default false; inspect target slots show `自身 <ilvl>`
+    comparison colored by better/worse), with live `applyOption` refresh.
+    Feature renamed to `角色预览面板 / Character preview panel`; module and
+    Overview Quick Actions descriptions/keywords updated. All unit/API reads
+    are `pcall` + secret-value guarded and nullable.
+- **Tests**: added `character preview panel follows character frame with gear
+  enchant and socket details` covering anchors/height, header/portrait, 16
+  rows, quality colors, enchant/socket statuses and tooltips, empty rows,
+  item hover tooltip ownership, all three options, inspect anchor/header/own
+  comparison fallback, show/hide following and cleanup. `check_v2.py` passes
+  and `tests/v2/run.lua` reports 46/46 passed.
+
+### Minimap redundant information features removed
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits (SavedVariables still saved 20:23:48 from the older loaded build;
+  historical StatsPanel/Teleport/Chat/`list:bind` entries unchanged).
+- Removed `minimap.coords` (`显示坐标 / Show coordinates`) and
+  `minimap.clock` (`显示时钟 / Show clock`) from `MapConfig.lua`, along with
+  their `信息 / Information` group, overlay tracking tables/helpers and
+  coords/clock keywords, because the upper-right minimap area already provides
+  this information. Minimap description/keywords now only cover mouse-wheel
+  zoom and chrome hiding; the two remaining features (`minimap.zoom`,
+  `minimap.hideChrome`) are unchanged.
+- **Tests**: added `minimap settings omit redundant coordinates and clock
+  features` verifying both features/controls are gone while zoom and chrome
+  hiding remain.
+
+### Class Matrix page + overview quick actions
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits (SavedVariables 2026-12-18 20:23:48; loaded build predates the
+  20:26 deploy). It still contains historical old-build StatsPanel
+  secret-number compares plus old Teleport/`ctx`/`list:bind` entries; no new
+  error types from this change.
+- **Classification & docs**: added `matrix` module page (`职业矩阵 / Class Matrix`)
+  in `character`, order 15 (between `overview` and `characters`), approved in
+  TERMINOLOGY/CONTRACT and README; overview description/keywords updated for
+  the quick switches.
+- **Class Matrix page**:
+  - Extracted the race/class matrix out of the Overview right column into its
+    own 948 px view with a scrolling content frame and persistent scroll state.
+    Row pitch increased from 15 px to 24 px (20 px cells + 4 px vertical gaps),
+    with header/race-label geometry aligned; class header labels use class
+    colors; grid sits inside an inset panel with an 8 px inner gutter.
+  - Added host component `UI:CreateColorCell` (flat colored background +
+    centered label; `SetColor`/`SetText`/`SetTextColor`; `background`, `label`
+    fields) and documented it in COMPONENTS/CONTRACT/UI_STANDARD. Occupied
+    race/class cells use class-color fills whose alpha increases with character
+    count (bright class colors switch to dark text for contrast), valid empty
+    combinations get a subtle class tint plus `·`, and invalid combinations use
+    neutral inset cells. A summary line reports character count and covered
+    combinations; Overview and Matrix share the extracted
+    `CollectOverviewData` helper.
+- **Overview Quick Actions**: replaced the old right-column matrix with
+  `快捷功能 / Quick Actions`, an inset panel grouping `面板 / Panels`
+  (`statspanel.show`, `gearlv.panel`, `leveling.hud`, `fishing.hud`) and
+  `组件 / Components` (`gearlv.slotOverlay`, `resourcebars.percent`,
+  `loot.toast`). Each row uses a host checkbox with the manifest feature name,
+  full feature tooltip and concise localized description; changing it calls
+  `Lifecycle:SetFeatureEnabled`, reverts on failure, and refresh syncs checkbox
+  state from module settings. Missing modules/features are skipped safely.
+- **Tests**: added `class matrix page uses colored cells and overview quick
+  actions toggle panels` covering page metadata, colored fill/alpha, valid-empty
+  and invalid cells, expanded 24 px row pitch, summary, overview quick panel,
+  host + companion feature toggling and refresh sync; updated expected module
+  list and character view loop. `check_v2.py` passes and `tests/v2/run.lua`
+  reports 44/44 passed.
+
+### Stats panel combat display fix (secret values)
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits. Log still lists the earlier StatsPanel secret-number compare
+  entries from a previously loaded build (current `ReadNumber` already guards
+  secret numbers) plus old Teleport/`list:bind` entries.
+- **Cause**: in combat Midnight APIs (`UnitStat`, `UnitArmor`, `GetCritChance`,
+  `GetHaste`, `GetMasteryEffect`, `GetVersatilityBonus`, `GetUnitSpeed`) return
+  secret values. `CollectRawStats` converted those to `nil`, so every row except
+  the safe item level row was considered missing and hidden.
+- **Fix**: added a persistent last-known-stat cache stored on
+  `WarbandMateDB.modules.statspanel.lastStats`. Secret combat reads reuse the
+  last safe value for that row instead of clearing it, so the panel keeps all
+  configured rows visible during combat; non-secret reads update or clear the
+  cache normally. `PLAYER_REGEN_ENABLED` now triggers a post-combat refresh.
+  Item level also participates in the cache while keeping live updates when
+  readable. All secret checks stay guarded (no arithmetic/comparison on secret
+  values).
+- **Tests**: expanded `stats panel ignores secret numbers safely` to assert all
+  rows/values remain visible with cached values when every stat API returns a
+  secret marker, cached stats persist to the host SavedVariables, and no errors
+  are recorded.
+
+### Global reload monitor + top-right reload icon
+
+- **Settings requiring UI reload** (declarative `reload = true` metadata):
+  - `uielements.talkingHead`, `uielements.zoneText` and
+    `uielements.bossBanner`: hide native Blizzard frames through hooks; a UI
+    reload guarantees complete restoration of already hidden native frames.
+  - `windowmove.resetPositions` / `windowmove.resetScales` actions mark a manual
+    pending reload so saved layout cleanup completes for every frame after
+    reload.
+  - Framework supports `reload = true` on any future feature, option (watching
+    the option value and all sibling options when the feature is marked) or
+    persistent custom control. All other live-applied settings do not trigger
+    the icon.
+- **Global monitor (`Core/Reload.lua`)**:
+  - Snapshots watched values at `PLAYER_LOGIN` after lifecycle/migrations and
+    compares current values whenever settings change (lifecycle setters,
+    settings renderer controls/buttons/reset, storage reset/import, profile
+    apply, and `UI:RequestRefresh`/`Refresh`). Reverting a setting to its loaded
+    value clears pending automatically; manual pending entries persist until
+    reload; newly loaded modules baseline their first observed value.
+- **Top-right icon in main panel**: added `WarbandMateReloadButton` next to the
+  close button using the native `UI-RefreshButton` icon. Disabled/dimmed when
+  no reload is needed; enabled with accent tint when reload is pending, with a
+  dynamic tooltip showing the changed setting count. Clicking opens the host
+  confirmation dialog listing changed settings; cancel keeps state, confirm
+  calls `C_UI.Reload()`/`ReloadUI()` (with `/reload` chat fallback).
+- **Tests**: added `global reload monitor drives top-right reload icon`
+  covering baseline, enable/disable icon, changed key names, revert clears,
+  confirmation cancel/confirm, reload callback and manual pending action;
+  `check_v2.py` passes and `tests/v2/run.lua` reports 43/43 passed.
+
+### Window Movement module (BlizzMove-inspired)
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 8 -Full`
+  before edits (SavedVariables 19:54:40). Only the previously recorded older
+  StatsPanel secret-value/`list:bind`/Teleport entries remain; no live
+  window-move errors.
+- **Classification**: added config-only host module `windowmove`
+  (`窗口移动 / Window Movement`) in the `interface` (界面) category, order 105,
+  between `uielements` and gameplay modules. It owns its own global interaction
+  options, lifecycle and maintenance actions, so it is a dedicated page rather
+  than being embedded in the `uielements` hide/show page. Updated approved page
+  terminology in `docs/v2/TERMINOLOGY.md` and `docs/v2/CONTRACT.md`.
+- **Settings implemented (referenced from local BlizzMove)**:
+  - Feature `windowmove.drag` (default off) with grouped options:
+    `requireShift` (BlizzMove `requireMoveModifier`), `savePosStrategy`
+    (`off`/`session`/`permanent`), `allowScale` (Ctrl+wheel),
+    `saveScaleStrategy` (`session`/`permanent`), `scaleStep` slider
+    (`0.05–0.25`, default `0.10`), `rightClickReset` (Shift+right-click resets
+    position, Ctrl+right-click resets scale), and scope options `movePanels`,
+    `moveDialogs`, `moveBags` replacing BlizzMove's huge frame list with
+    practical grouped toggles.
+  - Maintenance controls (rendered after feature rows): remembered window
+    positions reset, remembered window scales reset (both with confirmation and
+    localized feedback), plus gesture/help info rows.
+- **Behavior**: added host `UI:CreateMoveHandle` / `UI:ReleaseMoveHandle`
+  transparent drag overlays (no raw frame creation in module code) for a
+  curated list of common Blizzard panels, interaction windows and bag frames.
+  Dragging uses the overlay with `SetPropagateMouseClicks`/Motion, optional Shift
+  gating, Ctrl+wheel scaling clamped to `0.3–2.5`, right-click resets, session
+  and permanent storage in `WarbandMateDB.windowMove`, saved position/scale
+  reapply on `OnShow`, `ADDON_LOADED`/`PLAYER_ENTERING_WORLD` resync, protected
+  frame/combat guards with deferred restore, and full cleanup of movable/clamped
+  state and handles on deactivate. `SetMovable`/`SetClampedToScreen` originals
+  are restored; Blizzard frames are never written with custom fields.
+- **Settings ordering**: fixed `Registry:BuildControls` to render generated
+  feature/option rows before custom `controls`, matching the documented settings
+  schema order and placing maintenance buttons after behavior settings.
+- **Tests**: added `window move settings and live movement work` covering
+  classification/defaults/controls, drag + Shift gating, saved session position
+  reapply on show, permanent position/scale storage, Ctrl+wheel scaling,
+  scope detach, reset buttons, and full disable cleanup; `check_v2.py` passes
+  and `tests/v2/run.lua` reports 42/42 passed.
+
+### Waypoint display + companion SavedVariables load-order fix
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 12 -Full`
+  before edits (SavedVariables 19:54:40). No live Waypoint/view errors; the ring
+  buffer still contains the older StatsPanel secret-number and `list:bind`
+  entries from previously loaded builds (both guarded in current source).
+- **Root cause (SavedVariables timing)**: WoW loads an addon's SavedVariables
+  *after* its Lua files execute, before `ADDON_LOADED`. Companion `Manifest.lua`
+  files call `DefineModule` while their SavedVariables global is still nil, so
+  `Storage:EnsureModuleDB` created a temporary table and `module.db` pointed to
+  it; WoW then overwrote the global with the persisted table. This orphaned all
+  legacy companion DBs (Waypoint, Leveling, Inventory, Fishing, Cooking,
+  Archaeology, Macros), so data displayed only in-memory and was lost on
+  `/reload` (Waypoint appeared empty / couldn't show saved waypoints). Teleport
+  was unaffected only because its DB was newly created in v2.
+  - Added `## LoadSavedVariablesFirst: 1` to all 8 companion TOCs so their
+    SavedVariables are ready before `DefineModule` prepares them.
+  - Added host `Registry:OnAddonLoaded(loaded)` called from the host
+    `ADDON_LOADED` handler to rebind `module.db` / `module.settings` (and view
+    context) to the real persisted SavedVariables table and seed defaults once
+    the companion's `ADDON_LOADED` fires, independent of the TOC directive.
+- **Waypoint fixes**:
+  - Added one-time legacy `pins`/`activePinID` → `data.waypoints`/`trackedId`
+    migration, normalizing title/map/coordinates/created time so old saved
+    waypoints display in the v2 list.
+  - Robust secret-safe player position/map reads (vector `GetXY`, `.x/.y`,
+    fallback API, no secret arithmetic); native map pin now requires a valid
+    `UiMapPoint`, checks `CanSetUserWaypointOnMap`, verifies
+    `SetUserWaypoint` result, super-tracks the pin, and reports localized
+    failure reasons instead of failing silently. Native pin re-applies on
+    feature activation and `PLAYER_ENTERING_WORLD`; Nav status reflects the
+    actual Blizzard user waypoint instead of always claiming pinned.
+  - Adding a waypoint now also tracks it immediately (legacy auto-track
+    behavior) so it displays in the navigation view and on the map; list rows
+    use the full 924 px content width with adjusted columns.
+- **Tests**: added `waypoint companion rebinds SavedVariables and migrates legacy
+  pins` covering the TOC directive, late DB rebind, legacy pin migration +
+  active tracking, native `UiMapPoint`/super-track calls and pin status;
+  `check_v2.py` passes and `tests/v2/run.lua` reports 41/41 passed.
+
+### Recent loot full width + money/currency display fix
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full` before
+  edits. SavedVariables (19:24, previously loaded build) still lists the earlier
+  StatsPanel/Teleport/`list:bind` entries; no loot view errors.
+- **Full-width list**: the recent loot list row width now matches the content
+  width minus the 24 px scrollbar gutter (`rowWidth = 924` instead of 880), and
+  columns are right-anchored (time at `-8` from row right, quality/count to its
+  left) with the name width derived from remaining space; row labels disable
+  word wrap so every record stays on one 28 px row.
+- **Money/currency display**: `ScanLootSlots` now captures the full retail
+  `GetLootSlotInfo` tuple (`currencyID`, `quality`, ..., `isCoin`), records coin
+  rows as `kind = "money"` with parsed copper value, currency rows as
+  `kind = "currency"` (currencyID/icon/count) and items as `kind = "item"`.
+  Money rows display a single-line formatted amount in gold accent with blank
+  count/quality columns (no more `x0`/`普通` or multi-line overlap), currency rows
+  keep their icon/count/quality, and the summary excludes money from the item
+  total. Legacy saved money entries are normalized on refresh (multi-line coin
+  names parsed and reformatted via `UI:FormatMoney`; zh/en coin text, commas
+  and non-breaking spaces tolerated).
+- **Tests**: added `recent loot fills width and formats money cleanly` covering
+  width/layout, legacy normalization, money/currency/item rows, summary counts
+  and the full loot scan API tuple; `check_v2.py` passes and
+  `tests/v2/run.lua` reports 40/40 passed.
+
+### Action bar settings expansion + effectiveness fixes
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full` before
+  edits. SavedVariables (19:15, prior loaded build) still contains the old
+  `StatsPanel.lua:45` secret-number errors, Teleport `[blocked]` line 252 and
+  `list:bind` entries; no action bar errors.
+- **Expanded settings (EnhanceQoL/SKTools-inspired, defaults on)**: Action Bars
+  now exposes 8 features with 9 sub-options:
+  - Appearance: `hideArt` (hide background / end caps / page number sub-options,
+    default on; targets retail `MainMenuBarArtFrame` fields including
+    `PageNumber`, `ActionBarUpButton`/`ActionBarDownButton`), `hideBorders`
+    (default on), `cropIcons` (default on; live `cropInset` slider 0.02–0.20,
+    default 0.10) and `hideAssistedRotation` (default on).
+  - Text: `hideText` (default on; separate `hideKeybinds` and `hideMacroNames`
+    options, default on), `shortHotkeys` (default on; EQOL-style SM3/S1/MWU
+    abbreviations using localized key tokens) and `textStyle` (default on;
+    keybind/macro font size sliders and outline select with NONE option).
+  - Gameplay: `redRange` (default on; SKTools-style out-of-range red tint driven
+    by `ACTION_RANGE_CHECK_UPDATE`, re-applied after `UpdateUsable`, with secret
+    value guards and out-of-combat slot mapping).
+- **Why the old settings did not take effect**: `ForEachActionButton` only
+  handled `ActionButton` and a non-existent `MultiActionButton` prefix, missing
+  every extra/pet/stance bar; `hideArt` missed retail `PageNumber`/child fields
+  and never re-applied after Blizzard showed art again; `hideText` hid regions
+  once with no `OnShow`/update hooks; `cropIcons` could fall back to
+  `NormalTexture` (the border) instead of the icon texture. Now all retail bar
+  prefixes (`MultiBarBottomLeft/Right`, `Right`, `Left`, `5`–`8`, `Pet`,
+  `Stance`, `ExtraAction`) are covered, Show callbacks and
+  `UpdateButtonArt`/`UpdateHotkeys`/`UpdateUsable` mixin listeners re-apply live,
+  and cleanup restores art, borders, text, fonts, texcoords and tints.
+- **Tests/docs**: added action bar fixtures plus assertions for defaults,
+  generated controls, every feature/option live apply, hooks, secret safety and
+  disable cleanup; `check_v2.py` passes and `tests/v2/run.lua` reports 39/39
+  passed.
+
+### Teleport compendium grouping + secure casting fix
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full` before
+  edits. Latest SavedVariables (18:48) contains six `StatsPanel.lua:45` secret
+  number comparison errors from the previously installed build (pending source
+  now guards every numeric read with `IsSecretValue`/`ReadNumber`), three old
+  `list:bind` `SetVertexColor` entries, and a live teleport `[blocked]` entry at
+  `WarbandMate_Teleport/Views.lua:252` (`UseItemByName` protected call).
+- **Teleport casting fix**: removed insecure `UseItemByName` / container calls
+  and the insecure row `onSelect` cast. All teleport rows now use pooled
+  `SecureActionButtonTemplate` buttons: spells set `type1 = "spell"` +
+  `spell1 = id` (+ `unit = "player"`/`checkselfcast`), items/toys set
+  `type1 = "macro"` + `macrotext1 = "/use item:<id>"`. Buttons register both
+  `AnyUp` and `AnyDown` so casting works under either `ActionButtonUseKeyDown`
+  CVar state, and right-click attributes stay unset. Also extended
+  `UI:CreateSecureActionRow` with the same click registration plus
+  `SetItem`/`SetToy`/`ClearAction`.
+- **Grouping & layout (EnhanceQoL compendium logic)**: added host
+  `UI:CreateGroupedActionGrid` (section headers + 2-column pooled secure action
+  rows, 28 px pitch, 8 px icon inset and 34 px label inset, scroll-restoring,
+  empty state) and
+  rebuilt the Teleport view around it. Sections follow the compendium order:
+  `收藏` (favorites, when any), `常用` (hearthstones + class teleports), then
+  expansions newest to oldest (`至暗之夜` → `地心之战` → `巨龙时代` →
+  `暗影国度` → `争霸艾泽拉斯` → `军团再临` → `德拉诺之王` → `熊猫人之谜` →
+  `大地的裂变` → `巫妖王之怒` → `燃烧的远征` → `经典旧世`). Each section is sorted
+  by localized name; search matches names, kind labels, section titles and IDs.
+  Right-click toggles a persistent favorite (stored in
+  `WarbandMate_TeleportDB.teleportFavorites`) with star overlay and moves the row
+  into/out of the top `收藏` section.
+- **Catalog cleanup**: replaced invalid IDs `23486/23489` with the intended
+  classic engineering teleports (`18986/18984`), `36954/36955` with TBC
+  `30544`, and corrected icon/kind resolution for hearthstone toys.
+- **Tests/docs**: added grouped-grid, secure attribute, search, favorite and
+  catalog assertions in `tests/v2/run.lua`; updated UI_STANDARD/COMPONENTS.
+  `check_v2.py` passes and `tests/v2/run.lua` reports 38/38 passed.
+
+### Panel movement controls + titleless Stats/Fishing panels
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
+  before edits; SavedVariables (saved 18:48) still lists only the historical old
+  StatsPanel line-45/Teleport/`list:bind` ring-buffer entries; no new live error.
+- **Shared movement controls**: added `UI:EnablePanelDrag` and
+  `UI:IsMoveModifierDown` helpers with lock switch (`allowMove`, default true)
+  and configurable modifier (`moveModifier`: Shift default / Ctrl / Alt).
+  Wired into Leveling HUD, Stats Panel and Fishing HUD options; callbacks read
+  live option values and only call `StartMoving` when allowed, preserving
+  dragged positions and clamped screen bounds.
+- **Stats Panel redesign**: removed the title label; dropped obsolete Health,
+  Power and Gold rows/options; concentrated on `装等` (item level),
+  primary `属性` (only the active main attribute, plus stamina and armor; unused
+  primary stats hidden) and `强化属性` (crit, haste, mastery, versatility,
+  movement speed) with all two-character row labels, left-aligned labels at
+  `x=10`, right-aligned values at `x=-10`, compact row pitch and dynamic height.
+- **Fishing HUD redesign**: removed the title label; shortened labels to
+  `抛竿/渔获/上钩/用时/最佳/区域`; hides unavailable placeholder rows (`--` rate,
+  time, best) and reflows compactly with aligned left labels/right values and
+  dynamic panel height. Added allowMove/moveModifier feature options.
+- **Tests/docs**: added shared drag/modifier assertions, stats/fishing layout
+  and option tests; updated UI_STANDARD/COMPONENTS; `check_v2.py` passes and
+  `tests/v2/run.lua` reports 37/37 passed.
+
+### Slider arrow buttons + settings group header dividers
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 8 -Full`
+  before edits; SavedVariables (saved 18:11) still carries only obsolete
+  StatsPanel/Teleport/`list:bind` ring-buffer entries; no new live error.
+- **Slider step buttons**: replaced the tiny `-` / `+` glyphs with dedicated
+  antialiased arrow textures (`media\ui_arrow_left.tga`,
+  `media\ui_arrow_right.tga`, 5×8 display size) on the 20×20 buttons, with
+  matching hover tint and 1 px press travel. Tightened slider spacing:
+  `sliderGap=4` (was 6) and `sliderValueWidth=30` (was 44) so the right arrow
+  and numeric readout sit close together.
+- **Settings group headers**: `Renderer` now places a bottom hairline using the
+  new `UI:CreateSettingDivider` helper (same border/alpha formula as
+  `CreateSettingRow`) under every group header; `settingHeaderHeight` raised to
+  28 with symmetric 7 px top/bottom padding around the gold header text. The
+  first row below a header is now visually bracketed by dividers above and
+  below.
+- **Tests/docs**: added assertions for arrow textures/sizes, tightened slider
+  tokens, group header divider height/color parity and header spacing;
+  `check_v2.py` passes and `tests/v2/run.lua` reports 36/36 passed.
+
+### Leveling HUD spacing/copy refinement
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
+  before edits; SavedVariables (saved 17:40) still shows only historical old
+  StatsPanel/Teleport/`list:bind` entries; no new live error.
+- **Top reserved space**: `levelingBarTop` increased `13 → 24` (frame
+  `450 × 64`) so the level/XP row sits comfortably inside the component with
+  breathing room above it.
+- **Progress bar / text lift**: `levelingBarHeight` increased `10 → 12`;
+  bar text now overlaps only the top `3px` of the bar (`levelingTopTextOverlap
+  = 3`, previously 8px) so the row appears lifted; bar/overlay micro-gradients
+  remain.
+- **Second row lift**: `levelingBottomGap` reduced `12 → 8` to bring the
+  ETA/completed/rested row closer to the bar; label-to-value gap tuned to `5`.
+- **Copy simplified**: removed colons from `预计升级`, `已完成`, `双倍`
+  (English `Time to level`, `Completed`, `Rested`) and kept the concise
+  one-line ETA/percentage format.
+- **Tests**: updated geometry/copy assertions; `check_v2.py` passes and
+  `tests/v2/run.lua` reports 36/36 passed.
+
+### Global game constants, character summary and auto HUD
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
+  before edits; SavedVariables (saved 17:40) still lists the historical old
+  StatsPanel/Teleport/`list:bind` entries (installed StatsPanel line 45 is a
+  comment; old entries persist in the ring buffer); no new live error.
+- **Official APIs evaluation**: WoW exposes `GetMaxPlayerLevel()`,
+  `GetMaxLevelForPlayerExpansion()`, `GetMaxLevelForLatestExpansion()`,
+  `GetMaxLevelForExpansionLevel(level)`, `GetExpansionLevel()`,
+  `GetMaximumExpansionLevel()`, `GetBuildInfo()` (patch/build/interface) and
+  `WOW_PROJECT_ID`; `MAX_PLAYER_LEVEL` is only a fallback. Level changes can
+  fire `PLAYER_MAX_LEVEL_UPDATE`, `UPDATE_EXPANSION_LEVEL` and
+  `MAX_EXPANSION_LEVEL_UPDATED`. The previous overview used the non-standard
+  `GetMaxLevelForPlayer` first, so max-level counts could fall back to stale
+  data.
+- **Host `Core/GameInfo.lua`**: added persisted global parameters in
+  `WarbandMateDB.global.game` (`addonVersion`, `schemaVersion`, `clientVersion`,
+  `buildNumber`, `buildDate`, `interfaceVersion`, `projectID`, `project`,
+  `expansionLevel`, `maxExpansionLevel`, `maxLevel`, `latestMaxLevel`,
+  `playerExpansionMaxLevel`, source, timestamps) and
+  `WarbandMateDB.global.characterSummary` (`totalCharacters`, `maxLevel`,
+  `maxLevelCount`, `highestLevel`, `currentLevel`, `currentAtMaxLevel`).
+  Refreshes on login, entering world, level-up, zone changes and cap/expansion
+  events; exposed via `WarbandMateAPI:GetGameInfo()`, `GetMaxPlayerLevel()`,
+  `IsMaxLevel()`, `GetCharacterSummary()` and the versioned `game` service.
+- **Roster integration**: `CharacterData` uses the centralized cap, refreshes
+  the summary after character/gold snapshots and character removal, and records
+  a snapshot on `PLAYER_LEVEL_UP`. About diagnostics and `/wm version` now show
+  client version, max level and max-level character count.
+- **Auto leveling HUD**: `leveling.hud` is now enabled by default so it loads
+  automatically while the current character is below the current max level;
+  it hides at max level and reappears if the cap increases or the character is
+  below cap again. One-time migration turns the old opt-in default on once and
+  preserves explicit disables afterward; at max level the frame is not created
+  until needed, and the timer skips work while hidden.
+- **Tests**: added global constants/API/summary/dynamic-cap tests plus HUD
+  auto-enable, auto-hide at cap and auto-show below cap assertions;
+  `check_v2.py` passes and `tests/v2/run.lua` reports 36/36 passed.
+
+### Leveling HUD centered top + visual polish
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 8 -Full`
+  before edits; SavedVariables (saved 17:40) still lists historical
+  `StatsPanel.lua:45` (installed line 45 is now a comment; old error entries
+  persist in the ring buffer) and older Teleport/`list:bind` entries; no new
+  HUD error appeared.
+- **Placement**: the leveling HUD default moved from top-left `x=24, y=-150`
+  to horizontally centered at the top with a `24` px inset (`TOPLEFT` UIParent
+  `x=(uiWidth-width)/2, y=-24`); legacy saved `{24,-150}` positions are cleared
+  and migrated to the new default. Drag-save now normalizes any anchor/relative
+  point to clamped top-left offsets, so dragging from the centered anchor still
+  persists correctly. `ApplyHudPosition` clamps within `UIParent`.
+- **Design polish (UI/UX analysis)**:
+  - **Height/legibility**: elevated the slim 8 px bar to 10 px (frame 56 px),
+    giving the progress readout more presence without competing with the level
+    title or bottom stats.
+  - **Micro-gradient**: current XP fill now uses a restrained horizontal
+    green micro-gradient (`levelingFillStart → levelingFillEnd`) instead of a
+    near-flat fill; completed and rested overlays use matching subtle horizontal
+    gradients so all segments read as one native material.
+  - **Depth cue**: added a crisp 1 px top highlight (`levelingSheen`) over the
+    current XP fill for a subtle beveled status-bar feel.
+  - **Hierarchy/spacing**: level title uses warm `value` ivory, XP/percent text
+    stays crisp white, bottom stat labels soften to `label` while values keep
+    their accent colors; bottom group gap increased to 10 px and row gap to
+    12 px so groups read cleanly.
+- **Docs/tests**: updated design tokens and component docs; `check_v2.py` passes
+  and `tests/v2/run.lua` reports 35/35 passed (including HUD default centered
+  coordinates, normalized drag save and gradient/sheen assertions).
+
+### Main window opens centered + legacy bottom-left position fix
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
+  before edits; SavedVariables (saved 16:32) still lists the historical
+  `StatsPanel.lua:45` secret-value, Teleport `blocked` and `list:bind` entries
+  from older builds; no new error category appeared.
+- **Cause**: `EnsureFrame` initially anchored the window `CENTER`, but
+  `SaveWindowPosition` treated the `CENTER` anchor's `x, y` as bottom-left
+  offsets and clamped them to `0, 0`. The saved `windowPosition = { x = 0, y = 0 }`
+  then reopened the window via `TOPLEFT / BOTTOMLEFT` at the screen's bottom-left.
+- **Fix**: `ApplyWindowPosition` now explicitly recenters when no position is
+  saved and treats a legacy unmarked `{0, 0}` as missing (clearing it); all
+  other saved positions are still clamped and restored. `SaveWindowPosition`
+  converts the frame's anchor point + `relativePoint` into real UIParent
+  bottom-left offsets and marks dragged positions with `custom = true`, so an
+  intentional bottom-left drag is preserved.
+- **Tests**: added assertions for default centered open, legacy `{0, 0}`
+  migration and saving a `CENTER`-anchored window as real centered offsets;
+  `check_v2.py` passes and `tests/v2/run.lua` reports 35/35 passed.
+
+### Reference-style leveling HUD + host business component
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 16:04) still repeats the historical 15:46
+  StatsPanel secret-number compare (already fixed in current source: `ReadNumber`
+  guards secret values before NaN/infinity checks), older-build Teleport
+  `blocked/UNKNOWN` (now handled by the secure action row overlay), `list:bind`
+  `Backdrop.lua` `SetVertexColor` entries and the pre-fix `Chat.lua` `ctx` error.
+  No new current-source errors were present; `/reload` is needed after deploy
+  to flush the saved-variable log and re-check.
+- **Reference panel analysis (KP_XPBar geometry)**: the reference is a 450×8 px
+  flat bar with a 20 px outlined level label overlapping the left end, 12 px
+  outlined XP/percent text sitting on the bar, and a second row 11 px below the
+  bar: ETA + XP/hour on the left, colored `已完成`/`双倍` stats right-aligned with
+  an 8 px stat gap and 4 px label/value gap. The bar layers normal XP fill,
+  rested range (blue), pending quest XP after completed XP (yellow) and
+  completed quest XP (orange), clipped to 100%; the right percentage appends
+  the projected `(current + completed)` value only when completed quest XP > 0.
+- **New host business component**: added `UI:CreateLevelingBar(parent, opts)` in
+  `UI/Business.lua` (host-owned frame/texture creation) reproducing the layout
+  1:1 except colors: transparent movable frame, 8 px bar, `Style` outline fonts
+  (`levelingTitle`/`levelingText` + `Style.textFlags` via new
+  `UI:StyleOutlinedText`), layered `restedFill`/`pendingFill`/`completedFill`/
+  `currentFill`, bottom-right stat chaining that reflows when options hide
+  either stat, option toggles, drag/right-click hooks. Theme colors live in
+  `Style.colors.levelingCompleted/levelingPending/levelingRested` and geometry
+  in `Style.sizes/spacing.leveling*` tokens.
+- **Leveling module**: the floating HUD feature now uses the component; compact
+  `万/亿`/`K/M` and comma formatting, `预计升级` ETA + hourly XP, `已完成` and
+  `双倍` percentages, projected percent in parentheses, quest-log XP scanning
+  (`GetQuestLogRewardXP` + `C_QuestLog` complete checks on quest/level events)
+  and right-click opens Leveling settings. HUD options now mirror the reference
+  (`showLevel`, `showXp`, `showCompleted`, `showPending`, `showRested`,
+  `showRate`); old session/level-time/session-level rows are removed from the
+  HUD settings.
+- **Docs/tests**: updated `docs/v2/COMPONENTS.md`, `UI_STANDARD.md`,
+  `CONTRACT.md`, `ARCHITECTURE.md`; added component geometry/layer/option tests
+  and a quest-XP scan/HUD payload test; `check_v2.py` passes and
+  `tests/v2/run.lua` reports 35/35 passed.
+
+### Tab pixel-seam fix + Names filters trimmed to faction/class
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 16:04) still lists the historical 15:46
+  StatsPanel secret-number error (already fixed in current source) plus old
+  blocked/`list:bind`/`ctx` ring-buffer entries; no unaddressed source error.
+- **Tab border asset repaired**: the generated `ui_round_top_3_border.tga`
+  was completely transparent due to an incorrect SDF/inset calculation, so top
+  tabs had no rendered 1px edge. Regenerated both `ui_round_top_3_border.tga`
+  (top/left/right, bottom open, left/right edges reach the final pixel row) and
+  `ui_round_3_border.tga` (full ring) with antialiased corners. Top tabs now
+  draw the same flat `windowEdge` 1px border as the content panel down to the
+  panel seam.
+- **No seam line under tabs**: removed the content panel's 1px top highlight
+  sheen (`StyleWindowPanel highlight=0`) because the attached tab already ends
+  at exact `windowSurface`; the extra row no longer appears as a 1px bright
+  line below the active tab.
+- **Integer tab geometry**: `FitTabWidths` now rounds all tab widths to whole
+  pixels and the fit branches floor fractional widths, so tab fills/borders and
+  x positions never land on half pixels; tests assert integer widths/positions.
+- **Names page filters**: removed the `主题` (dimension) and `文化` (culture)
+  dropdowns and their state; only `阵营` (x0, width 150) and `职业` (x158,
+  width 160) remain, feeding `GetFiltered(faction, "All", classToken, "All")`.
+  Detail info fields (including culture/theme text) remain informational.
+- **Tests**: `check_v2.py` passes; `tests/v2/run.lua` 33/33 passes.
+
+### Hide tooltip scrollbars when content fits
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 5 -Full` shows
+  SavedVariables (saved 16:04) contains the historical 15:46 StatsPanel
+  secret-number error already fixed in current source plus older-build
+  blocked/`list:bind`/`ctx` ring-buffer entries; `/reload` in game is required
+  to flush fresh entries.
+- **Cause**: WoW can report a tiny positive `GetVerticalScrollRange()` (for
+  example fractional/1 px from rounded text-height measurements), so the slim
+  tooltip scrollbar showed a full-height thumb even when content fit.
+- **Fix**: `ShowStructuredTooltip` now explicitly flags a fit override
+  (`contentHeight <= visibleHeight`) on the scroll frame; `AttachSlimScrollBar`
+  hides the bar when that flag is set, when `range <= 1`, or when the scroll
+  child is no taller than the viewport (+1 px rounding tolerance), and resets
+  scroll to 0. Overflowing tooltips still show/interact with the scrollbar.
+- **Tests**: added overflow-visible, fit-hidden, and fractional-1 px range
+  regression assertions; 33 tests and `check_v2.py` pass.
+
+### Page-header spacing + simplified step-button slider
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables remains stale (saved 02:33) with the already
+  fixed StatsPanel secret-number error and old blocked/`list:bind`/`ctx`
+  entries; `/reload` in game is required to flush a fresh log.
+- **Page title/description breathing room**: `AddPageHeader` description offset
+  moved from `-18` to `-26`; shared `pageHeaderHeight=50`, `subtabOffset=50`,
+  `subtabContentOffset=90` (was 42/42/82) keep 10 px before content/sub-tabs.
+- **Slider simplification**: `CreateSlider` is now a single 24 px row:
+  - left `-` / right `+` 20×20 step buttons replace min/max labels; each click
+    advances one `step`, fires `onChange` and `onCommit`, and respects disabled;
+  - removed the right EditBox and all manual input/percent parsing; the current
+    value is a borderless right-aligned label (`sliderValueWidth=44`) showing
+    only the numeric token with no unit (`2000`, `50`, `2.6`, `94`, `45`);
+  - slider row height `settingRowSlider=32`; renderer centers label and slider;
+  - wheel/thumb drag/snap/programmatic guards and commit-on-mouse-up retained.
+- **Tests/docs**: updated slider tests for step buttons, unit-free readout,
+  no edit/min/max widgets, disable behavior; added page-header offset/height
+  regression assertions; 33 tests and `check_v2.py` pass.
+
+### Compact dropdown arrow texture
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables is still stale (saved 02:33) with the already
+  fixed StatsPanel secret-number historical error and old
+  blocked/`list:bind`/`ctx` entries; `/reload` in game is required to flush.
+- **Dropdown arrow**: replaced the large `▼/▲` font glyph with a compact
+  antialiased 7×4 triangle texture (`media/ui_dropdown_arrow.tga`) whose
+  vertical texture coordinate flips on open; tokenized as
+  `Style.sizes.dropdownArrowWidth=7`, `dropdownArrowHeight=4`, right inset
+  8 px, colored muted -> text on hover -> accent when open. This keeps the
+  caret visually subordinate to the control label at both 22 and 24 px heights.
+- **Tests**: assert the compact arrow texture dimensions and vertical flip on
+  open/close; 33 tests and `check_v2.py` pass.
+
+### Official-style main button face with restrained bevel and interaction states
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; the SavedVariables file is stale (saved 02:33, prior deploy)
+  and still shows the `StatsPanel.lua:45` secret-value comparison error already
+  fixed in current source plus historical old-build blocked/`list:bind`/`ctx`
+  entries. `/reload` in game is needed to flush and confirm a fresh log.
+- **One main button style**: added `buttonTop/Bottom`, `buttonHoverTop/Bottom`,
+  `buttonPressedTop/Bottom`, `buttonSelectedTop/Bottom`,
+  `buttonDisabledTop/Bottom`, `buttonEdge*` tokens and mapped them into
+  `SURFACE_GRADIENTS`. Buttons now use a subtle official-WoW-like vertical
+  bevel (lighter top, darker bottom), 1 px flat edge and 1 px top highlight.
+  Default/ghost/primary/destructive share this exact face; primary and
+  destructive only tint text (accent/bad).
+- **Interaction states only**: normal -> hover lightens the same face and edge;
+  pressed recesses the same face and moves label/icon down 1 px; selected tints
+  the same face with accent edge; disabled uses the dimmed variant of the same
+  face plus `disabledAlpha`; release restores position and face.
+- **Tests/docs**: regression test covers subtle top>bottom gradient, hover,
+  pressed 1 px travel, selected/disabled states and cross-variant face parity;
+  updated `UI_STANDARD.md` / `COMPONENTS.md`. `check_v2.py` and 33 tests pass.
+
+### Rounded tab states linked to page panel + StatsPanel secret-number fix
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; new current-version entries:
+  - `[feature:statspanel:statspanel.show] StatsPanel.lua:45 attempt to compare
+    local 'value' (a secret number value...)` — fixed by checking
+    `issecretvalue`/`canaccessvalue` before any NaN/infinity comparison in
+    `ReadNumber`; secret numbers now safely render as `--`.
+  - Older historical `[blocked] UNKNOWN()` (Teleport spell-row 00:47),
+    `[list:bind] Backdrop.lua` and pre-fix `ctx` entries remain from older
+    builds only.
+- **Tab state tokens**: added `tabIdleTop/Bottom`, `tabHoverTop/Bottom` and
+  updated `tabActiveTop/Bottom`. All three states are visible (none fully
+  transparent), and all three end at the exact opaque `windowSurface` RGB so
+  they merge into the page panel with no seam. Gradients are restrained
+  charcoal/warm-charcoal instead of a bright amber tab against a black panel.
+- **Tab borders**: added 9-slice `ui_round_top_3_border.tga` and
+  `ui_round_3_border.tga` edge-only masks (top/left/right for attached top
+  tabs, full ring for sub-tabs), tinted with the same flat `windowEdge` token
+  as the content panel. Tabs overlap the panel top edge by 1 px for all states
+  so the panel border pixel is replaced cleanly; `1 px` top highlight line marks
+  the active tab. No bottom divider.
+- **Tests/docs**: added tab state/border assertions and a secret-number
+  StatsPanel regression test; 33 tests and `check_v2.py` pass; updated
+  `UI_STANDARD.md` / `COMPONENTS.md`.
+
+### Screenshot-driven component fixes: scrollbars, unified buttons, tooltips, names layout
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 01:17) only repeats the historical 00:47
+  Teleport spell-row `[blocked]` entry (already replaced with the secure action
+  overlay) and old-build `list:bind`/`ctx` entries; no new error.
+- **Scrollbar position**: `CreateScrollFrame` now places the slim scrollbar in
+  the reserved right gutter (`rightOffset = 4 - rightInset`) instead of 16 px
+  *inside* the content viewport, fixing overlap with list text/coins/names and
+  putting dropdown/tooltip/list bars flush to the right edge with 4 px margin.
+  Dropdown scrollbar visibility is refreshed after the menu is shown.
+- **Scrollbar mouse release**: dragging stops on `OnMouseUp` and also self-checks
+  `IsMouseButtonDown("LeftButton")` in the drag update, so releasing outside the
+  5 px thumb can no longer leave the thumb sticking to the cursor.
+- **Names layout root cause**: the Names list holder panel had anchors but no
+  width (defaulting to 100 px), clipping rows/scrollbar at the left edge;
+  `BuildNamesView` now sets the left column width to 468 px like the other
+  1:1 views.
+- **Unified button styles**: default and ghost variants now share one
+  native-style flat button face (`surfacePanel` + 1 px `border`, hover
+  `surfaceHover`/`borderStrong`, pressed `surfaceInset`). Primary uses the same
+  face with muted bronze `surfaceSelected` fill + accent text/border; destructive
+  uses the same face with red text and only tints the fill on hover/press. Removed
+  all remaining button gradients/glow variables so rows of actions read as one
+  system.
+- **Hover tooltip redesign**:
+  - Fixed stale recycled field rows overlapping description text (all pooled
+    field rows are hidden at the start of each tooltip build; empty/removed
+    fields cannot leak across tooltips).
+  - Settings tooltips no longer force width 340; text-only tooltips auto-size
+    between 160-322 px based on measured title/description width, with 10 px
+    left / 12 px right / 8 px vertical padding, 14-16 px measured line heights
+    (uses `GetStringHeight`/`GetNumLines` with a UTF-8-aware fallback estimate),
+    darker `surfaceInset` background, flat `borderStrong` border, warm value
+    title text, 40 px default preview, and a thin 4 px scrollbar that hides when
+    content fits.
+- **Tests**: updated regressions for scrollbar gutter placement, unified
+  default/ghost button face, compact tooltip auto-width and stale/empty field
+  hiding; `check_v2.py` and 32 tests pass.
+
+### Gradient policy: flat large surfaces, micro-gradients only on compact controls
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 01:17) still only shows the historical
+  00:47 Teleport spell-row blocked entry and old-build `list:bind`/`ctx`
+  entries; no new errors.
+- **Large components are flat**: removed all `*Top/*Bottom` gradient tokens and
+  `SURFACE_GRADIENTS` mappings for large/static areas (window/page panel,
+  `surface*`, `surfacePanel`, `surfaceInset`, `surfaceHover`, `surfaceSelected`,
+  `surfaceDanger`, `surfaceDangerPressed`, `tile`, `tileHover`,
+  `progressTrack`, `scrollTrack`, `scrollThumb`, `scrollThumbHover`). Flat
+  surfaces now tint rounded masks via vertex color (`SetTextureColor`) instead
+  of writing a same-color gradient; gradient state is only created on compact
+  controls that explicitly need it, and a `gradientActive` guard clears it when
+  switching back to a flat fill.
+- **1 px detail lines instead of gradient sheens**: `UI:SetSurfaceSheen` now
+  draws a crisp 1 px top inner highlight (raised surfaces) or 1 px top inset
+  shadow line (recessed fields) via `SetColorTexture`; the tab highlighter uses
+  the same 1 px line. No vertical gradient wash remains on panels, inputs or
+  tabs.
+- **Gradient scope**: only compact controls keep vertical micro-gradients —
+  primary accent/hover/pressed buttons, destructive accent fill, checkbox accent
+  fill, 4 px slider track/fill, progress fill, and the attached active tab
+  gradient merging into the flat `windowSurface` panel color. Scrollbar
+  hover/drag uses flat colors; dropdown rows stay flat.
+- **Tests/docs**: updated tests to assert large window/panel/input surfaces have
+  no gradient state, borders remain flat, and highlights are 1 px lines; updated
+  `UI_STANDARD.md` and `COMPONENTS.md` to document the gradient policy.
+
+### Settings row component owns dimming state
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 01:17) still only shows the historical
+  00:47 Teleport spell-row blocked entry (already fixed with the secure action
+  overlay) and older-build `list:bind`/`ctx` entries; no new errors.
+- **Encapsulation**: `UI:CreateSettingRow` now exposes `row:SetDimmed(dimmed)`
+  and `row:IsDimmed()`. The component adjusts hover/base background alpha
+  internally; `Settings/Renderer.lua` only calls `entry.row:SetDimmed(not
+  enabled)` instead of reaching into `row.background:SetAlpha`.
+- **Tests**: component test covers dimmed hover alpha reduction; renderer test
+  verifies disabled/enabled rows are dimmed through the component API.
+
+### Settings rows: transparent by default
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 01:17) still shows the historical
+  `[blocked] UNKNOWN() blocked` entry from 00:47 (Teleport spell row, already
+  fixed by the `SecureActionButtonTemplate` overlay) plus old-build
+  `[list:bind]`/`ctx` entries; no new error after the latest deploy.
+- **Native-style row state**: `UI:CreateSettingRow` no longer applies an
+  always-on `rowEven` background. Rows are transparent so the page panel shows
+  through, keep only a faint 1 px bottom hairline, and show a subtle `rowHover`
+  highlight only while the row/label/control is hovered. Optional
+  `opts.background` still enables a persistent fill for custom callers.
+- **Tests**: assert setting rows are hidden at rest, show on hover, and hide
+  again on leave.
+
+### Restrained 1-pixel visual pass after screenshot review
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 00:42) still only repeats the historical
+  `[list:bind] Backdrop.lua` and pre-fix `ctx` entries from older builds; no new
+  2.0.0 error type is present.
+- **Why the previous pass looked off**: corners (8 px panels/tabs, 6 px cards,
+  4 px controls) were too round for WoW's compact panels; borders used a
+  top-to-bottom gradient that read as a glow; every component carried shadow or
+  hover/focus glow plus high-contrast gradients, so states competed with content.
+- **Restrained tokens**: `Style.radii` is now `panel/card/tab=3 px`,
+  `control/inset=2 px`, `xl=4 px`; all surface fills are subtle micro-gradients
+  with contrast reduced to a few 1/255 steps; `border*` and `windowEdge` are
+  flat 1 px single colors (all border gradient tokens removed). Outer shadow
+  and glow rendering was removed from `UI:ApplySurface`; only a faint top
+  highlight or inset shadow (`1 px`-level alpha) remains. Legacy `SetGlow` is a
+  no-op compatibility hook and `effects` glow/shadow entries are zero.
+- **Component restraint**: removed shadow/glow options from panels, cards,
+  buttons, inputs, dropdown menus, tooltips, badges, tiles and business icon
+  buttons; hover/focus/selected states now change flat border and surface
+  colors only (gold 1 px focus border instead of a focus halo). Tabs use a
+  3 px top-only mask; menus/cards share the same 3 px radius. List rows and
+  setting rows are flat native-style strips with 1 px hairlines rather than
+  rounded blocks; this also fixes the white setting-row backgrounds seen in the
+  settings screenshots by avoiding sliced vertex-alpha rows with separate
+  `SetAlpha` syncing.
+- **Assets/tests/docs**: removed unused 6/8 px and glow TGAs, leaving only
+  `ui_round_2/3/4.tga` and `ui_round_top_3.tga`; updated regression tests to
+  assert restrained radii, flat borders, no glow/shadow layers, subtle
+  micro-gradients and flat setting-row backgrounds; updated `UI_STANDARD.md`
+  and `COMPONENTS.md`.
+
+### Modern rounded surface system for all custom components
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 00:42) only repeats the historical
+  `[list:bind] Backdrop.lua` and pre-fix `ctx` entries from older builds. Current
+  source already contains the corrected `activate(ctx)` and card color paths;
+  no new 2.0.0 error type is present. `/reload` after deploy flushes a fresh log.
+- **Unified surface renderer**: added `UI:ApplySurface` in `UI/Style.lua`, a
+  shared layer stack (soft outer shadow, optional outer glow, 1 px bevel border,
+  micro-gradient fill, top highlight or inner-shadow sheen) rendered from
+  antialiased 9-slice rounded mask TGAs under `addons/WarbandMate/media/`
+  (`ui_round_{2,3,4,6,8}.tga`, `ui_round_top_6.tga`, `ui_round_glow_*.tga`).
+  `SetTextureSliceMargins` keeps corners crisp at any size; `SetBackdrop` flat
+  square surfaces are no longer used by the component library.
+- **Tokens**: added paired top/bottom surface, fill, track, thumb, accent,
+  danger, border and window-edge gradient tokens; `Style.radii` (2/3/4/6/8 px),
+  `Style.effects` (highlight, insetShadow, shadow, hover/focus/selected glow)
+  and `Style.surfaceAssets`. Existing single-color tokens and `SetBackdropColors`
+  APIs remain supported.
+- **Component polish**: panels/cards/tooltips/dropdown menus use rounded corners,
+  micro-gradients, bevel borders, top sheen and soft shadows; buttons, checkboxes,
+  inputs, search boxes, text areas, dropdowns, sliders, scrollbars, list rows,
+  progress bars, icon tiles, badges, setting rows and business icon buttons use
+  rounded fills with hover/focus/selected outer glow, inset shadows on recessed
+  fields, rounded slider/scrollbar tracks and thumbs, and accent-gradient
+  checkboxes. Top page tabs use a top-only rounded mask with a soft highlight
+  sheen; sub-tabs use fully rounded surfaces.
+- **Docs/tests**: updated `UI_STANDARD.md` and `COMPONENTS.md`; extended the
+  headless stub to record gradients/slice margins/vertex colors and added
+  regression assertions for rounded masks, gradients, inset shadows, hover
+  glow on buttons and focus glow on inputs.
+
+### Pixel layout pass: symmetric window panel and attached downward tabs
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 00:22) still contains the historical
+  `[list:bind] Backdrop.lua` and pre-fix `ctx` entries from older builds. The
+  current source already has the corrected `activate(ctx)` signatures and
+  card color handling (covered by the lifecycle regression test); no new 2.0.0
+  error type is present. Run `/reload` after deploying to flush a fresh log.
+- **Symmetric panel margins**: the page panel insets are now equal on the left,
+  right and bottom (`windowPanelLeft/Right/Bottom=16`), the 948 px content
+  column is centered with `windowContentLeft/Right=36` and uniform `20` px
+  padding on all four sides, and the window width is derived from those tokens
+  (`1020 × 698`, replacing the asymmetric `14/30/16` insets of `1032 × 698`).
+- **Attached downward top tabs**: removed the bottom accent underline and the
+  sub-tab baseline divider. Top tab surfaces are full-bleed and extend 1 px
+  below the tab row (`windowTabOverlap=1`) to cover the panel's top border
+  pixel, with `tabActiveBottom` matching `windowSurfaceTop` so the active
+  gradient flows seamlessly into the page body.
+- **Docs/tests**: updated `docs/v2/UI_STANDARD.md` and `docs/v2/COMPONENTS.md`;
+  added regression assertions for symmetric panel margins, derived window width,
+  tab overlap and matching tab/panel colors.
+
+## Unreleased - 2026-12-17
+
+### Window chrome, page panel and tab layout refinement
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 23:04) only contains historical
+  `[list:bind] Backdrop.lua` and pre-fix `ctx` entries from older builds.
+- **Page panel and padding**: the flat pure-black inset box was replaced with a
+  refined page surface (`UI:StyleWindowPanel`) featuring a warm charcoal
+  vertical gradient (`windowSurfaceTop` / `windowSurfaceBottom`), a muted 1 px
+  bronze edge (`windowEdge`) and a faint top highlight. The panel now sits at
+  `14/30/86/16` inside the frame and the 948 px content viewport is inset by
+  20 px uniformly on all sides (`contentLeft=34`, `contentRight=50`,
+  `contentTop=106`, `contentBottom=36`; window grows to `1032 × 698` so no page
+  coordinates change). This gives the page header, setting rows and lists real
+  breathing room from panel edges.
+- **Top page tabs**: module tabs moved below the native portrait and aligned
+  exactly with the content column (`windowTabTop=54`, left `34`, width 948) and
+  now sit on the panel top edge. They were redesigned from bordered square
+  boxes to borderless tabs: warm muted idle text (`tabText`), translucent warm
+  hover fill (`tabHover`), active amber-to-charcoal gradient
+  (`tabActiveTop` to `tabActiveBottom`) with a 2 px gold underline and faint top
+  highlight. Sub-tabs reuse the same visual language plus a subtle baseline
+  divider, replacing the previous boxed sub-tab buttons.
+- **Palette/detail polish**: surface and border tokens shifted from neutral
+  near-black/white to a warmer charcoal/bronze family with slightly more
+  present hairlines; `UI:SetTextureGradient` provides native `SetGradient`
+  with a flat fallback so gradient accents degrade cleanly on older clients.
+- **Docs/tests**: updated `docs/v2/UI_STANDARD.md` and `COMPONENTS.md`; tests
+  now assert token-driven content/backdrop anchors and tab/panel padding
+  relationships (31 tests pass, `check_v2.py` passes).
+
+### Close bottom category tab gap under frame
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full` before
+  edits; found new `[blocked] UNKNOWN() blocked` entry (saved 2026-12-18
+  01:02) from `WarbandMate_Teleport` `CastSpellByName` on spell rows, alongside
+  historical old-build entries.
+- **Gap fix**: moved the category holder back up by `2px` (`BOTTOMLEFT` y
+  offset `2`) so the top edge of the page tabs overlaps the frame bottom border
+  like Blizzard's default tabs, removing the visible gap while keeping the
+  corrected TOPLEFT alignment and heights.
+- **Blocked-action fix**: Teleport spell rows now use a
+  `SecureActionButtonTemplate` overlay (`UI:CreateSecureActionRow`) instead of
+  calling `CastSpellByName` from insecure code; row hover is forwarded and the
+  direct cast path is removed. Item/toy rows keep their existing use behavior.
+
+### Bottom category tabs match system default alignment
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full` before
+  edits; only historical old-build entries.
+- **Correction**: previous change bottom-aligned the category tabs, which did
+  not match Blizzard's default `PanelTabButtonTemplate` behavior. Checked the
+  system default in game: selected and unselected tabs share the same top edge
+  attached to the frame bottom; the 32px selected tab extends 5px lower than
+  the 27px unselected tabs. Category holder moved to frame bottom offset `y=0`
+  and tabs restored to TOPLEFT alignment with native 27px unselected height.
+- **Tests**: updated category tab anchor assertion; 32 tests pass,
+  `check_v2.py` passes.
+
+### Bottom category tab baseline alignment
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full` before
+  edits; only historical old-build entries (SavedVariables 2026-12-18 00:42).
+- **Cause**: native `PanelTabButtonTemplate` selected tabs are 32 px tall and
+  unselected tabs 27 px tall; buttons were anchored TOPLEFT, so unselected tabs
+  ended 5 px higher and looked raised. The holder now matches the selected tab
+  height (32 px) and all category tabs are anchored BOTTOMLEFT on the shared
+  baseline (27 px unselected), keeping selected tabs at their previous top edge
+  while lowering unselected tabs correctly.
+- **Tests**: added holder height and BOTTOMLEFT baseline assertions; 32 tests
+  pass, `check_v2.py` passes.
+
+### Dropdown popup visibility fix
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full` before
+  edits; SavedVariables (2026-12-18 00:42) only contains historical old-build
+  entries, no current error types.
+- **Root cause**: dropdown popup and click blocker were created on `UIParent`
+  at `DIALOG` strata with a low frame level derived from the blocker, so they
+  rendered underneath the main window (`DIALOG` strata with child frames at
+  levels up to +9). The dropdown showed its open border/arrow but the menu was
+  invisible behind the window, making every dropdown appear non-functional.
+- **Fix**: blocker now uses `FULLSCREEN` strata and the menu uses
+  `FULLSCREEN_DIALOG`, above the main window and all its child frames; focus
+  popup manager/outside-click closing behavior is unchanged. This fixes the
+  Name Suggestions filter dropdowns and all settings dropdowns globally.
+- **Tests**: dropdown regression test now asserts menu/blocker strata; 32 tests
+  pass and `check_v2.py` passes.
+
+### Remove divider line under top tabs
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full` before
+  edits; SavedVariables (2026-12-18 00:37) only shows historical old-build
+  entries, no current error types.
+- Removed the panel top highlight / top edge line and the active tab top accent
+  line; the page panel top edge is now covered with the panel's top surface
+  color so the active tab blends seamlessly into the page body without any
+  horizontal divider underneath the top tab row.
+
+### Overview metrics meaning and coverage logic
+
+- **User direction**: item level and faction coverage are meaningful for the
+  warband character overview, so they are kept and corrected rather than
+  removed; the overview should stay a character-status dashboard.
+- **Kept / cleaned overview set**: 角色数量、满级角色、平均物品等级、金币总额、
+  组合覆盖率、联盟覆盖率、部落覆盖率；removed the low-signal
+  Weekly Tracked/Latest Weekly Update/Favorites/Last Zone rows and updated the
+  page description to match the actual character overview.
+- **Item level fix**: `CollectCurrentCharacter` now uses the equipped average
+  item level (second return of `GetAverageItemLevel`, matching legacy
+  `Roster:GetItemLevel`) with overall fallback; average continues to exclude
+  characters without item-level data.
+- **Max-level logic fix**: removed the fallback that treated the highest
+  observed level as the level cap; if the real cap is unavailable the row
+  dynamically switches to "最高等级 / Highest Level" instead of reporting wrong
+  max-level counts.
+- **Coverage logic restored from legacy Coverage.lua**: race/class tokens are
+  resolved from token, class ID or localized names; race-class buckets track
+  the faction(s) of owning characters; `Both` races contribute to both
+  Alliance and Horde denominators, and faction coverage only counts characters
+  whose faction matches (old records missing faction infer from non-neutral
+  race; neutral races require stored faction). This fixes the previous
+  102/102 denominator and missed Both-faction combinations.
+- **Examples for the old 3-character data**: screenshot displayed 3 classes but
+  matrix only showed 2 combos because older saved records lacked race/class
+  tokens; new logins now fill race/class/faction, existing records use
+  localized-name/classID fallbacks where possible. Missing race on old records
+  will backfill automatically after logging that character.
+- **Matrix cleanup**: removed the redundant "行：种族 · 列：职业 · 数字：角色数量"
+  subtitle, moved the matrix up to align with the left stats panel top (-26),
+  and colored class abbreviations by class color.
+- **Weekly page consistency**: `CurrentWeeklyDisplay` no longer falls back to
+  `entries[1]` and mislabels another character as the current character.
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full` shows
+  only historical old-version entries (saved 2026-12-18 00:01).
+- **Verification**: `check_v2.py` passes; all 32 headless tests pass.
+
+### Minimap button roundness, dragging and positioning
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 2026-12-18 00:01) only contains historical
+  `[list:bind] Backdrop.lua` and pre-fix `ctx` entries from older builds.
+- **Round appearance**: rebuilt `UI:CreateMinimapButton` on the standard
+  minimap-button stack: 24 px `UI-Minimap-Background` disc, 18 px icon with the
+  circular `TempPortraitAlphaMask` mask (`SetMask` / `SetMaskTexture` /
+  `CreateMaskTexture` fallbacks), and a 50 px `MiniMap-TrackingBorder` overlay
+  instead of the previous unmasked 20 px square tile with oversized background.
+- **Drag & rim placement**: restored the legacy rim-angle positioning
+  (`minimapAngle`, default 45°, radius = half minimap + 10 px, square-minimap
+  correction and `DISPLAY_SIZE_CHANGED`/`UI_SCALE_CHANGED` repositioning).
+  Dragging with the left mouse button now moves the button around the rim
+  continuously via cursor angle and persists `settings.minimapAngle`; tooltip
+  mentions drag, and left/right click actions stay unchanged.
+- **Customization settings**: added `minimapAngle` default in `Storage` and
+  `SuiteSettings`; settings page now has a Minimap Button section with a
+  0-360° angle slider and a Reset button returning to the default upper-right
+  position. Tooltip copy explains left/right click and drag.
+- **Verification**: added a regression test for button sizes/scripts, default
+  upper-right position, 180° left-rim move, persistence and reset; 32 tests
+  pass and `check_v2.py` passes.
+
+### Pixel alignment audit (Overview and window padding)
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 50 -Full`
+  before this review; SavedVariables (saved 2026-12-18 00:01) only contains
+  historical `[list:bind] Backdrop.lua` and pre-fix `ctx` entries from older
+  builds, no new 2.0.0 error types.
+- **Uniform panel padding**: page content padding is now exactly `20` px on all
+  four sides (`windowContentPaddingX/Top/Bottom=20`; `contentBottom=36` with
+  window height `698`) so the 948 px viewport stays centered inside the page
+  panel with identical top/bottom/left/right margins.
+- **Overview alignment**:
+  - account stats panel and class distribution panel now share the same `10` px
+    internal text padding (`x=10`, width `448`); class section title-to-panel
+    offset is `26` px like the account section (was `22` px).
+  - class distribution box height adapts to the estimated text lines instead of
+    a fixed `58` px box, removing uneven bottom whitespace.
+  - race/class matrix columns are distributed across the full `456` px right
+    column (no unused right strip); Chinese race label column narrowed to `84`
+    px (English `132` px) for tighter horizontal balance.
+  - matrix header and first race row now share the same `15` px vertical pitch
+    as subsequent rows (removed the extra 5 px gap under the header).
+
+### Overview cleanup
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 23:04) only contains historical
+  `[list:bind] Backdrop.lua` and pre-fix `ctx` entries from older builds.
+- Removed the `Favorites & Recent` / `收藏与最近角色` list and its update logic
+  from the Overview view; the full roster already lives in the Warband
+  Characters view, reducing duplicate content and left-column height.
+
+### Unified business rows across entity lists
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 22:36) still only contains historical
+  `[list:bind] Backdrop.lua` and pre-fix `ctx` entries from older builds.
+- **Why some lists were name-only**: the v2 component library already had
+  character/item/spell/toy/profession/recipe business components, but several
+  restored views built ad-hoc `CreateLabel` rows, and mount/pet/transmog only
+  had data-less buttons. This pass completes the component layer and migrates
+  the affected lists.
+- **Component library**: `UI.Data` now resolves `Mount`, `Pet`, `Transmog`
+  (and localized class names in `ClassInfo`); `UI/Business.lua` adds
+  `CreateMountButton`, `CreatePetButton`, `CreateTransmogButton`,
+  `CreateCollectionRow` with `CreateItemRow`/`CreateSpellRow`/`CreateToyRow`/
+  `CreateMountRow`/`CreatePetRow`/`CreateTransmogRow`, and extends
+  `CreateCharacterRow` with custom `meta`/`rightText`, localized class fallback
+  and a `twoLine` layout.
+- **Migrated lists**:
+  - CharacterData overview favorites/recent, weekly progress (list + hover
+    tooltip), gold recent ledger and Ledger by-character now use
+    `CreateCharacterRow` (class icon, class-colored name, unified alignment).
+  - Ledger record rows show the item icon via `CreateItemButton` when an
+    `itemID` is present.
+  - Professions skills/records use `CreateCharacterRow` (records in `twoLine`
+    mode with restored legacy skill/recipe activity text and timestamp);
+    Cooking recipes use `CreateRecipeRow`.
+- **Docs & tests**: updated `docs/v2/COMPONENTS.md`, `UI_STANDARD.md` and
+  `CONTRACT.md`; added component and populated-character-view regression tests
+  (31 tests pass, `check_v2.py` passes on 57 Lua files).
+
+### Restored 1.x feature content in the 2.0.0 modules
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables (saved 22:36) only contains historical
+  `[list:bind] Backdrop.lua` and pre-fix `ctx` error entries from older builds.
+  The related source fixes are already in place; `/reload` after deploying is
+  needed to verify a fresh 2.0.0 log.
+- **AutoInteraction**: restored PvP release-on-combat (`auto.releasePvP`),
+  loot/trade confirmation warnings (`auto.confirm` with `lootWarnings`/
+  `tradeWarnings`) and resurrection options (`skipCombat`/`skipAfterlife`);
+  added stronger summon/invite guards.
+- **Quest**: restored auto-accept filters (`skipTrivial`, `skipRepeatable`,
+  `skipAccountCompleted`, `requireShift`), auto-turn-in options (`autoGossip`,
+  `requireShift`), the combat objective glow panel (`quest.combatGlow`) and
+  `quest.share`.
+- **Chat**: restored whisper helpers (`chat.whisper`), social shield options
+  (`chat.socialShield`), spam filter rules (`chat.spamFilter`), no-fade
+  (`chat.noFade`) and arrow-key navigation (`chat.arrowKeys`).
+- **StatsPanel**: restored attribute rows (strength, agility, intellect, armor,
+  crit, haste, mastery, versatility, speed) plus movable panel width/opacity
+  sliders and persisted position.
+- **Tooltip**: restored item level/sell price (`tooltip.itemInfo`), mount/pet/toy
+  collection status (`tooltip.collections`), warband member info
+  (`tooltip.player`), and currency/quest/achievement IDs.
+- **Characters/Overview/Names**: restored account overview coverage bars
+  (overall/Alliance/Horde), class distribution and race-class matrix, character
+  filters (faction/class/sort/favorites-only), favorite/remove-record actions and
+  notes; restored the curated bilingual name catalog with theme/faction/culture/
+  class filters, explanation detail panel and copy actions via new
+  `Modules/NameCatalog.lua` and `Modules/GameData.lua` data modules.
+- **Leveling companion**: restored a movable floating leveling HUD
+  (`leveling.hud`) showing level, XP, rested XP, XP/hour, session XP, level time
+  and session levels, with per-row visibility options and persisted position.
+- **Fishing companion**: restored a movable floating fishing panel
+  (`fishing.hud`) showing session casts, catches, catch rate, elapsed time, best
+  catch and zone, with per-row visibility options and persisted position.
+- **Macros companion**: restored the built-in bilingual macro catalog
+  (`macros.catalog`, 104 templates) with category/class/spec/race filters,
+  current-character filter, body preview/notes/tags, copy support and in-game
+  macro creation/overwrite (with combat guard) through new `CatalogData.lua`,
+  `Catalog.lua` and `CatalogView.lua`.
+- **Intentionally not ported**: the legacy Auctionator price service (v2 uses
+  the built-in Ledger market data), direct manipulation of protected Blizzard
+  HUD/action-bar frames, legacy profile character-setup/sync data model, and
+  Fishing automation loops (auto-cast/auto-loot/auto-equip), which conflict
+  with the v2 companion designs or would bypass combat-lockdown and
+  guarantee rules. These can be revisited as opt-in follow-ups if still needed.
+- **Verification**: `python scripts\check_v2.py` passes (57 Lua files) and
+  `lua tests\v2\run.lua` passes all 29 tests, including a new test that
+  enables, fires events for and disables every module feature.
+
+### Compact system-style settings with hover descriptions
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 5 -Full`
+  before edits; SavedVariables (saved 21:49) still only contains the persisted
+  21:29 `[list:bind]`/ctx historical entries from the pre-fix build, already
+  fixed in source. No new error type. `/reload` after deploy is required to flush
+  a fresh log.
+- **Compact rows**: `Settings/Renderer.lua` now renders every setting as a
+  single-line `UI:CreateSettingRow` (feature 28, option 26, slider 36, header
+  26) with subtle bottom hairlines and a `rowHover` highlight. Inline setting
+  descriptions are removed by default, increasing information density.
+- **Hover title + description**: hovering a setting label area or its control
+  shows a structured tooltip with the setting title and description (system
+  settings style). `UI` structured tooltips gained a wrapped `description` body
+  line under the title (`HasTooltipContent` + `EnsureTooltipPanel` +
+  `ShowStructuredTooltip` updated).
+- **Contextual toggle placement**: top-level features and standalone custom
+  booleans place the checkbox before the title; nested boolean options place it
+  after the title, right-aligned to the control column. `toggleSide =
+  "before"|"after"` can override per feature/option/control.
+- **Row component**: added `UI:CreateSettingRow` (`AddHoverLabel`,
+  `AddHoverTarget`, `SetHoverTooltip`) to the host UI library and documented it
+  in `docs/v2/COMPONENTS.md` / `docs/v2/UI_STANDARD.md`; added row-size tokens
+  `settingHeaderHeight=26`, `settingRowHeight=28`, `settingRowCompact=26`,
+  `settingRowSlider=36` to `UI.Style.sizes`.
+- **Tests**: extended renderer regression test (compact heights, hover-only
+  descriptions, feature vs option toggle side, hover tooltip title/description)
+  and structured tooltip test (description shown then cleared); 28 tests pass.
+
+### UI polish from screenshot review (2026-12-17)
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits. The SavedVariables file (saved 21:49) still lists the persisted
+  21:29 entries (`[list:bind]` and the pre-fix `ctx` feature errors) from the
+  50-entry ring buffer; no new error type was added. The corresponding source
+  fixes remain in `UI/Business.lua`, `InterfaceConfig.lua` and `MapConfig.lua`.
+  `/reload` after this deploy is required to flush a fresh log.
+- **Main window clipping**: content viewport and backdrop were anchored with
+  negative bottom offsets relative to the frame's bottom-right, extending
+  outside the frame behind/below the native category tabs (visible in Loot rows
+  and page scrollbars). They now anchor inside the frame (`content` left 18 /
+  right 34 / top 82 / bottom 12; backdrop inset 4 px) using shared
+  `Style.spacing` tokens; lists and scroll frames clip inside the window.
+- **Settings value sync bug**: `Settings/Renderer.lua` `RegisterEntry`
+  overwrote each entry's own getter/setter with the synthetic control's nil
+  getters, so every toggle/dropdown/slider/input synced as nil — dropdowns
+  displayed blank, sliders reset to minimum, checkboxes showed unchecked, and
+  inputs emptied. Registration now keeps the entry getter/setter and `Sync()`
+  displays stored values (`全部聊天窗口`, `50 条`, `200 条`, checked defaults).
+- **Settings layout & controls**: option value labels/descriptions now share the
+  child-toggle indentation (`optionIndent`), descriptions stay inside the text
+  column, single-line titles disable wrap, checkboxes default to 20 px, sliders
+  gained visible `sliderTrack`/`sliderFill` tokens, accent thumb hover and a
+  20 px numeric input; dropdown text is explicitly token-colored with a ▼/▲
+  state glyph.
+- **Lists, rows & scrollbars**: `CreateCharacterRow` now disables wrapping and
+  clamps meta width so class/level text cannot wrap under the row; slim
+  scrollbars use 5 px width, 24 px minimum thumb, accent hover/drag states and
+  anchor to the scroll frame's top/bottom (so Loot/settings scrollbars follow
+  the viewport). Loot records now store `itemID`/`icon`/`link` from
+  `GetLootSlotInfo`/`GetLootSlotLink` so item icons render instead of question
+  marks (legacy records without IDs show a neutral bag placeholder).
+- **About diagnostics**: latest error text is now inside an inset card instead
+  of raw red text on the content backdrop.
+- **StatsPanel/runtime**: StatsPanel third argument signature fix and the
+  Chat/InterfaceConfig `ctx` fixes are already active; no new current-build
+  errors in this check.
+- **Docs & tests**: updated `docs/v2/UI_STANDARD.md` and
+  `docs/v2/COMPONENTS.md`; added a regression test for renderer option sync,
+  control indentation, slider fill and content-viewport bounds (28 tests pass).
+
+### Runtime error fixes and main-frame polish
+
+- **Runtime log check (2026-12-17 21:26, 2.0.0)**: fixed all current-version
+  entries:
+  - `[list:bind] Backdrop.lua:412 bad argument #1 to 'SetVertexColor'`: caused
+    by `UI/Business.lua` passing a color table directly to `SetBackdropColor`;
+    removed the direct color calls so cards use `CreateCard` state colors.
+  - `[feature:nameplates:...] attempt to index local 'ctx' (a nil value)`:
+    `InterfaceConfig.lua` (19 features) and `MapConfig.lua` (6 features) declared
+    `activate = function(_, ctx)` instead of the contract's `activate(ctx)`;
+    all 25 signatures corrected. Added a regression test that enables/disables
+    every interface/map feature through `Lifecycle` and asserts no errors.
+- **Main window panel icon**: `PortraitFrameTemplate` portrait ring was empty;
+  now sets the addon icon via `SetPortraitToAsset` (with texture fallback) and
+  sets the window title through both `SetTitle` and `TitleText`.
+- **Tab strip (bottom category tabs + top page tabs + sub-tabs)**: bottom
+  category tabs restored to the native `PanelTabButtonTemplate` +
+  `PanelTemplates_SelectTab/DeselectTab` (they belong to the outer frame
+  structure); top page tabs and sub-tabs use self-drawn backdrop surfaces
+  (`surfacePanel` normal, `surfaceHover` hover, `surfaceSelected` active with
+  accent border/text and bottom accent indicator, muted disabled).
+- **Small icon**: minimap button rebuilt with the native circular minimap
+  background (`UI-Minimap-Background`), centered icon, native hover highlight,
+  placed dynamically on the bottom-left minimap rim, with left-click toggle and
+  right-click suite settings.
+
+### Unified internal GUI library refactor (P0–P2)
+
+- **Runtime log check**: ran `tools/Get-WarbandMateLog.ps1 -Last 20 -Full`; the
+  SavedVariables log is stale (2026-12-16 21:59, logged by legacy v1.6.26,
+  1209 min old) and contains only old `blocked`/`UNKNOWN_TRANSFER`/event
+  entries. No current 2.0.0 source handlers exist for `VOID_TRANSFER_DONE` or
+  the old blocked paths, so no 2.0.0 code fix was applicable. `/reload` after
+  deploying to verify a fresh 2.0.0 log.
+- **Single style**: removed native small-control templates and replaced them
+  with self-drawn simplified `BackdropTemplate` controls (buttons, tabs,
+  checkboxes, inputs, search boxes, text areas, dropdowns, scrollbars, sliders,
+  tooltips). Native templates remain only for large window shells.
+- **Style tokens**: consolidated dark restrained palette, accent/active states,
+  tile states, motion timings, density tokens (tile 40 / gap 25/20) and version
+  background registry (`Style.backgrounds` + validated
+  `RegisterVersionBackground`/`ApplyVersionBackground`).
+- **New content components**: `CreateIconTile`, `CreateIconGrid` (auto columns,
+  recycled tiles, state visuals, tooltips, scroll/selection status),
+  `CreateProgressStat`, `CreateSectionHeader`/`CreateSubHeader` (capsule progress
+  + optional version backgrounds), structured `AttachTooltip` (title/status/
+  fields/cost/badges/preview/footer, max-height internal scroll, flip/clamp,
+  pooled fields, owner-hide cleanup).
+- **Scroll & state**: slim scrollbar sync scheduled after layout/content
+  changes; `status` tables on scroll frames/lists/grids with normalized scroll
+  and selection keys; `SetData` preserves scroll/selection instead of jumping to
+  top; settings renderer stores scroll in `module.viewState.settings`.
+- **Inputs & links**: `lasttext`/suppress guards prevent programmatic `SetText`
+  callback loops; disabled inputs clear focus and block callbacks; optional
+  `acceptLinks` drag-in item/spell/macro links (`GetCursorLinkText` /
+  `InsertCursorLink`); `SetTextSilent`.
+- **Dropdown & focus manager**: max-height scrolling popup, disabled items,
+  pooled row cleanup, `onOpen`/`onClose`, `Close`; shared
+  `UI:SetFocus/ClearFocus/SetActivePopup/CloseActivePopup`; opening another
+  popup, switching tabs or hiding the window closes the previous popup.
+- **Slider upgrade**: inline numeric edit box, min/max labels, mouse-wheel
+  stepping, step snapping, percent formatting, `onCommit`, `_syncing` guards,
+  `Enable`/`Disable` aliases; settings renderer uses the composite slider.
+- **Settings predicates**: `hidden` (evaluated on build), runtime `disabled`,
+  button `confirm` dialog support and input `validate` with rejection feedback.
+- **Window & tabs**: main window position saved to
+  `WandbandMateDB.settings.windowPosition`, restored/clamped on creation;
+  category/module/sub tabs measure text via `UI:MeasureText` and auto-fit one
+  row (fixes UTF-8 byte-length widths and upward-wrapping rows).
+- **Profiles**: observable hooks via `ns.ProfileHooks`
+  (`saved/applied/copied/deleted/backupCreated/backupRestored/backupDeleted/
+  imported/reset`), `ns.ProfileOps`, copy action in saved list, automatic backup
+  before import when enabled, reset-settings operation, versioned export
+  `WARBANDMATE_PROFILES_V2` with checksum (V1 import remains supported).
+- **Docs & tests**: updated `docs/v2/COMPONENTS.md`, `UI_STANDARD.md`,
+  `ARCHITECTURE.md`, `CONTRACT.md`; added headless tests for status tables,
+  input guards/links, dropdown behavior, slider, structured tooltip, section
+  headers/backgrounds, settings predicates, window persistence/tab measurement
+  and profile hooks/export/import.
+
+## 2.0.0 - 2026-12-17
+
+WarbandMate 2.0.0 is a full rewrite of the suite under `addons/`. It is a breaking
+release: old 1.x folders, APIs and SavedVariables are not migrated.
+
+### Highlights
+
+- New host (`addons/WarbandMate`) with a single main window, category/page tab
+  strips, an embedded settings renderer and shared UI components.
+- New plugin API v1 (`WarbandMateAPI`): `DefineModule`, services, commands,
+  events, feature lifecycle contexts, storage helpers and UI accessors.
+- Feature modules are defined declaratively (manifest: views, features, options,
+  controls, keywords, category, commands) and finalized through the registry.
+- Unified in-window settings: every module renders its settings inline (view
+  modules get a `设置` sub-tab, config-only modules show settings directly).
+  Settings are no longer registered as separate ESC categories.
+- Search across pages, features, options and controls with `/wm search <text>`.
+- Built-in host pages: overview, characters, names, weekly progress, gold,
+  profiles, profession workspaces (blacksmithing, engineering, alchemy,
+  enchanting, herbalism, mining, leatherworking, tailoring, jewelcrafting,
+  inscription, skinning), tooltips, action bars, unit frames, resource bars,
+  nameplates, minimap, world map, gear and item level, stats panel, camera and
+  display, UI elements, loot, vendor, auto interaction, chat and social, quests,
+  about and suite settings.
+- Companion add-ons (8): Inventory (`inventory`), Fishing (`fishing`), Cooking
+  (`cooking`), Archaeology (`archaeology`), Leveling (`leveling`), Macros
+  (`macros`), Teleport (`teleport`) and Waypoints (`waypoint`).
+- Terminology and localization cleanup: official add-on categories, short page
+  titles and localized user-facing strings; removed legacy names and APIs.
+- Error log stores the last 50 errors in `WarbandMateDB.errors`; `/wm errors`
+  shows, clears or copies them.
+
+### Breaking changes / migration
+
+- Remove all old `WarbandMate*` folders from
+  `Interface/AddOns` and install the v2 folders from this repository's `addons/`.
+- Delete or reset old `WTF/Account/<account>/SavedVariables/WarbandMate*.lua`
+  files. v1 settings, profiles and data are not imported.
+- Legacy plugin APIs (`RegisterPlugin`, `CreateFeatureModule`,
+  `RegisterSettingsOptions`, `EmbedSettings`, `DataHub`, `TAB_META_BY_ID`,
+  `OpenEnhancements`) and old brand names are gone.
+- Only the `/wm` command surface is supported; old per-addon slash commands are
+  not part of v2.
+
+### Standard UI component library
+
+- Added modern flat WoW-style design tokens (surfaces, borders, states, sizes,
+  spacing, semantic colors) in `UI/Style.lua`.
+- Rewrote `UI/Components.lua` as an opts-table standard GUI library: Panel,
+  Label, Heading, Divider, Button (variants/sizes/loading), IconButton,
+  Checkbox, Input, SearchBox, TextArea, Slider, Dropdown, Tabs, Toolbar, List
+  (hover/selection/zebra/emptyText), Table (sortable columns, formatters),
+  Card, ProgressBar, Badge, EmptyState, ConfirmDialog, Viewer/Copy window and
+  Tooltip helpers.
+- Added `UI/Data.lua` (formatting and Item/Spell/Toy/Class/Quality/Currency/
+  Recipe resolvers with localized fallbacks) and `UI/Business.lua`:
+  CharacterRow, ItemButton, SpellButton, ToyButton, MoneyFrame,
+  ProfessionRow, RecipeRow.
+- Migrated all host modules and all 8 companion view layers to the standard
+  component API; removed raw `CreateFrame`/`CreateFontString` and direct
+  Style font/color access from business code. `UI/Window.lua` and
+  `Settings/Renderer.lua` now use the same components with modern flat layout.
+- `check_v2.py` enforces component discipline (no raw widget creation or
+  non-standard helper names outside `UI/`).
+- Runtime log checked before changes: newest entries remain stale from v1.6.26;
+  `/reload` after deploying this build is required to verify v2 in game.
+
+### Engineering
+
+- Added `tests/v2/stub.lua` and `tests/v2/run.lua` headless Lua 5.4 tests.
+- Added `scripts/check_v2.py` static validation (TOC/files/syntax/terminology).
+- Rewrote packaging in `scripts/package_v2.sh` (with `scripts/package.sh`
+  delegating to it); archives go to `dist/WarbandMate-2.0.0.zip`.
+- Updated `tools/deploy.ps1` to deploy from `addons/` and purge installed
+  `WarbandMate*` folders before copying.
+- Added CI, governance docs, `.editorconfig`, `.luacheckrc` and v2 docs.
+- Runtime log check before v2 work (2026-12-17): installed `1.6.27`, newest logged
+  entries belonged to `1.6.26` (`UNKNOWN() blocked`, legacy `VOID_TRANSFER_DONE`
+  registration and `Frame:UnregisterEvent() blocked`); those legacy paths no longer
+  exist in v2. After deploying 2.0.0, `/reload` is required to flush SavedVariables;
+  re-run `tools/Get-WarbandMateLog.ps1 -Last 20 -Full` to confirm zero v2 errors.
+- Headless v2 tests: 13 passed (manifest shape, all 43 module views and settings pages
+  built/refreshed, lifecycle cleanup, storage round-trip, SavedVariables separation,
+  search/commands, error log). `check_v2.py` and `luac -p` over 48 Lua files pass.

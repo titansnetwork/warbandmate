@@ -4,30 +4,53 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-python3 scripts/check_project.py
-
-if command -v node >/dev/null 2>&1; then
-    if [[ -d tests/node_modules ]]; then
-        NODE_PATH="$ROOT/tests/node_modules" node scripts/lua_syntax.js
-    elif node -e 'require("luaparse")' >/dev/null 2>&1; then
-        node scripts/lua_syntax.js
-    else
-        echo "SKIP  luaparse not installed (run ./tests/run.sh once)"
+find_python() {
+    if [[ -n "${PYTHON:-}" ]] && "$PYTHON" -c 'import sys' >/dev/null 2>&1; then
+        echo "$PYTHON"
+        return 0
     fi
-else
-    echo "SKIP  node not installed (optional)"
+    local cand resolved
+    for cand in python3 python py; do
+        command -v "$cand" >/dev/null 2>&1 || continue
+        "$cand" -c 'import sys' >/dev/null 2>&1 || continue
+        resolved="$("$cand" -c 'import sys; print(sys.executable)' 2>/dev/null | tr -d '\r')"
+        if [[ -n "$resolved" ]]; then
+            if command -v cygpath >/dev/null 2>&1; then
+                resolved="$(cygpath -u "$resolved")"
+            fi
+            echo "$resolved"
+        else
+            command -v "$cand"
+        fi
+        return 0
+    done
+    return 1
+}
+PYTHON_BIN="$(find_python || true)"
+if [[ -z "$PYTHON_BIN" ]]; then
+    echo "python3/python not found" >&2
+    exit 1
 fi
 
-if [[ -d tests/node_modules ]]; then
-    (cd tests && node run.js)
+"$PYTHON_BIN" scripts/check_v2.py
+
+LUA_BIN="$(command -v lua || command -v lua5.4 || command -v lua5.3 || true)"
+if [[ -n "$LUA_BIN" ]]; then
+    "$LUA_BIN" tests/v2/run.lua
 else
-    echo "SKIP  tests/node_modules not installed (run ./tests/run.sh)"
+    echo "SKIP  lua not installed; tests/v2/run.lua not run"
 fi
 
-if command -v luacheck >/dev/null 2>&1; then
-    if [[ -f .luacheckrc ]]; then
-        luacheck WarbandMate WarbandMate_Fishing WarbandMate_Inventory WarbandMate_Cooking WarbandMate_Archaeology WarbandMate_Tooltip WarbandMate_Gold
-    fi
+LUAC_BIN="$(command -v luac || command -v luac5.4 || command -v luac5.3 || true)"
+if [[ -n "$LUAC_BIN" ]]; then
+    count=0
+    while IFS= read -r -d '' file; do
+        "$LUAC_BIN" -p "$file"
+        count=$((count + 1))
+    done < <(find addons -type f -name '*.lua' -print0)
+    echo "luac -p checked $count addon Lua file(s)"
+else
+    echo "SKIP  luac not installed; addon Lua syntax check not run"
 fi
 
 echo "Project checks complete"

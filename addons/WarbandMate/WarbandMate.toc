@@ -1,0 +1,44 @@
+## Interface: 120107
+## Title: WarbandMate
+## Title-zhCN: WarbandMate 战团伙伴
+## Notes: Warband-wide roster, weekly progress, professions, inventory, travel and quality-of-life tools.
+## Notes-zhCN: 战团角色数据、每周进度、专业、背包、旅行与界面便利工具。
+## Author: Jason
+## Version: 2.0.0
+## SavedVariables: WarbandMateDB
+## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
+## Category: Character Advancement
+## Category-zhCN: 角色发展
+
+Core/Init.lua
+Core/ErrorLog.lua
+Core/Storage.lua
+Core/Runtime.lua
+Core/Reload.lua
+Core/GameInfo.lua
+Core/Prices.lua
+Settings/Renderer.lua
+UI/Style.lua
+UI/Data.lua
+UI/Components.lua
+UI/Business.lua
+UI/Window.lua
+Modules/SuiteSetup.lua
+Modules/About.lua
+Modules/SuiteSettings.lua
+Modules/NameCatalog.lua
+Modules/GameData.lua
+Modules/CharacterData.lua
+Modules/Profiles.lua
+Modules/Professions.lua
+Modules/Tooltip.lua
+Modules/InterfaceConfig.lua
+Modules/WindowMove.lua
+Modules/MapConfig.lua
+Modules/Chat.lua
+Modules/Quest.lua
+Modules/Loot.lua
+Modules/Vendor.lua
+Modules/Ledger.lua
+Modules/AutoInteraction.lua
+Modules/StatsPanel.lua

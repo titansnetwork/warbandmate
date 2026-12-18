@@ -1,11 +1,13 @@
 <#
 .SYNOPSIS
-    Deploys the WarbandMate suite from this repository into the WoW AddOns folder.
+    Deploys the WarbandMate v2 addons from this repository's addons\ folder into the WoW AddOns folder.
 
 .DESCRIPTION
-    Mirrors every WarbandMate* folder from the repository into
-    <_retail_>\Interface\AddOns, so deleted files do not linger. A zip backup of the
-    installed folders is written to backups\ before anything is changed.
+    Mirrors every WarbandMate* folder from <repo>\addons into
+    <_retail_>\Interface\AddOns. Existing installed WarbandMate* folders (including
+    stale or legacy-named ones) are removed before the new folders are copied, so old
+    files cannot linger. A zip backup of the installed folders is written to
+    backups\ before anything is changed.
 
     WoW can stay open: Lua files are re-read on /reload or at the next login.
 
@@ -27,7 +29,16 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-if (-not $SourcePath) { $SourcePath = Split-Path -Parent $PSScriptRoot }
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+if (-not $SourcePath) {
+    $SourcePath = Join-Path $RepoRoot 'addons'
+}
+else {
+    $candidate = Join-Path $SourcePath 'addons'
+    if (Test-Path (Join-Path $candidate 'WarbandMate')) {
+        $SourcePath = $candidate
+    }
+}
 
 function Resolve-GamePath {
     param([string]$Path)
@@ -93,17 +104,46 @@ if ($running) {
     Write-Output ''
 }
 
+$backupRoot = Join-Path $RepoRoot 'backups'
+
 # --- backup -----------------------------------------------------------------
 
-$backupRoot = Join-Path $SourcePath 'backups'
+$installed = @(Get-ChildItem $addons -Directory -Filter 'WarbandMate*' -ErrorAction SilentlyContinue)
 if (-not $NoBackup) {
-    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $backupFile = Join-Path $backupRoot "AddOns-$stamp.zip"
-    New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
-    $installed = Get-ChildItem $addons -Directory -Filter 'WarbandMate*'
-    if ($installed) {
+    if ($installed.Count -gt 0) {
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        $backupFile = Join-Path $backupRoot "AddOns-$stamp.zip"
+        New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
         Compress-Archive -Path ($installed | ForEach-Object { $_.FullName }) -DestinationPath $backupFile -Force
         Write-Output "Backup : $backupFile"
+    }
+}
+
+# --- remove old / stale installed WarbandMate* folders ----------------------
+
+$sourceNames = @($sourceDirs.Name)
+$beforeByName = @{}
+foreach ($dir in $sourceDirs) {
+    $target = Join-Path $addons $dir.Name
+    $beforeByName[$dir.Name] = if (Test-Path $target) { Get-AddonVersion $target } else { '-' }
+}
+
+$removed = @($installed | Where-Object { $sourceNames -contains $_.Name })
+if (-not $KeepStale) {
+    $stale = @($installed | Where-Object { $sourceNames -notcontains $_.Name })
+    if ($stale.Count -gt 0) {
+        $staleDir = Join-Path $backupRoot ("stale-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        New-Item -ItemType Directory -Force -Path $staleDir | Out-Null
+        foreach ($dir in $stale) {
+            Move-Item $dir.FullName (Join-Path $staleDir $dir.Name)
+            Write-Output "Stale  : moved $($dir.Name) -> $staleDir"
+        }
+    }
+}
+
+foreach ($dir in $removed) {
+    if (Test-Path $dir.FullName) {
+        Remove-Item -Recurse -Force -Path $dir.FullName
     }
 }
 
@@ -115,26 +155,13 @@ Write-Output ''
 
 $rows = foreach ($dir in $sourceDirs) {
     $target = Join-Path $addons $dir.Name
-    $before = if (Test-Path $target) { Get-AddonVersion $target } else { '-' }
+    $before = $beforeByName[$dir.Name]
     Invoke-Mirror -Source $dir.FullName -Destination $target
     $after = Get-AddonVersion $target
     [pscustomobject]@{ Addon = $dir.Name; Before = $before; After = $after }
 }
 
 $rows | Format-Table -AutoSize | Out-String | Write-Output
-
-if (-not $KeepStale) {
-    $sourceNames = $sourceDirs.Name
-    $stale = Get-ChildItem $addons -Directory -Filter 'WarbandMate*' | Where-Object { $sourceNames -notcontains $_.Name }
-    if ($stale) {
-        $staleDir = Join-Path $backupRoot ("stale-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
-        New-Item -ItemType Directory -Force -Path $staleDir | Out-Null
-        foreach ($dir in $stale) {
-            Move-Item $dir.FullName (Join-Path $staleDir $dir.Name)
-            Write-Output "Stale  : moved $($dir.Name) -> $staleDir"
-        }
-    }
-}
 
 Write-Output 'Deployed. In game: /reload (or restart WoW) to load the new build.'
 Write-Output 'Check runtime errors: powershell -NoProfile -ExecutionPolicy Bypass -File tools\Get-WarbandMateLog.ps1'

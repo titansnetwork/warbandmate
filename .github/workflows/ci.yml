@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  v2-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Lua and archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.4 zip unzip
+          sudo ln -sf "$(command -v lua5.4)" /usr/local/bin/lua
+          if command -v luac5.4 >/dev/null 2>&1; then
+            sudo ln -sf "$(command -v luac5.4)" /usr/local/bin/luac
+          fi
+          lua -v
+          if command -v luac >/dev/null 2>&1; then luac -v; fi
+
+      - name: Static checks (TOC, files, luac syntax, terminology)
+        run: python3 scripts/check_v2.py
+
+      - name: Headless Lua tests
+        run: lua tests/v2/run.lua
+
+      - name: Explicit luac syntax pass
+        run: |
+          LUAC_BIN="$(command -v luac || command -v luac5.4)"
+          echo "using $LUAC_BIN"
+          find addons -type f -name '*.lua' -print0 | xargs -0 -n1 "$LUAC_BIN" -p
+
+      - name: Package and assert zip contents
+        run: bash scripts/package_v2.sh
+
+      - name: Upload release zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: WarbandMate-2.0.0
+          path: dist/WarbandMate-*.zip
+          if-no-files-found: error

@@ -1,0 +1,16 @@
+## Interface: 120107
+## Title: WarbandMate · Teleport
+## Title-zhCN: WarbandMate · 传送
+## Notes: Searchable list of teleport items and spells with one-click use.
+## Notes-zhCN: 可搜索的传送物品与法术列表，支持一键使用。
+## Author: Jason
+## Version: 2.0.0
+## LoadSavedVariablesFirst: 1
+## SavedVariables: WarbandMate_TeleportDB
+## Dependencies: WarbandMate
+## Category: User Interface
+## Category-zhCN: 界面
+
+Localization.lua
+Views.lua
+Manifest.lua

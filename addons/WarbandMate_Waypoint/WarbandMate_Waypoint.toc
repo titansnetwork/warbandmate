@@ -1,0 +1,16 @@
+## Interface: 120107
+## Title: WarbandMate · Waypoints
+## Title-zhCN: WarbandMate · 路径点
+## Notes: Save locations as waypoints, track them and set the in-game navigation pin.
+## Notes-zhCN: 保存位置为路径点、追踪路径点并设置游戏内导航路径点。
+## Author: Jason
+## Version: 2.0.0
+## LoadSavedVariablesFirst: 1
+## SavedVariables: WarbandMate_WaypointDB
+## Dependencies: WarbandMate
+## Category: User Interface
+## Category-zhCN: 界面
+
+Localization.lua
+Views.lua
+Manifest.lua

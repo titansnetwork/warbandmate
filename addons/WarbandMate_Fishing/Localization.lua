@@ -1,0 +1,192 @@
+local addonName, ns = ...
+
+local locale = "enUS"
+if type(GetLocale) == "function" then
+    local ok, value = pcall(GetLocale)
+    if ok and type(value) == "string" then
+        locale = value
+    end
+end
+
+local enUS = {
+    TITLE = "Fishing",
+    DESCRIPTION = "Fishing skill overview and session statistics.",
+    VIEW_PROFESSION = "Profession",
+    VIEW_STATS = "Stats",
+    SKILL_NAME = "Fishing",
+
+    GROUP_FISHING = "Fishing",
+    FEATURE_TRACKER_NAME = "Fishing session tracking",
+    FEATURE_TRACKER_DESC = "Count fishing casts and catches to build session statistics.",
+    OPTION_KEEP_HISTORY_NAME = "Keep session history",
+    OPTION_KEEP_HISTORY_DESC = "Save ended sessions in history (up to 20 entries).",
+
+    SECTION_SKILL = "Fishing skill",
+    SECTION_SESSION = "Session summary",
+    SECTION_STATUS = "Session status",
+    SECTION_NOTES = "About tracking",
+    SECTION_DETAILS = "Session details",
+    SECTION_HISTORY = "Session history",
+
+    LABEL_SKILL = "Current skill",
+    LABEL_SKILL_BONUS = "Skill bonus",
+    LABEL_STATUS = "Status",
+    LABEL_CASTS = "Casts",
+    LABEL_CATCHES = "Catches",
+    LABEL_TIME = "Elapsed",
+    LABEL_BEST = "Best catch",
+    LABEL_CPH = "Catches per hour",
+    LABEL_ZONE = "Zone",
+    LABEL_UPDATED = "Last updated",
+
+    STATUS_ACTIVE = "Session in progress",
+    STATUS_IDLE = "No active session",
+    VALUE_NONE = "None",
+    VALUE_UNKNOWN = "Unknown",
+    VALUE_NOT_LEARNED = "Not learned or unavailable",
+    VALUE_NEVER = "Never",
+
+    SKILL_FORMAT = "%d / %d",
+    BONUS_FORMAT = "+%d",
+    CPH_FORMAT = "%.1f",
+    NOTES_TEXT = "With tracking enabled, casts and fishing catches are recorded while you play. Ending a session can save it to history; resetting clears the current session only.",
+
+    BUTTON_START = "Start Session",
+    BUTTON_END = "End Session",
+    BUTTON_RESET = "Reset Session",
+    BUTTON_REFRESH = "Refresh",
+
+    MSG_SESSION_STARTED = "Fishing session started.",
+    MSG_SESSION_ACTIVE = "A fishing session is already in progress.",
+    MSG_NO_SESSION = "No active fishing session.",
+    MSG_SESSION_ENDED_SAVED = "Fishing session ended and saved to history.",
+    MSG_SESSION_ENDED = "Fishing session ended.",
+    MSG_SESSION_RESET = "Fishing session reset.",
+
+    HISTORY_EMPTY = "No session history yet.",
+    HISTORY_DATE = "Ended",
+    HISTORY_ZONE = "Zone",
+    HISTORY_CASTS = "Casts",
+    HISTORY_CATCHES = "Catches",
+    HISTORY_BEST = "Best catch",
+    HUD_FEATURE_NAME = "Floating Fishing Panel",
+    HUD_FEATURE_DESC = "Shows a compact movable fishing panel with session casts, catches, catch rate, elapsed time, best catch and zone.",
+    HUD_TITLE = "Fishing",
+    HUD_CASTS = "Casts",
+    HUD_CATCHES = "Catches",
+    HUD_RATE = "Rate",
+    HUD_TIME = "Time",
+    HUD_BEST = "Best",
+    HUD_ZONE = "Zone",
+    HUD_OPT_ALLOW_MOVE = "Allow moving",
+    HUD_OPT_ALLOW_MOVE_DESC = "Enable dragging the panel; hold the selected modifier key while dragging to reposition it.",
+    HUD_OPT_MOVE_MODIFIER = "Move modifier",
+    HUD_OPT_MOVE_MODIFIER_DESC = "Modifier key to hold while dragging the panel.",
+    HUD_OPT_CASTS = "Show casts",
+    HUD_OPT_CASTS_DESC = "Display casts made in the current session.",
+    HUD_OPT_CATCHES = "Show catches",
+    HUD_OPT_CATCHES_DESC = "Display catches in the current session.",
+    HUD_OPT_RATE = "Show catch rate",
+    HUD_OPT_RATE_DESC = "Display catches as a percentage of casts.",
+    HUD_OPT_TIME = "Show elapsed time",
+    HUD_OPT_TIME_DESC = "Display how long the current session has been running.",
+    HUD_OPT_BEST = "Show best catch",
+    HUD_OPT_BEST_DESC = "Display the highest-quality fish caught this session.",
+    HUD_OPT_ZONE = "Show zone",
+    HUD_OPT_ZONE_DESC = "Display the current zone or the session zone.",
+}
+
+local zhCN = {
+    TITLE = "钓鱼",
+    DESCRIPTION = "钓鱼技能概览与会话统计。",
+    VIEW_PROFESSION = "专业",
+    VIEW_STATS = "统计",
+    SKILL_NAME = "钓鱼",
+
+    GROUP_FISHING = "钓鱼",
+    FEATURE_TRACKER_NAME = "钓鱼会话统计",
+    FEATURE_TRACKER_DESC = "统计抛竿与渔获次数，生成会话数据。",
+    OPTION_KEEP_HISTORY_NAME = "保留会话历史",
+    OPTION_KEEP_HISTORY_DESC = "结束会话时保存到历史记录（最多 20 条）。",
+
+    SECTION_SKILL = "钓鱼技能",
+    SECTION_SESSION = "会话摘要",
+    SECTION_STATUS = "会话状态",
+    SECTION_NOTES = "统计说明",
+    SECTION_DETAILS = "会话详情",
+    SECTION_HISTORY = "会话历史",
+
+    LABEL_SKILL = "当前技能",
+    LABEL_SKILL_BONUS = "技能加成",
+    LABEL_STATUS = "状态",
+    LABEL_CASTS = "抛竿次数",
+    LABEL_CATCHES = "渔获数量",
+    LABEL_TIME = "已用时间",
+    LABEL_BEST = "最佳渔获",
+    LABEL_CPH = "每小时渔获",
+    LABEL_ZONE = "区域",
+    LABEL_UPDATED = "最后更新",
+
+    STATUS_ACTIVE = "会话进行中",
+    STATUS_IDLE = "暂无进行中的会话",
+    VALUE_NONE = "无",
+    VALUE_UNKNOWN = "未知",
+    VALUE_NOT_LEARNED = "未学习或暂无数据",
+    VALUE_NEVER = "从未",
+
+    SKILL_FORMAT = "%d / %d",
+    BONUS_FORMAT = "+%d",
+    CPH_FORMAT = "%.1f",
+    NOTES_TEXT = "启用统计后，游戏过程中会记录钓鱼施放与渔获。结束会话可将本次统计保存到历史；重置只会清空当前会话。",
+
+    BUTTON_START = "开始会话",
+    BUTTON_END = "结束会话",
+    BUTTON_RESET = "重置会话",
+    BUTTON_REFRESH = "刷新",
+
+    MSG_SESSION_STARTED = "已开始钓鱼会话。",
+    MSG_SESSION_ACTIVE = "已有进行中的钓鱼会话。",
+    MSG_NO_SESSION = "当前没有进行中的钓鱼会话。",
+    MSG_SESSION_ENDED_SAVED = "钓鱼会话已结束并保存到历史记录。",
+    MSG_SESSION_ENDED = "钓鱼会话已结束。",
+    MSG_SESSION_RESET = "钓鱼会话已重置。",
+
+    HISTORY_EMPTY = "暂无会话历史。",
+    HISTORY_DATE = "结束时间",
+    HISTORY_ZONE = "区域",
+    HISTORY_CASTS = "抛竿",
+    HISTORY_CATCHES = "渔获",
+    HISTORY_BEST = "最佳渔获",
+    HUD_FEATURE_NAME = "悬浮钓鱼面板",
+    HUD_FEATURE_DESC = "显示紧凑可移动的钓鱼统计面板，展示抛竿、渔获、上钩、用时、最佳与区域。",
+    HUD_TITLE = "钓鱼",
+    HUD_CASTS = "抛竿",
+    HUD_CATCHES = "渔获",
+    HUD_RATE = "上钩",
+    HUD_TIME = "用时",
+    HUD_BEST = "最佳",
+    HUD_ZONE = "区域",
+    HUD_OPT_ALLOW_MOVE = "允许移动",
+    HUD_OPT_ALLOW_MOVE_DESC = "开启后可拖动面板调整位置；拖动时需按住所选修饰键。",
+    HUD_OPT_MOVE_MODIFIER = "移动修饰键",
+    HUD_OPT_MOVE_MODIFIER_DESC = "拖动面板时需要按住的修饰键。",
+    HUD_OPT_CASTS = "显示抛竿",
+    HUD_OPT_CASTS_DESC = "显示本次会话的抛竿次数。",
+    HUD_OPT_CATCHES = "显示渔获",
+    HUD_OPT_CATCHES_DESC = "显示本次会话的渔获数量。",
+    HUD_OPT_RATE = "显示上钩率",
+    HUD_OPT_RATE_DESC = "显示渔获占抛竿的百分比。",
+    HUD_OPT_TIME = "显示用时",
+    HUD_OPT_TIME_DESC = "显示本次会话已进行的时间。",
+    HUD_OPT_BEST = "显示最佳渔获",
+    HUD_OPT_BEST_DESC = "显示本次会话中品质最高的渔获。",
+    HUD_OPT_ZONE = "显示区域",
+    HUD_OPT_ZONE_DESC = "显示当前区域或会话所在区域。",
+}
+
+ns.L = (locale == "zhCN" or locale == "zhTW") and zhCN or enUS
+setmetatable(ns.L, {
+    __index = function(_, key)
+        return enUS[key] or key
+    end,
+})

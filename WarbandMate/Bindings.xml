@@ -1,5 +1,0 @@
-<Bindings>
-	<Binding name="WARBANDMATE_TOGGLE" category="WARBANDMATE">
-		WarbandMate_Toggle()
-	</Binding>
-</Bindings>

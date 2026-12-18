@@ -1,0 +1,16 @@
+## Interface: 120107
+## Title: WarbandMate · Cooking
+## Title-zhCN: WarbandMate · 烹饪
+## Notes: Cooking skill overview and recipe list with skill-up status.
+## Notes-zhCN: 烹饪技能概览与配方列表，显示可提升技能的配方。
+## Author: Jason
+## Version: 2.0.0
+## LoadSavedVariablesFirst: 1
+## SavedVariables: WarbandMate_CookingDB
+## Dependencies: WarbandMate
+## Category: Professions
+## Category-zhCN: 专业
+
+Localization.lua
+Views.lua
+Manifest.lua

@@ -1,0 +1,19 @@
+## Interface: 120107
+## Title: WarbandMate · Macros
+## Title-zhCN: WarbandMate · 宏
+## Notes: Browse account and character macros and keep your own reusable macro library.
+## Notes-zhCN: 查看账号与角色宏，并维护自己的可复用宏库。
+## Author: Jason
+## Version: 2.0.0
+## LoadSavedVariablesFirst: 1
+## SavedVariables: WarbandMate_MacrosDB
+## Dependencies: WarbandMate
+## Category: Character Advancement
+## Category-zhCN: 角色发展
+
+Localization.lua
+CatalogData.lua
+Catalog.lua
+Views.lua
+CatalogView.lua
+Manifest.lua
