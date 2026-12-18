@@ -677,19 +677,22 @@ local function HudPayload(module)
             FormatHudCompact(xp), FormatHudCompact(xpMax), FormatHudCompact(remaining))
     end
     local rateText = FormatHudInteger(xpPerHour)
-    local etaText
+    local etaText, etaShortText
     if xpPerHour > 0 and xpMax > xp then
         local etaSeconds = (xpMax - xp) / xpPerHour * 3600
-        etaText = string.format(L.WM_LVL_HUD_ETA_FMT or "%s (%s)",
-            FormatHudEta(etaSeconds), rateText)
+        local eta = FormatHudEta(etaSeconds)
+        etaText = string.format(L.WM_LVL_HUD_ETA_FMT or "%s (%s)", eta, rateText)
+        etaShortText = string.format(L.WM_LVL_HUD_ETA_SHORT_FMT or "%s", eta)
     else
         etaText = string.format(L.WM_LVL_HUD_ETA_NONE_FMT or "-- (%s)", rateText)
+        etaShortText = L.WM_LVL_HUD_ETA_NONE_SHORT_FMT or "--"
     end
     return {
         levelText = level and string.format(L.WM_LVL_HUD_LEVEL_FMT or "%d", math.floor(level)) or "--",
         xpText = xpText,
         percentText = percentText,
         etaText = etaText,
+        etaShortText = etaShortText,
         completedLabel = L.WM_LVL_HUD_COMPLETED_LABEL,
         completedText = FormatHudPercent(completedFraction * 100),
         restedLabel = L.WM_LVL_HUD_RESTED_LABEL,

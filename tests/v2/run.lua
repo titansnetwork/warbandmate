@@ -1227,7 +1227,7 @@ test("leveling bar business component matches reference layout", function()
         levelText = "等级 70",
         xpText = "3.3万 / 5.9万 (剩余 2.5万)",
         percentText = "56.7% (77%)",
-        etaText = "预计升级-- (0经验/小时)",
+        etaText = "预计-- (0经验/时)",
         completedLabel = "已完成",
         completedText = "20.2%",
         restedLabel = "双倍",
@@ -1240,7 +1240,7 @@ test("leveling bar business component matches reference layout", function()
     checkEqual(bar.levelText:GetText(), "等级 70", "level text")
     checkEqual(bar.xpText:GetText(), "3.3万 / 5.9万 (剩余 2.5万)", "xp text")
     checkEqual(bar.percentText:GetText(), "56.7% (77%)", "percent text")
-    checkEqual(bar.etaText:GetText(), "预计升级-- (0经验/小时)", "eta text")
+    checkEqual(bar.etaText:GetText(), "预计-- (0经验/时)", "eta text")
     local bottomLabels = {
         bar.etaText, bar.completedLabel, bar.completedValue, bar.restedLabel, bar.restedValue,
     }
@@ -1302,6 +1302,38 @@ test("leveling bar business component matches reference layout", function()
     checkEqual(bar.pendingFill:GetWidth(), 45, "pending overlay width")
     local _, _, _, ppx = bar.pendingFill:GetPoint(1)
     checkEqual(ppx, 315, "pending overlay starts after completed quest XP")
+
+    local overflowBar = UI:CreateLevelingBar(parent, { x = 20, y = -160 })
+    overflowBar:SetData({
+        levelText = "等级 70",
+        etaText = "预计12小时46分 (13,944经验/时)",
+        etaShortText = "预计12小时46分",
+        completedLabel = "已完成",
+        completedText = "6.6%",
+        restedLabel = "双倍",
+        restedText = "149.7%",
+        progress = 0.5,
+        completed = 0.2,
+        pending = 0,
+        rested = 0.2,
+    })
+    checkEqual(overflowBar.etaText:GetText(), "预计12小时46分 (13,944经验/时)",
+        "short ETA text should fit without fallback")
+    check(overflowBar.etaText:GetWidth() < 450, "ETA width should be clamped to available space")
+    overflowBar:SetData({
+        levelText = "等级 70",
+        etaText = string.rep("长", 80),
+        etaShortText = "预计12小时46分",
+        completedLabel = "已完成",
+        completedText = "6.6%",
+        restedLabel = "双倍",
+        restedText = "149.7%",
+        progress = 0.5,
+        completed = 0.2,
+        pending = 0,
+        rested = 0.2,
+    })
+    checkEqual(overflowBar.etaText:GetText(), "预计12小时46分", "long ETA should fall back to short text")
 end)
 
 test("leveling HUD scans quest XP and fills panel payload", function()
@@ -1339,6 +1371,12 @@ test("leveling HUD scans quest XP and fills panel payload", function()
     stub.FlushTimers()
     local module = hostNS.Registry:GetModule("leveling")
     check(module ~= nil, "leveling module missing")
+    local levelingNS = _G.__addonNS["WarbandMate_Leveling"]
+    local levelingL = levelingNS and levelingNS.L or {}
+    checkEqual(levelingL.WM_LVL_HUD_ETA_FMT, "预计%s (%s经验/时)", "leveling HUD ETA format")
+    checkEqual(levelingL.WM_LVL_HUD_ETA_NONE_FMT, "预计-- (%s经验/时)", "leveling HUD zero-rate format")
+    checkEqual(levelingL.WM_LVL_HUD_ETA_SHORT_FMT, "预计%s", "leveling HUD short ETA format")
+    checkEqual(levelingL.WM_LVL_HUD_ETA_NONE_SHORT_FMT, "预计--", "leveling HUD short zero ETA format")
     local progress = module.db.data.progress
     checkEqual(progress.questCompletedXP, 20000, "completed quest XP scan")
     checkEqual(progress.questPendingXP, 5000, "pending quest XP scan")
@@ -1357,7 +1395,7 @@ test("leveling HUD scans quest XP and fills panel payload", function()
     checkEqual(frame.completedValue:GetText(), "40%", "HUD completed percentage")
     checkEqual(frame.restedLabel:GetText(), "双倍", "HUD rested label")
     checkEqual(frame.restedValue:GetText(), "80%", "HUD rested percentage")
-    checkEqual(frame.etaText:GetText(), "预计升级-- (0经验/小时)", "HUD zero rate text")
+    checkEqual(frame.etaText:GetText(), "预计-- (0经验/时)", "HUD zero rate text")
     checkEqual(frame.currentFill:GetWidth(), 270, "HUD current fill width")
     checkEqual(frame.completedFill:GetWidth(), 180, "HUD completed overlay width")
 

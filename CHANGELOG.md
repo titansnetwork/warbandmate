@@ -2,6 +2,25 @@
 
 ## Unreleased - 2026-12-18
 
+### Leveling HUD ETA wording and overlap protection
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-18 23:16:13` and still contained
+  historical old-build StatsPanel/Chat/Teleport/`list:bind` entries. No new
+  error types were introduced; headless suite records zero runtime errors.
+- **HUD wording**: Chinese ETA text shortened to `预计12小时46分 (13,944经验/时)`
+  / `预计-- (14,000经验/时)` (`预计升级` → `预计`, `/小时` → `/时`); English
+  updated to `ETA ... XP/h`. Added short ETA keys for constrained widths.
+- **Overlap protection**: `CreateLevelingBar` now measures the right-side
+  completed/rested groups, computes available width for the left ETA text,
+  clamps `etaText` width with no wrapping, and falls back to the time-only
+  short ETA string (`etaShortText`) if the full text would still overflow.
+- **Tests & docs**: added ETA format/fallback/width-clamp assertions in the
+  leveling tests; `check_v2.py` passes (63 Lua files) and
+  `lua tests\v2\run.lua` reports 52/52 passed; updated `docs/v2/LESSONS.md`.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261218-232721.zip`. Use `/reload` in game to apply.
+
 ### Teleport compendium card subtitle and default filter polish
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

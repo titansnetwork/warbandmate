@@ -1393,6 +1393,7 @@ function UI:CreateLevelingBar(parent, opts)
             labelGap = tonumber(labelGap) or 0
         end
         local rightInset = tonumber(spacing.levelingBottomRightInset) or 4
+        local leftInset = tonumber(spacing.levelingBottomInset) or 6
         local showCompleted = self._showCompleted
         local showRested = self._showRested
         if showRested then
@@ -1410,6 +1411,46 @@ function UI:CreateLevelingBar(parent, opts)
             end
             self.completedLabel:ClearAllPoints()
             self.completedLabel:SetPoint("TOPRIGHT", self.completedValue, "TOPLEFT", -labelGap, 0)
+        end
+
+        local function MeasureLabel(label)
+            if not label then
+                return 0
+            end
+            local text = label.GetText and label:GetText() or ""
+            if text == "" then
+                return 0
+            end
+            return math.ceil(UI:MeasureText(text, "levelingText"))
+        end
+        local reserved = rightInset
+        if showRested then
+            reserved = reserved + MeasureLabel(self.restedLabel) + labelGap
+                + MeasureLabel(self.restedValue)
+        end
+        if showCompleted then
+            if showRested then
+                reserved = reserved + gap
+            end
+            reserved = reserved + MeasureLabel(self.completedLabel) + labelGap
+                + MeasureLabel(self.completedValue)
+        end
+        local etaGap = math.max(4, math.min(gap, 8))
+        local availableWidth = (tonumber(self:GetWidth()) or width) - leftInset - reserved - etaGap
+        availableWidth = math.max(20, availableWidth)
+        local data = self._data or {}
+        local fullEta = data.etaText ~= nil and tostring(data.etaText) or ""
+        local shortEta = data.etaShortText ~= nil and tostring(data.etaShortText) or fullEta
+        local chosenEta = fullEta
+        if shortEta ~= fullEta and fullEta ~= ""
+            and UI:MeasureText(fullEta, "levelingText") > availableWidth
+        then
+            chosenEta = shortEta
+        end
+        self.etaText:SetText(chosenEta)
+        self.etaText:SetWidth(availableWidth)
+        if self.etaText.SetWordWrap then
+            pcall(self.etaText.SetWordWrap, self.etaText, false)
         end
     end
 
