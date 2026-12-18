@@ -2,6 +2,20 @@
 
 ## Unreleased - 2026-12-18
 
+### v2 public download site tooling
+
+- Added v2-compatible `scripts/build_site.sh` and `scripts/deploy-site.sh`
+  (version/interface from `addons/WarbandMate/WarbandMate.toc`, package via
+  `scripts/package.sh`, v2 module listing and install/migration notes, UTF-8
+  generated `site/index.html`, `manifest.json`, `README.txt`, SHA-256 and
+  zip/latest aliases, optional `WM_DEPLOY_DIR`, macOS launchd kickstart in
+  deploy script) plus `docs/v2/DEPLOY_SITE.md`.
+- Verified local build from Git Bash: `dist/WarbandMate-2.0.0.zip` (87 entries,
+  9 addons), `site/` generated with valid UTF-8 HTML/JSON/text files.
+- Public origin mirror (`https://wm.titans.network`) requires the macOS
+  Application Support site directory / Cloudflare tunnel host; current Windows
+  workspace has no `cloudflared`/tunnel config or Mac origin access.
+
 ### Gear preview panel detail polish
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

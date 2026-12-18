@@ -105,6 +105,13 @@ existing add-ons to `backups/`, and removes stale legacy folders before copying)
 After deploying, `/reload` in game and check the runtime log with
 `tools/Get-WarbandMateLog.ps1 -Last 20 -Full`.
 
+Public download site (`https://wm.titans.network`):
+
+```bash
+bash scripts/build_site.sh   # build dist zip + site/ (optional WM_DEPLOY_DIR=...)
+bash scripts/deploy-site.sh  # build, mirror to origin and check public domain
+```
+
 ### Documentation
 
 - [`docs/v2/CONTRACT.md`](docs/v2/CONTRACT.md) — developer contract, manifest and API
@@ -112,6 +119,8 @@ After deploying, `/reload` in game and check the runtime log with
 - [`docs/v2/TERMINOLOGY.md`](docs/v2/TERMINOLOGY.md) — categories, page names, banned terms
 - [`docs/v2/UI_STANDARD.md`](docs/v2/UI_STANDARD.md) — layout, style tokens, components and settings
 - [`docs/v2/COMPONENTS.md`](docs/v2/COMPONENTS.md) — standard GUI and business component catalog/API
+- [`docs/v2/LESSONS.md`](docs/v2/LESSONS.md) — reusable UI/architecture/testing lessons
+- [`docs/v2/DEPLOY_SITE.md`](docs/v2/DEPLOY_SITE.md) — `wm.titans.network` download site build/deploy
 - [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), [`CHANGELOG.md`](CHANGELOG.md), [`NOTICE.md`](NOTICE.md)
 
 ## License
