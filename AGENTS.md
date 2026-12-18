@@ -9,7 +9,7 @@ lifecycle and native-focused UI components.
 | What | Where |
 |---|---|
 | v2 source | `addons/` (`WarbandMate` host, `WarbandMate_*` companions) |
-| Contracts & docs | `docs/v2/` (`CONTRACT.md`, `ARCHITECTURE.md`, `TERMINOLOGY.md`, `UI_STANDARD.md`) |
+| Contracts & docs | `docs/v2/` (`CONTRACT.md`, `ARCHITECTURE.md`, `TERMINOLOGY.md`, `UI_STANDARD.md`, `WOW_API_NOTES.md`) |
 | Tests | `tests/v2/run.lua`, `tests/v2/stub.lua` |
 | Checks / packaging | `scripts/check_v2.py`, `scripts/check.sh`, `scripts/package_v2.sh` |
 | Deploy / runtime log tools | `tools/deploy.ps1`, `tools/Get-WarbandMateLog.ps1` |
@@ -31,6 +31,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\Get-WarbandMateLog.ps1
   same update.
 - After deploying, `/reload` in game to flush SavedVariables, then re-check the log.
 - Record the log check and fixes in `CHANGELOG.md`.
+- Before implementing a new WoW mechanic/API, event, CVar, secure action, hook or
+  protected-frame behavior, read `docs/v2/WOW_API_NOTES.md` and verify the API in the
+  client-generated docs / Blizzard UI source for the target `## Interface`. Plan the
+  combat/secret/CVar/hook handling first.
+- **One finding, one entry**: every newly discovered WoW mechanic/API pitfall must be
+  recorded as a new `WOW-xxx` row in `docs/v2/WOW_API_NOTES.md` with the rule and
+  regression test in the same change; do not leave one-off workarounds undocumented.
 
 Checks before finishing:
 
@@ -83,6 +90,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy.ps1
 - All user-facing text must be localized (host: `ns.T(en, zh)`; companion: `ns.L`).
   Follow `docs/v2/TERMINOLOGY.md` official terms; banned words are checked by
   `scripts/check_v2.py`.
+
+- Secrets, combat lockdown, CVar scope/restore, native tooltip ownership and hook rules
+  for WoW mechanics live in `docs/v2/WOW_API_NOTES.md` (`WOW-001` onward). Follow the
+  pre-flight lookup order before coding; record every new mechanic/API finding there.
 
 ## Settings & UI conventions
 

@@ -55,6 +55,10 @@
 
 ## 5. WoW API 与运行时安全
 
+> **新功能动手前先查阅**：权威来源、预检清单与“发现一个记录一个”的踩坑登记表见
+> [`WOW_API_NOTES.md`](WOW_API_NOTES.md)。每次确认新的 WoW 机制/API 坑，都要新增
+> `WOW-xxx` 条目和回归测试，不要只留一个局部 workaround。
+
 - 可选 API 全部先检查类型并用 `pcall` 包裹；不可用或失败时走下一级回退。
 - 处理可能为 secret 的值前先判断 `issecretvalue`，避免战斗中比较/算术报错。
 - 不在战斗中修改受保护安全属性；不在原生 Blizzard 帧上覆写脚本，使用 `HookScript`/只读回调。

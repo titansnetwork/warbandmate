@@ -2,6 +2,28 @@
 
 ## Unreleased - 2026-12-18
 
+### WoW API lookup workflow and one-finding-one-entry pitfall registry
+
+- **Pre-flight reference**: added `docs/v2/WOW_API_NOTES.md` documenting the
+  authoritative lookup order (client-generated
+  `Blizzard_APIDocumentationGenerated` + `/api` in-game, Blizzard UI/FrameXML
+  source and mirrors, Warcraft Wiki for background, official patch notes,
+  client verification with `/etrace` and runtime logs) and a planning checklist
+  for new WoW mechanics/APIs/events/CVars/hooks.
+- **Registry**: recorded existing findings as individual entries `WOW-001`
+  through `WOW-012` (combat-locked UI mutations, load-time frame anchoring in
+  combat, secret values, `ActionButtonUseKeyDown`/secure click registration,
+  `showInGameNavigation`, native tooltip ownership, Blizzard frame hooks/weak
+  state, CVar save/restore, optional API drift, chat lockdown/secret text,
+  `C_Map` vector/secret positions, TOC interface/load order), each with the
+  required guard rule and regression test reference.
+- **Workflow rule**: `AGENTS.md` and `docs/v2/LESSONS.md` now require checking
+  the new document before implementing new WoW mechanics/APIs and adding a new
+  `WOW-xxx` row plus regression test for every newly discovered pitfall.
+- **Runtime log check**: docs-only change; latest SavedVariables remains
+  `2026-12-18 23:51:00` with only historical pre-fix blocked entries. No addon
+  code was changed or deployed in this docs update.
+
 ### Data-list row breathing room, enlarged dropdown arrows and component spacing audit
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
