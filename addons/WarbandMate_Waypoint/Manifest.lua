@@ -39,14 +39,6 @@ local manifest = {
             keywords = { "导航", "pin", "waypoint", "地图", "标记", "marker", "beam", "光柱" },
             options = {
                 {
-                    key = "showWorldMarker",
-                    type = "boolean",
-                    default = true,
-                    name = L.WM_WP_OPT_MARKER,
-                    description = L.WM_WP_OPT_MARKER_DESC,
-                    keywords = { "marker", "waypoint", "world", "beam", "标记", "光柱", "世界" },
-                },
-                {
                     key = "showBeam",
                     type = "boolean",
                     default = true,

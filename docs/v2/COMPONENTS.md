@@ -109,24 +109,33 @@ Self-drawn world-space marker frame used by the waypoint companion. It uses no
 copied WaypointUI BLPs or other custom static media; every effect is built from
 standard WoW primitives and built-in atlas icons:
 
-- **Beam**: 50 x 500 frame anchored at bottom `-25`; additive `WHITE8X8`
-  textures with vertical gradients for the broad outer glow, a 12 px bright
-  core, and a 26 x 160 rising pulse band animated over 5 s.
-- **Icon**: 46 px root with an additive rotated glow diamond, a rotated diamond
-  accent frame, a dark rotated diamond fill, and a 17 px built-in WoW atlas icon
-  in the center (original colors preserved; no desaturation/tint by default).
+- **Beam**: self-drawn glowing spire, 50 px wide base / 500 px tall frame
+  anchored at bottom `-25`. Each additive `WHITE8X8` strip spans the full 500 px
+  height only at the center and progressively shortens to 0 toward the left and
+  right edges, forming a tapered triangle with a single point at the top; a
+  horizontal bell weight feathers the sides and each strip has a vertical
+  gradient fading to transparent at its top. Layers: 21 outer spire strips, 13
+  brighter core strips, and a 9-strip `beamFX` core whose alpha breathes gently.
+- **Icon**: 46 px root with a simplified diamond: three additive rotated glow
+  layers (62/52/44 px, waypoint color) blending into the beam, a rotated 36 px
+  border whose color is slightly darker than the dark fill/background (a 1 px
+  outline), a rotated 34 px dark fill, and the context icon centered at its
+  native atlas size (default 32 x 32; `SetAtlas(path, true)` plus
+  `C_Texture.GetAtlasInfo` width/height when available) in original colors.
 - **Close-range target frame**: 72 x 72 rectangle with faint fill and thin
   accent border, shown by the waypoint caller when distance is within 30 yards
   in custom marker mode and hidden in native-arrow mode.
-- **Footer**: dynamically expands from 100 to 360 px based on measured
-  name/distance width; 12 px host text with 1,-1 black shadow, waypoint tint,
-  and `SetIgnoreParentScale(true)` so `markerScale` never shrinks the text.
+- **Footer**: anchored 4 px below the larger diamond, dynamically expands from
+  100 to 360 px based on measured name/distance width; 12 px host text with
+  1,-1 black shadow, waypoint tint, and `SetIgnoreParentScale(true)` so
+  `markerScale` never shrinks the text.
 
 - **Options**: `name`, `point`/`relativeTo`/`relativePoint`/`x`/`y`, `strata`,
   `title`, `showBeam`, `showIcon`, `showInfo`.
 - **Fields**: `frame.container`, `frame.animation`, `frame.beam`,
-  `frame.beamBackground`, `frame.beamOuter`, `frame.beamCore`, `frame.beamFX`,
-  `frame.beamPulse`, `frame.pulse` (beam FX alias), `frame.icon`,
+  `frame.beamBackground`, `frame.beamOuter`, `frame.beamOuterStrips`,
+  `frame.beamCore`, `frame.beamCoreStrips`, `frame.beamFX`,
+  `frame.beamFXStrips`, `frame.beamPulse`, `frame.pulse` (beam FX alias), `frame.icon`,
   `frame.iconGlow`, `frame.iconBackground`, `frame.iconFill`, `frame.iconImage`,
   `frame.glow` (icon alias), `frame.pinpoint`, `frame.pinpointFill`,
   `frame.pinpointEdges`, `frame.info` (footer), `frame.title`,

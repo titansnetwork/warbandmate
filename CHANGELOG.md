@@ -2,6 +2,40 @@
 
 ## Unreleased - 2026-12-18
 
+### Spire beam, dark-outline glowing diamond and remove redundant marker toggle
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-19 12:22:00` with only historical
+  `blocked` entries from `2026-12-18 23:43` and no new Lua errors.
+- **Spire beam**: replaced uniform pillar bars with a self-drawn tapered spire
+  built from additive `WHITE8X8` column strips: center column reaches 500 px,
+  columns shorten linearly toward the base edges and vanish at the top to form a
+  single glowing point; horizontal bell weighting feathers the sides and each
+  column fades vertically to transparent at its own tip. Layers: 21 outer
+  strips, 13 brighter core strips, and a 9-strip breathing core in `beamFX`.
+- **Diamond icon**:
+  - simplified to a dark rotated fill with a 1 px rotated outline slightly
+    darker than the fill/background (computed at ~52% fill brightness) for a
+    crisp contrast against the bright beam;
+  - added three low-alpha additive rotated glow layers (62/52/44 px) around the
+    diamond so its outer glow blends into the spire beam;
+  - icon now preserves native target size by using `SetAtlas(path, true)` plus
+    `C_Texture.GetAtlasInfo` width/height (falling back to 32 x 32) and keeps
+    original atlas colors.
+- **Removed duplicate setting**: dropped the nested `showWorldMarker`
+  ("In-world marker" / "世界内导航标记") option and localization strings.
+  Enabling the `waypoint.nativePin` feature now always drives the custom marker
+  when active; turning the feature off disables both the native pin automation
+  and custom marker. `RefreshWorldMarker` no longer checks the removed option.
+- **Tests**: updated waypoint assertions for spire column heights tapering to
+  the center apex, `WHITE8X8` gradients, native 32 px icon size, darker border
+  than fill, layered outer glow, and removed `showWorldMarker` manifest/logic.
+  `python scripts\check_v2.py` passes (64 Lua files) and
+  `lua tests\v2\run.lua` reports 59/59 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-130318.zip`. Use `/reload` and check the spire point,
+  feathered glow, dark 1 px diamond outline and diamond outer glow.
+
 ### Self-draw waypoint marker visuals and remove copied static media
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

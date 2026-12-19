@@ -1019,10 +1019,6 @@ local function RefreshWorldMarker(ctx)
         HideWorldMarker()
         return false
     end
-    if not OptionEnabled(ctx, "showWorldMarker", true) then
-        HideWorldMarker()
-        return false
-    end
     local data = EnsureData(module)
     local savedWaypoint = data and data.trackedId ~= nil
         and FindWaypoint(data, data.trackedId) or nil

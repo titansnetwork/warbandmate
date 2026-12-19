@@ -834,7 +834,6 @@ test("waypoint world marker follows navigation frame and settings", function()
     end
     check(feature ~= nil, "waypoint.nativePin feature missing")
     local expectedOptions = {
-        showWorldMarker = true,
         showBeam = true,
         showInfo = true,
         hideNativeArrow = true,
@@ -932,10 +931,29 @@ test("waypoint world marker follows navigation frame and settings", function()
             "default custom marker icon should use the built-in tracked map pin atlas")
         check(marker.iconImage.desaturated == false,
             "built-in context icon should keep its native colors")
-        checkEqual(marker.beamOuter.texture, "Interface\\Buttons\\WHITE8X8",
-            "beam should be self-drawn from WHITE8X8 without copied media")
-        check(marker.beamOuter.gradient ~= nil, "beam should use a vertical self-drawn gradient")
-        check(marker.iconBackground.rotation ~= nil, "diamond icon frame should be a rotated self-drawn square")
+        check(type(marker.beamOuterStrips) == "table" and #marker.beamOuterStrips > 1,
+            "beam should be built from feathered self-drawn spire strips")
+        checkEqual(marker.beamOuterStrips[1].texture, "Interface\\Buttons\\WHITE8X8",
+            "beam spire strips should use built-in WHITE8X8 without copied media")
+        check(marker.beamOuterStrips[1].gradient ~= nil,
+            "beam spire strips should use vertical self-drawn gradients")
+        local maxBeamHeight = 0
+        for _, strip in ipairs(marker.beamOuterStrips) do
+            maxBeamHeight = math.max(maxBeamHeight, strip:GetHeight())
+        end
+        check(maxBeamHeight >= 490 and maxBeamHeight > marker.beamOuterStrips[1]:GetHeight(),
+            "beam spire columns should grow toward the center apex")
+        checkEqual(marker.iconImage:GetWidth(), 32,
+            "default atlas target icon should keep native 32px size")
+        check(marker.iconBackground.rotation ~= nil, "diamond fill should be a rotated self-drawn square")
+        check(marker.iconBorder.rotation ~= nil, "diamond border should be a rotated 1px self-drawn square")
+        check(type(marker.iconGlowLayers) == "table" and #marker.iconGlowLayers >= 2,
+            "diamond should have layered additive outer glow blending with the beam")
+        local borderColor = marker.iconBorder.vertexColor
+        local fillColor = marker.iconBackground.vertexColor
+        check(borderColor and fillColor
+            and (borderColor[1] + borderColor[2] + borderColor[3]) < (fillColor[1] + fillColor[2] + fillColor[3]),
+            "diamond border should be slightly darker than the fill/background")
         check(marker.pinpoint ~= nil and marker.pinpoint:IsShown() == false,
             "close-range target rectangle should hide at long range")
         check(_G.SuperTrackedFrame.shown == false, "native navigation arrow should be hidden by default")
@@ -1079,11 +1097,6 @@ test("waypoint world marker follows navigation frame and settings", function()
         stub.FireEvent("SUPER_TRACKING_CHANGED")
         check(marker.pinpoint:IsShown() == false,
             "far target should hide the self-drawn target rectangle")
-
-        lifecycle:SetFeatureOption(mod, feature, "showWorldMarker", false)
-        check(marker:IsShown() == false, "showWorldMarker off should hide custom marker")
-        lifecycle:SetFeatureOption(mod, feature, "showWorldMarker", true)
-        check(marker:IsShown() == true, "showWorldMarker on should show custom marker")
 
         wpns.Waypoint.ClearNativePin()
         check(marker:IsShown() == false, "clearing the native pin should hide the custom marker")
