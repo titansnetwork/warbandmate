@@ -2,6 +2,27 @@
 
 ## Unreleased - 2026-12-19
 
+### Flat warm-charcoal medallion add-on icon with four corner right angles
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
+  before updating the asset; SavedVariables was `2026-12-19 14:05:57` with only
+  the previously triaged historical `blocked` entries and no new Lua errors.
+- **Icon redesign**: replaced `addons/WarbandMate/media/icon.tga` with the
+  approved 128×128 32-bit BGRA TGA (transparent background, bottom-up rows,
+  descriptor `0x08`). Design: flat warm-charcoal `#1A1410` interior circle
+  (radius 43.5), solid gold `#E8B85B` medallion circle (radius 50, 6.5 px rim)
+  and 84×84 square block behind it so only four small right-angle corners peek
+  out with no divider line at the merge; Georgia Bold `WM` monogram in flat
+  warm gold `#F3CA78` with `#2B1908` outline fitted to 78×36 px inside the
+  inner circle. Same asset feeds TOC `IconTexture`, window portrait and the
+  18 px circular-masked minimap button.
+- **Docs/tests**: documented the icon geometry in `docs/v2/COMPONENTS.md`;
+  `python scripts\check_v2.py` passes (64 Lua files) and `lua tests\v2\run.lua`
+  reports 62/62 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-143501.zip`. Use `/reload` to see the new icon in
+  the add-on list, main window portrait and minimap button.
+
 ### Minimap button moved inward to overlap the minimap border
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`

@@ -31,7 +31,13 @@ circular minimap button (24 px minimap background, 18 px circularly masked icon,
 rim with a small 2 px outward offset (draggable, persisted
 `settings.minimapAngle`, default 45° upper-right) so the button disc overlaps the
 minimap border substantially instead of floating mostly outside it, and handles
-square minimaps and display/scale changes. Do not hard-code colors/fonts/
+square minimaps and display/scale changes. The shared add-on icon
+(`addons/WarbandMate/media/icon.tga`, 128×128 32-bit TGA with transparency) is a
+flat warm-charcoal medallion: a 100 px solid gold circle (6.5 px rim) overlapping
+an 84×84 px gold square block so only four small right-angle corners peek out,
+with no divider line at the merge; the gold `WM` serif monogram is fitted to
+78×36 px fully inside the 87 px dark interior so it stays legible at 18 px in
+the minimap button and circular window portrait. Do not hard-code colors/fonts/
 sizes or create raw `CreateFrame`/`CreateFontString` in module or companion code.
 Rounded mask assets live under `addons/WarbandMate/media/ui_round_*.tga`.
 
