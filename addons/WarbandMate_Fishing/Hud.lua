@@ -3,6 +3,8 @@ local L = ns.L
 local UI = WarbandMateAPI and WarbandMateAPI:GetUI() or ns.UI
 
 local PANEL_WIDTH = 180
+local PANEL_MIN_WIDTH = 120
+local PANEL_MAX_WIDTH = 280
 local PAD_X = 10
 local TOP_PAD = 8
 local ROW_PITCH = 16
@@ -47,6 +49,42 @@ local function PanelOption(key, default)
         return default
     end
     return HudOption(ctx, key, default)
+end
+
+local function NumberOption(ctx, key, default, minimum, maximum)
+    local value = tonumber(HudOption(ctx, key, default)) or default
+    if minimum and value < minimum then
+        value = minimum
+    end
+    if maximum and value > maximum then
+        value = maximum
+    end
+    return value
+end
+
+local function ApplyBackgroundOpacity(frame, ctx)
+    local factor = NumberOption(ctx, "backgroundOpacity", 0, 0, 1)
+    local fill = type(UI.GetColor) == "function" and UI:GetColor("surfacePanel")
+        or { 0.078, 0.074, 0.078, 0.96 }
+    local border = type(UI.GetColor) == "function" and UI:GetColor("border")
+        or { 0.78, 0.72, 0.62, 0.18 }
+    local fillColor = { fill[1], fill[2], fill[3], (fill[4] or 1) * factor }
+    local borderColor
+    if factor > 0 then
+        borderColor = { border[1], border[2], border[3], (border[4] or 1) * factor }
+    else
+        borderColor = false
+    end
+    if type(UI.SetBackdropColors) == "function" then
+        pcall(UI.SetBackdropColors, UI, frame, fillColor, borderColor)
+    end
+    if type(UI.SetSurfaceSheen) == "function" then
+        if factor > 0 then
+            pcall(UI.SetSurfaceSheen, UI, frame, "highlight", factor)
+        else
+            pcall(UI.SetSurfaceSheen, UI, frame, nil, false)
+        end
+    end
 end
 
 local function GetPosition(module)
@@ -225,7 +263,15 @@ local function Refresh()
     local module = hudState.module or ctx.module
     local data = type(ns.EnsureData) == "function" and ns.EnsureData(module) or nil
     local session = data and data.session or nil
-    local y = -TOP_PAD
+    local width = NumberOption(ctx, "panelWidth", PANEL_WIDTH, PANEL_MIN_WIDTH, PANEL_MAX_WIDTH)
+    local rowSpacing = NumberOption(ctx, "rowSpacing", ROW_PITCH, 10, 32)
+    local horizontalPadding = NumberOption(ctx, "horizontalPadding", PAD_X, 4, 20)
+    local verticalPadding = NumberOption(ctx, "verticalPadding", TOP_PAD, 2, 20)
+    local opacity = NumberOption(ctx, "opacity", 1, 0.3, 1)
+    local innerWidth = math.max(24, width - horizontalPadding * 2)
+    local labelWidth = math.min(LABEL_WIDTH, math.max(24, math.floor(innerWidth * 0.35)))
+    local valueWidth = math.max(24, innerWidth - labelWidth - 4)
+    local y = -verticalPadding
     for _, def in ipairs(HUD_ROWS) do
         local row = rows[def.key]
         local allowed = HudOption(ctx, def.option, true) and true or false
@@ -235,16 +281,18 @@ local function Refresh()
             if shown then
                 if row.label and type(row.label.ClearAllPoints) == "function" then
                     pcall(row.label.ClearAllPoints, row.label)
-                    pcall(row.label.SetPoint, row.label, "TOPLEFT", PAD_X, y)
+                    pcall(row.label.SetPoint, row.label, "TOPLEFT", horizontalPadding, y)
+                    SafeCall(row.label.SetWidth, row.label, labelWidth)
                 end
                 if row.value and type(row.value.ClearAllPoints) == "function" then
                     pcall(row.value.ClearAllPoints, row.value)
-                    pcall(row.value.SetPoint, row.value, "TOPRIGHT", -PAD_X, y)
+                    pcall(row.value.SetPoint, row.value, "TOPRIGHT", -horizontalPadding, y)
+                    SafeCall(row.value.SetWidth, row.value, valueWidth)
                 end
                 if row.value and type(row.value.SetText) == "function" then
                     pcall(row.value.SetText, row.value, text)
                 end
-                y = y - ROW_PITCH
+                y = y - rowSpacing
             end
             if row.label and type(row.label.SetShown) == "function" then
                 pcall(row.label.SetShown, row.label, shown)
@@ -254,7 +302,10 @@ local function Refresh()
             end
         end
     end
-    SafeCall(frame.SetHeight, frame, math.max(30, -y + TOP_PAD - 3))
+    SafeCall(frame.SetWidth, frame, width)
+    SafeCall(frame.SetHeight, frame, math.max(30, -y + verticalPadding - 3))
+    SafeCall(frame.SetAlpha, frame, opacity)
+    ApplyBackgroundOpacity(frame, ctx)
 end
 
 function ns.ActivateHud(ctx)

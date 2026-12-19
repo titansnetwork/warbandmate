@@ -2,6 +2,31 @@
 
 ## Unreleased - 2026-12-18
 
+### Fishing stats panel appearance settings and transparent default backgrounds
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-19 01:17:14` and only held
+  historical pre-fix blocked entries from older builds; no new errors. Re-check
+  after `/reload` in game.
+- **Fishing HUD settings**: added fishing panel settings modeled on the
+  character stats panel: panel width (default 180, min 120, max 280), overall
+  opacity (default 1, min 0.3), background opacity (default 0), row spacing
+  (default 16), horizontal padding (default 10) and vertical padding
+  (default 8). The panel now resizes its width/label/value columns
+  responsively, applies spacing/padding on refresh, updates background/border/
+  highlight opacity separately from text, and hides border/highlight at 0%
+  background opacity.
+- **Stats panel defaults/layout**: character stats panel now also uses a
+  120 px minimum width and a 0% default background opacity, with responsive
+  label/value column widths so the minimum-width panel does not overlap.
+  Added localized EN/ZH labels and descriptions for the new fishing settings.
+- **Tests**: extended stats/fishing panel tests for default transparent
+  backgrounds, minimum width 120 with non-overlapping columns, opacity,
+  width, spacing and padding behavior; `python scripts\check_v2.py` passes
+  (64 Lua files) and `lua tests\v2\run.lua` reports 55/55 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-011936.zip`. Use `/reload` in game to apply.
+
 ### Waypoint native navigation marker visibility and CVar write fallback
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

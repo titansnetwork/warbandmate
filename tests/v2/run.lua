@@ -1605,6 +1605,36 @@ test("floating stats and fishing panels: compact layout and movement controls", 
     check(fishModule ~= nil, "fishing module missing")
     local fishFeature = fishModule.featuresByID["fishing.hud"]
     check(fishFeature ~= nil, "fishing hud feature missing")
+    local function FishOptionDef(key)
+        for _, option in ipairs(fishFeature.options or {}) do
+            if option.key == key then
+                return option
+            end
+        end
+        return nil
+    end
+    for key, default in pairs({
+        panelWidth = 180,
+        opacity = 1,
+        backgroundOpacity = 0,
+        rowSpacing = 16,
+        horizontalPadding = 10,
+        verticalPadding = 8,
+    }) do
+        local option = FishOptionDef(key)
+        check(option ~= nil, "fishing HUD option missing: " .. key)
+        checkEqual(option.type, "slider", "fishing HUD option type: " .. key)
+        checkEqual(option.default, default, "fishing HUD option default: " .. key)
+    end
+    local fishWidthOption = FishOptionDef("panelWidth")
+    check(fishWidthOption ~= nil and fishWidthOption.min == 120 and fishWidthOption.max == 280,
+        "fishing HUD width slider should allow 120-280 px")
+    local fishKeys = { "panelWidth", "opacity", "backgroundOpacity", "rowSpacing", "horizontalPadding", "verticalPadding" }
+    local fishOldValues = {}
+    for _, key in ipairs(fishKeys) do
+        local values = fishModule.settings.options["fishing.hud"]
+        fishOldValues[key] = values and values[key]
+    end
     local okFish, errFish = lifecycle:SetFeatureEnabled("fishing", "fishing.hud", true)
     check(okFish == true, "fishing hud enable failed: " .. tostring(errFish))
     local fishFrame = _G.WarbandMateFishingHUDFrame
@@ -1649,6 +1679,51 @@ test("floating stats and fishing panels: compact layout and movement controls", 
     lifecycle:SetFeatureOption(fishModule, fishFeature, "allowMove", true)
     lifecycle:SetFeatureOption(fishModule, fishFeature, "moveModifier", "shift")
     fishFrame.StartMoving = oldFishStart
+
+    -- Fishing panel appearance settings: transparent default, opacity, width and spacing.
+    local fishSurface = fishFrame._wmSurface
+    check(fishSurface ~= nil and fishSurface.fill ~= nil and fishSurface.border ~= nil,
+        "fishing HUD surface missing")
+    local fishBaseFill = UI:GetColor("surfacePanel")
+    local function FishFillColor()
+        return fishSurface.fill.vertexColor or fishSurface.fill.color
+    end
+    local function FishClose(actual, expected)
+        return type(actual) == "number" and math.abs(actual - expected) < 0.001
+    end
+    local fishDefaultHeight = fishFrame:GetHeight()
+    checkEqual(fishFrame:GetWidth(), 180, "fishing HUD default width")
+    check( FishClose(FishFillColor()[4], 0), "fishing HUD default background should be transparent")
+    check(fishSurface.border:IsShown() == false, "fishing HUD default border should be hidden")
+    lifecycle:SetFeatureOption(fishModule, fishFeature, "backgroundOpacity", 0.5)
+    check(FishClose(FishFillColor()[4], fishBaseFill[4] * 0.5),
+        "fishing HUD background opacity should scale fill alpha")
+    check(fishSurface.border:IsShown() == true, "fishing HUD border should return above zero opacity")
+    lifecycle:SetFeatureOption(fishModule, fishFeature, "opacity", 0.6)
+    check(FishClose(fishFrame:GetAlpha(), 0.6), "fishing HUD overall opacity should apply")
+    lifecycle:SetFeatureOption(fishModule, fishFeature, "backgroundOpacity", 1)
+    check(FishClose(FishFillColor()[4], fishBaseFill[4]),
+        "fishing HUD background opacity 100% should restore panel fill alpha")
+    lifecycle:SetFeatureOption(fishModule, fishFeature, "opacity", 1)
+    lifecycle:SetFeatureOption(fishModule, fishFeature, "panelWidth", 120)
+    checkEqual(fishFrame:GetWidth(), 120, "fishing HUD width setting should apply 120 px minimum")
+    check(fishFrame.rows.casts.label:GetWidth() + fishFrame.rows.casts.value:GetWidth() <= 120 - 20,
+        "minimum-width fishing panel columns should not overlap")
+    lifecycle:SetFeatureOption(fishModule, fishFeature, "rowSpacing", 24)
+    lifecycle:SetFeatureOption(fishModule, fishFeature, "horizontalPadding", 16)
+    lifecycle:SetFeatureOption(fishModule, fishFeature, "verticalPadding", 12)
+    check(fishFrame:GetHeight() > fishDefaultHeight, "fishing HUD spacing and padding should grow height")
+    local fishLabelPoint, fishLabelX, fishLabelY = fishFrame.rows.casts.label:GetPoint(1)
+    local fishValuePoint, fishValueX, fishValueY = fishFrame.rows.casts.value:GetPoint(1)
+    check(fishLabelPoint == "TOPLEFT" and fishLabelX == 16 and fishLabelY == -12,
+        "fishing HUD settings should position labels")
+    check(fishValuePoint == "TOPRIGHT" and fishValueX == -16 and fishValueY == -12,
+        "fishing HUD settings should align values")
+    for _, key in ipairs(fishKeys) do
+        local option = FishOptionDef(key)
+        lifecycle:SetFeatureOption(fishModule, fishFeature, key,
+            fishOldValues[key] ~= nil and fishOldValues[key] or (option and option.default))
+    end
     lifecycle:SetFeatureEnabled("fishing", "fishing.hud", false)
 
     _G.IsShiftKeyDown = oldShift
@@ -4926,18 +5001,25 @@ test("stats panel appearance settings control background opacity and spacing", f
         return nil
     end
     for key, default in pairs({
-        backgroundOpacity = 1,
+        backgroundOpacity = 0,
         rowSpacing = 16,
         groupSpacing = 2,
         horizontalPadding = 10,
         verticalPadding = 8,
+        panelWidth = 180,
     }) do
         local option = OptionDef(key)
         check(option ~= nil, "stats panel option missing: " .. key)
         checkEqual(option.type, "slider", "stats panel option type: " .. key)
         checkEqual(option.default, default, "stats panel option default: " .. key)
     end
-    local keys = { "backgroundOpacity", "rowSpacing", "groupSpacing", "horizontalPadding", "verticalPadding", "opacity" }
+    local widthOption = OptionDef("panelWidth")
+    check(widthOption ~= nil and widthOption.min == 120 and widthOption.max == 280,
+        "stats panel width slider should allow 120-280 px")
+    local opacityOption = OptionDef("opacity")
+    check(opacityOption ~= nil and opacityOption.default == 1 and opacityOption.min == 0.3,
+        "stats panel overall opacity slider default/min")
+    local keys = { "backgroundOpacity", "rowSpacing", "groupSpacing", "horizontalPadding", "verticalPadding", "opacity", "panelWidth" }
     local oldValues = {}
     for _, key in ipairs(keys) do
         local values = module.settings.options["statspanel.show"]
@@ -4970,9 +5052,9 @@ test("stats panel appearance settings control background opacity and spacing", f
             labelColorBefore[1], labelColorBefore[2], labelColorBefore[3],
         } or nil
 
-        -- Default look keeps the shared panel background and border.
-        check(Close(FillColor()[4], baseFill[4]), "default background alpha should match panel token")
-        check(Close(BorderColor()[4], baseBorder[4]), "default border alpha should match border token")
+        -- Default look is transparent background with solid text.
+        check(Close(FillColor()[4], 0), "default background opacity should be transparent")
+        check(surface.border:IsShown() == false, "default border should be hidden at zero background opacity")
 
         -- Background opacity affects only background/border/highlight, not text or wheel alpha.
         lifecycle:SetFeatureOption(module, feature, "backgroundOpacity", 0.5)
@@ -4995,6 +5077,14 @@ test("stats panel appearance settings control background opacity and spacing", f
         check(Close(FillColor()[4], baseFill[4]), "background opacity 100% should restore fill alpha")
         check(surface.border:IsShown() == true, "background opacity above 0 should restore border")
         lifecycle:SetFeatureOption(module, feature, "opacity", 1)
+
+        lifecycle:SetFeatureOption(module, feature, "panelWidth", 120)
+        checkEqual(frame:GetWidth(), 120, "panel width setting should apply the 120 px minimum")
+        local minInnerWidth = 120 - 10 * 2
+        check(frame.rows.itemLevel.label:GetWidth() + frame.rows.itemLevel.value:GetWidth() <= minInnerWidth,
+            "minimum-width stats panel columns should not overlap")
+        lifecycle:SetFeatureOption(module, feature, "panelWidth", 180)
+        checkEqual(frame:GetWidth(), 180, "panel width should restore to default")
 
         lifecycle:SetFeatureOption(module, feature, "rowSpacing", 24)
         lifecycle:SetFeatureOption(module, feature, "groupSpacing", 8)
@@ -5029,8 +5119,9 @@ test("stats panel appearance settings control background opacity and spacing", f
         checkEqual(yRestored, -8, "restored vertical padding")
         local _, _, intYRestored = frame.rows.intellect.label:GetPoint(1)
         checkEqual(intYRestored, -26, "restored row and group spacing")
-        check(Close(FillColor()[4], baseFill[4]), "restored default background alpha")
-        check(surface.border:IsShown() == true, "restored border visibility")
+        check(Close(FillColor()[4], 0), "restored default background alpha should be transparent")
+        check(surface.border:IsShown() == false, "restored default border should be hidden")
+        checkEqual(frame:GetWidth(), 180, "restored default panel width")
     end, debug.traceback)
 
     for _, key in ipairs(keys) do

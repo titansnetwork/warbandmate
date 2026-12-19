@@ -94,6 +94,18 @@ local enUS = {
     HUD_OPT_BEST_DESC = "Display the highest-quality fish caught this session.",
     HUD_OPT_ZONE = "Show zone",
     HUD_OPT_ZONE_DESC = "Display the current zone or the session zone.",
+    HUD_OPT_PANEL_WIDTH = "Panel width",
+    HUD_OPT_PANEL_WIDTH_DESC = "Width of the floating fishing panel in pixels (minimum 120).",
+    HUD_OPT_OPACITY = "Overall opacity",
+    HUD_OPT_OPACITY_DESC = "Opacity of the whole floating fishing panel, including text and background.",
+    HUD_OPT_BACKGROUND_OPACITY = "Background opacity",
+    HUD_OPT_BACKGROUND_OPACITY_DESC = "Opacity of the panel background, border and highlight only; text stays solid. 0% is the default transparent look.",
+    HUD_OPT_ROW_SPACING = "Row spacing",
+    HUD_OPT_ROW_SPACING_DESC = "Vertical distance in pixels between fishing statistic rows.",
+    HUD_OPT_HORIZONTAL_PADDING = "Horizontal padding",
+    HUD_OPT_HORIZONTAL_PADDING_DESC = "Left and right padding between panel edges and labels/values.",
+    HUD_OPT_VERTICAL_PADDING = "Vertical padding",
+    HUD_OPT_VERTICAL_PADDING_DESC = "Top and bottom padding inside the fishing panel.",
 }
 
 local zhCN = {
@@ -182,6 +194,18 @@ local zhCN = {
     HUD_OPT_BEST_DESC = "显示本次会话中品质最高的渔获。",
     HUD_OPT_ZONE = "显示区域",
     HUD_OPT_ZONE_DESC = "显示当前区域或会话所在区域。",
+    HUD_OPT_PANEL_WIDTH = "面板宽度",
+    HUD_OPT_PANEL_WIDTH_DESC = "悬浮钓鱼面板的宽度（像素，最窄 120）。",
+    HUD_OPT_OPACITY = "整体不透明度",
+    HUD_OPT_OPACITY_DESC = "悬浮钓鱼面板整体（含文字与背景）的不透明度。",
+    HUD_OPT_BACKGROUND_OPACITY = "背景不透明度",
+    HUD_OPT_BACKGROUND_OPACITY_DESC = "仅调整面板背景、边框与高光的不透明度，文字保持清晰；0% 为默认透明外观。",
+    HUD_OPT_ROW_SPACING = "行距",
+    HUD_OPT_ROW_SPACING_DESC = "钓鱼统计各行之间的垂直像素距离。",
+    HUD_OPT_HORIZONTAL_PADDING = "水平内边距",
+    HUD_OPT_HORIZONTAL_PADDING_DESC = "面板左右边缘与标签/数值之间的内边距。",
+    HUD_OPT_VERTICAL_PADDING = "垂直内边距",
+    HUD_OPT_VERTICAL_PADDING_DESC = "钓鱼面板内部上下方向的内边距。",
 }
 
 ns.L = (locale == "zhCN" or locale == "zhTW") and zhCN or enUS

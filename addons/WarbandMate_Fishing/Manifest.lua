@@ -253,6 +253,90 @@ local hudFeature = {
                 { value = "alt", label = "Alt" },
             },
         },
+        {
+            key = "panelWidth",
+            type = "slider",
+            default = 180,
+            min = 120,
+            max = 280,
+            step = 10,
+            name = L.HUD_OPT_PANEL_WIDTH,
+            description = L.HUD_OPT_PANEL_WIDTH_DESC,
+            keywords = { "width", "panel", "size", "宽度", "面板" },
+            formatter = function(value)
+                return string.format("%d px", math.floor((tonumber(value) or 180) + 0.5))
+            end,
+        },
+        {
+            key = "opacity",
+            type = "slider",
+            default = 1,
+            min = 0.3,
+            max = 1,
+            step = 0.05,
+            name = L.HUD_OPT_OPACITY,
+            description = L.HUD_OPT_OPACITY_DESC,
+            keywords = { "opacity", "alpha", "fade", "transparent", "不透明度", "透明", "整体" },
+            formatter = function(value)
+                return string.format("%d%%", math.floor((tonumber(value) or 1) * 100 + 0.5))
+            end,
+        },
+        {
+            key = "backgroundOpacity",
+            type = "slider",
+            default = 0,
+            min = 0,
+            max = 1,
+            step = 0.05,
+            name = L.HUD_OPT_BACKGROUND_OPACITY,
+            description = L.HUD_OPT_BACKGROUND_OPACITY_DESC,
+            keywords = { "background", "opacity", "alpha", "transparent", "背景", "不透明度", "透明" },
+            formatter = function(value)
+                return string.format("%d%%", math.floor((tonumber(value) or 0) * 100 + 0.5))
+            end,
+        },
+        {
+            key = "rowSpacing",
+            type = "slider",
+            default = 16,
+            min = 10,
+            max = 32,
+            step = 1,
+            name = L.HUD_OPT_ROW_SPACING,
+            description = L.HUD_OPT_ROW_SPACING_DESC,
+            keywords = { "row", "spacing", "pitch", "gap", "行距", "间距", "高度" },
+            formatter = function(value)
+                return string.format("%d px", math.floor((tonumber(value) or 16) + 0.5))
+            end,
+        },
+        {
+            key = "horizontalPadding",
+            type = "slider",
+            default = 10,
+            min = 4,
+            max = 20,
+            step = 1,
+            name = L.HUD_OPT_HORIZONTAL_PADDING,
+            description = L.HUD_OPT_HORIZONTAL_PADDING_DESC,
+            keywords = { "padding", "horizontal", "inset", "内边距", "水平" },
+            formatter = function(value)
+                return string.format("%d px", math.floor((tonumber(value) or 10) + 0.5))
+            end,
+        },
+        {
+            key = "verticalPadding",
+            type = "slider",
+            default = 8,
+            min = 2,
+            max = 20,
+            step = 1,
+            name = L.HUD_OPT_VERTICAL_PADDING,
+            description = L.HUD_OPT_VERTICAL_PADDING_DESC,
+            keywords = { "padding", "vertical", "inset", "内边距", "垂直" },
+            formatter = function(value)
+                return string.format("%d px", math.floor((tonumber(value) or 8) + 0.5))
+            end,
+        },
     },
     activate = ns.ActivateHud,
 }

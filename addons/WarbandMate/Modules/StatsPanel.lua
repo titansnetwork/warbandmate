@@ -2,12 +2,13 @@ local addonName, ns = ...
 
 local FEATURE_ID = "statspanel.show"
 local PANEL_WIDTH = 180
-local PANEL_MIN_WIDTH = 160
+local PANEL_MIN_WIDTH = 120
 local PANEL_MAX_WIDTH = 280
 local PAD_X = 10
 local TOP_PAD = 8
 local ROW_PITCH = 16
 local GROUP_GAP = 2
+local LABEL_WIDTH = 70
 local VALUE_WIDTH = 100
 
 -- Compact character stats panel: no title bar, focus on item level,
@@ -325,7 +326,7 @@ local function EnsurePanel(module)
             point = "TOPLEFT",
             x = PAD_X,
             y = rowY,
-            width = 70,
+            width = LABEL_WIDTH,
             align = "left",
             color = "label",
             wrap = false,
@@ -581,7 +582,7 @@ local function ApplyBackgroundOpacity(frame, ctx, module)
     if not frame or not UI then
         return
     end
-    local factor = ReadNumberOption(ctx, module, "backgroundOpacity", 1, 0, 1)
+    local factor = ReadNumberOption(ctx, module, "backgroundOpacity", 0, 0, 1)
     local fill = type(UI.GetColor) == "function" and UI:GetColor("surfacePanel")
         or { 0.078, 0.074, 0.078, 0.96 }
     local border = type(UI.GetColor) == "function" and UI:GetColor("border")
@@ -617,6 +618,11 @@ local function Refresh(moduleOverride)
     local groupSpacing = ReadNumberOption(ctx, module, "groupSpacing", GROUP_GAP, 0, 16)
     local horizontalPadding = ReadNumberOption(ctx, module, "horizontalPadding", PAD_X, 4, 20)
     local verticalPadding = ReadNumberOption(ctx, module, "verticalPadding", TOP_PAD, 2, 20)
+    local width = ReadNumberOption(ctx, module, "panelWidth", PANEL_WIDTH, PANEL_MIN_WIDTH, PANEL_MAX_WIDTH)
+    local opacity = ReadNumberOption(ctx, module, "opacity", 1, 0.3, 1)
+    local innerWidth = math.max(24, width - horizontalPadding * 2)
+    local labelWidth = math.min(LABEL_WIDTH, math.max(24, math.floor(innerWidth * 0.42)))
+    local valueWidth = math.max(24, innerWidth - labelWidth - 4)
     local texts = BuildRowTexts(module)
     local y = -verticalPadding
     local lastGroup = nil
@@ -637,6 +643,7 @@ local function Refresh(moduleOverride)
                     if type(row.label.SetPoint) == "function" then
                         pcall(row.label.SetPoint, row.label, "TOPLEFT", horizontalPadding, y)
                     end
+                    CallMethod(row.label, "SetWidth", labelWidth)
                 end
                 if row.value then
                     if type(row.value.ClearAllPoints) == "function" then
@@ -645,6 +652,7 @@ local function Refresh(moduleOverride)
                     if type(row.value.SetPoint) == "function" then
                         pcall(row.value.SetPoint, row.value, "TOPRIGHT", -horizontalPadding, y)
                     end
+                    CallMethod(row.value, "SetWidth", valueWidth)
                 end
                 SetText(row.value, text)
                 y = y - rowSpacing
@@ -654,10 +662,6 @@ local function Refresh(moduleOverride)
             SetShown(row.value, shown)
         end
     end
-    local width = tonumber(ReadOption(ctx, module, "panelWidth", PANEL_WIDTH)) or PANEL_WIDTH
-    width = math.max(PANEL_MIN_WIDTH, math.min(PANEL_MAX_WIDTH, width))
-    local opacity = tonumber(ReadOption(ctx, module, "opacity", 1)) or 1
-    opacity = math.max(0.3, math.min(1, opacity))
     local height = math.max(28, -y + verticalPadding - 3)
     CallMethod(frame, "SetHeight", height)
     CallMethod(frame, "SetWidth", width)
@@ -774,16 +778,16 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                     {
                         key = "backgroundOpacity",
                         type = "slider",
-                        default = 1,
+                        default = 0,
                         min = 0,
                         max = 1,
                         step = 0.05,
                         name = ns.T("Background opacity", "背景不透明度"),
-                        description = ns.T("Opacity of the panel background, border and highlight only; text stays solid. 100% is the default look.",
-                            "仅调整面板背景、边框与高光的不透明度，文字保持清晰；100% 为默认外观。"),
+                        description = ns.T("Opacity of the panel background, border and highlight only; text stays solid. 0% is the default transparent look.",
+                            "仅调整面板背景、边框与高光的不透明度，文字保持清晰；0% 为默认透明外观。"),
                         keywords = { "background", "opacity", "alpha", "transparent", "背景", "不透明度", "透明" },
                         formatter = function(value)
-                            return string.format("%d%%", math.floor((tonumber(value) or 1) * 100 + 0.5))
+                            return string.format("%d%%", math.floor((tonumber(value) or 0) * 100 + 0.5))
                         end,
                     },
                     {
