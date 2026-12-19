@@ -2,6 +2,39 @@
 
 ## Unreleased - 2026-12-18
 
+### Window movement no longer blocks Adventure Guide / recommended content mouse wheel
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-19 01:17:14` and only contained
+  historical pre-fix `blocked` entries (`CreateMoveHandle`,
+  `WarbandMateFrame:Hide`, `Frame:Hide`, `ScrollFrame:SetVerticalScroll`) from
+  older loaded builds, with no new error types. Re-check after `/reload`.
+- **Root cause**: with `windowmove.drag` + `movePanels` enabled (saved
+  profile had both on), `WindowMove` created a full-size
+  `PanelDragBarTemplate` overlay on `EncounterJournal`. That overlay sat above
+  `EncounterJournal.suggestFrame` (`useParentLevel="true"`) and swallowed mouse
+  wheel input; `SetPropagateMouseClicks` / `SetPropagateMouseMotion` only
+  forward clicks and motion, not wheel events. Blizzard's native
+  `EJSuggestFrame_OnMouseWheel` / `JourneyProgressFrameMixin:OnMouseWheel`
+  (recommended content, activities and journey wheel switching) therefore
+  stopped receiving wheel input.
+- **Fix (`WOW-014`)**: unprotected Blizzard windows now receive direct
+  `OnMouseDown` / `OnMouseUp` / `OnMouseWheel` hooks on the original frame
+  (frame mouse enabled while attached and original `EnableMouse` /
+  `EnableMouseWheel` states restored on detach) instead of a full-window child
+  overlay. Only protected windows keep the isolated overlay handle path. Ctrl+
+  wheel scaling and drag/position/scale memory remain unchanged.
+- **Docs & tests**: added `WOW-014` to `docs/v2/WOW_API_NOTES.md`; extended the
+  test stub with mouse enable state getters and added regressions
+  `window move preserves Adventure Guide suggested content wheel` and
+  `window move keeps isolated overlay for protected frames`.
+  `python scripts\check_v2.py` passes (64 Lua files) and
+  `lua tests\v2\run.lua` reports 57/57 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-013011.zip`. Use `/reload` in game, then verify
+  mouse-wheel switching in the Adventure Guide recommended content / journeys
+  tabs and re-check the runtime log.
+
 ### Fishing stats panel appearance settings and transparent default backgrounds
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

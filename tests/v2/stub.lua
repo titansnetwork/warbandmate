@@ -328,8 +328,17 @@ function FrameMethods:StopMovingOrSizing()
     self.moving = false
     return self
 end
+function FrameMethods:EnableMouse(enabled)
+    self.mouseEnabled = enabled and true or false
+end
+function FrameMethods:IsMouseEnabled()
+    return self.mouseEnabled and true or false
+end
 function FrameMethods:EnableMouseWheel(enabled)
     self.mouseWheelEnabled = enabled and true or false
+end
+function FrameMethods:IsMouseWheelEnabled()
+    return self.mouseWheelEnabled and true or false
 end
 function FrameMethods:SetPropagateMouseClicks(enabled)
     self.propagateMouseClicks = enabled and true or false

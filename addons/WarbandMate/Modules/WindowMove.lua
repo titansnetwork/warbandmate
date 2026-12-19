@@ -9,6 +9,7 @@ local SCALE_EPSILON = 0.001
 
 -- Weak-key per-frame state. Blizzard frames are never given custom fields.
 local hookedFrames = setmetatable({}, { __mode = "k" })
+local directDragHooked = setmetatable({}, { __mode = "k" })
 local activeStates = setmetatable({}, { __mode = "k" })
 local originalPoints = setmetatable({}, { __mode = "k" })
 local originalScales = setmetatable({}, { __mode = "k" })
@@ -157,6 +158,30 @@ local function IsKeyDown(globalName)
     end
     local ok, value = pcall(func)
     return ok and value and true or false
+end
+
+local function CanHookFrameScript(frame, script)
+    if not IsFrameObject(frame) or type(frame.HookScript) ~= "function" then
+        return false
+    end
+    if type(frame.HasScript) == "function" then
+        local ok, has = pcall(frame.HasScript, frame, script)
+        if ok and not has then
+            return false
+        end
+    end
+    return true
+end
+
+local function ReadFrameFlag(frame, method)
+    if not IsFrameObject(frame) or type(frame[method]) ~= "function" then
+        return nil
+    end
+    local ok, value = pcall(frame[method], frame)
+    if not ok then
+        return nil
+    end
+    return value and true or false
 end
 
 local function IsShiftDown()
@@ -495,6 +520,40 @@ local function OnFrameShow(frame)
     end
 end
 
+local function OnDirectDragMouseDown(frame, button)
+    local state = activeStates[frame]
+    if not state or not state.active or not state.directDrag then
+        return
+    end
+    OnHandleMouseDown(state, button)
+end
+
+local function OnDirectDragMouseUp(frame, button)
+    local state = activeStates[frame]
+    if not state or not state.active or not state.directDrag then
+        return
+    end
+    OnHandleMouseUp(state, button)
+end
+
+local function EnsureDirectDragHooks(frame)
+    if directDragHooked[frame] then
+        return true
+    end
+    if not CanHookFrameScript(frame, "OnMouseDown")
+        or not CanHookFrameScript(frame, "OnMouseUp")
+    then
+        return false
+    end
+    local okDown = pcall(frame.HookScript, frame, "OnMouseDown", OnDirectDragMouseDown)
+    local okUp = pcall(frame.HookScript, frame, "OnMouseUp", OnDirectDragMouseUp)
+    if not okDown or not okUp then
+        return false
+    end
+    directDragHooked[frame] = true
+    return true
+end
+
 local function OnFrameMouseWheel(frame, delta)
     local state = activeStates[frame]
     if not state or not state.active then
@@ -514,19 +573,10 @@ local function EnsureFrameHooks(frame)
         return
     end
     hookedFrames[frame] = true
-    local function canHook(script)
-        if type(frame.HasScript) == "function" then
-            local ok, has = pcall(frame.HasScript, frame, script)
-            if ok and not has then
-                return false
-            end
-        end
-        return true
-    end
-    if canHook("OnShow") then
+    if CanHookFrameScript(frame, "OnShow") then
         pcall(frame.HookScript, frame, "OnShow", OnFrameShow)
     end
-    if canHook("OnMouseWheel") then
+    if CanHookFrameScript(frame, "OnMouseWheel") then
         pcall(frame.HookScript, frame, "OnMouseWheel", OnFrameMouseWheel)
     end
 end
@@ -564,6 +614,12 @@ local function DetachState(info, state)
     state.handle = nil
     if IsFrameObject(frame) then
         local function restore()
+            if state.originalMouseEnabled ~= nil and type(frame.EnableMouse) == "function" then
+                pcall(frame.EnableMouse, frame, state.originalMouseEnabled)
+            end
+            if state.originalMouseWheelEnabled ~= nil and type(frame.EnableMouseWheel) == "function" then
+                pcall(frame.EnableMouseWheel, frame, state.originalMouseWheelEnabled)
+            end
             if state.originalMovable ~= nil and type(frame.SetMovable) == "function" then
                 pcall(frame.SetMovable, frame, state.originalMovable)
             end
@@ -592,13 +648,27 @@ local function AttachFrame(info, name, group)
         info.needsDeferred = true
         return false
     end
-    local UI = ns.UI
-    if not UI or type(UI.CreateMoveHandle) ~= "function" then
-        return false
-    end
-    local handle = UI:CreateMoveHandle(frame, { levelOffset = 1 })
-    if not handle then
-        return false
+    local protected = IsProtected(frame)
+    local directDrag = false
+    local handle = nil
+    if not protected
+        and type(frame.EnableMouse) == "function"
+        and EnsureDirectDragHooks(frame)
+    then
+        -- Unprotected frames are hooked directly. A full-size child overlay
+        -- would sit above native child content (e.g. EncounterJournal's
+        -- suggestFrame) and swallow mouse-wheel events, because WoW only
+        -- propagates mouse clicks/motion, not wheel input.
+        directDrag = true
+    else
+        local UI = ns.UI
+        if not UI or type(UI.CreateMoveHandle) ~= "function" then
+            return false
+        end
+        handle = UI:CreateMoveHandle(frame, { levelOffset = 1 })
+        if not handle then
+            return false
+        end
     end
     RememberOriginals(frame)
     local state = {
@@ -610,8 +680,14 @@ local function AttachFrame(info, name, group)
         options = info.options,
         active = true,
         handle = handle,
+        directDrag = directDrag,
         moving = false,
     }
+    if directDrag then
+        state.originalMouseEnabled = ReadFrameFlag(frame, "IsMouseEnabled")
+        pcall(frame.EnableMouse, frame, true)
+    end
+    state.originalMouseWheelEnabled = ReadFrameFlag(frame, "IsMouseWheelEnabled")
     if type(frame.IsMovable) == "function" then
         local ok, movable = pcall(frame.IsMovable, frame)
         if ok then
@@ -634,7 +710,7 @@ local function AttachFrame(info, name, group)
         pcall(frame.EnableMouseWheel, frame, true)
     end
     EnsureFrameHooks(frame)
-    if type(handle.SetScript) == "function" then
+    if handle and type(handle.SetScript) == "function" then
         pcall(handle.SetScript, handle, "OnMouseDown", function(_, button)
             OnHandleMouseDown(state, button)
         end)

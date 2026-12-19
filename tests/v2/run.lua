@@ -2653,7 +2653,7 @@ test("window move settings and live movement work", function()
     local shiftDown, ctrlDown = false, false
     _G.IsShiftKeyDown = function() return shiftDown end
     _G.IsControlKeyDown = function() return ctrlDown end
-    local function FindHandle(frame)
+    local function FindOverlayHandle(frame)
         for _, child in ipairs({ frame:GetChildren() }) do
             if child.scripts and type(child.scripts.OnMouseDown) == "function" then
                 return child
@@ -2661,24 +2661,30 @@ test("window move settings and live movement work", function()
         end
         return nil
     end
+    local function HasDirectDrag(frame)
+        local hooks = frame.hooks and frame.hooks.OnMouseDown
+        return type(hooks) == "table" and #hooks > 0
+    end
 
     local ok, err = pcall(function()
         check(lifecycle:SetFeatureEnabled("windowmove", "windowmove.drag", true) == true,
             "enable windowmove failed")
         check(charFrame:IsMovable() == true, "character frame should become movable")
         check(charFrame:IsClampedToScreen() == true, "character frame should be clamped")
-        local handle = FindHandle(charFrame)
-        check(handle ~= nil, "move handle missing for CharacterFrame")
-        check(merchant:IsMovable() == true and FindHandle(merchant) ~= nil,
-            "merchant frame should be attached")
-        check(_G.ContainerFrame1:IsMovable() == true and FindHandle(_G.ContainerFrame1) ~= nil,
-            "bag frame should be attached")
+        check(charFrame:IsMouseEnabled() == true, "direct drag should enable frame mouse")
+        check(HasDirectDrag(charFrame) == true, "direct drag hook missing for CharacterFrame")
+        check(FindOverlayHandle(charFrame) == nil, "unprotected frame must not get an overlay handle")
+        check(merchant:IsMovable() == true and HasDirectDrag(merchant) == true
+            and FindOverlayHandle(merchant) == nil, "merchant frame should attach with direct hooks")
+        check(_G.ContainerFrame1:IsMovable() == true and HasDirectDrag(_G.ContainerFrame1) == true
+            and FindOverlayHandle(_G.ContainerFrame1) == nil, "bag frame should attach with direct hooks")
+        check(_G.ContainerFrame1:IsMouseEnabled() == true, "bag frame mouse should be enabled for direct drag")
 
-        stub.FireScript(handle, "OnMouseDown", "LeftButton")
+        stub.FireScript(charFrame, "OnMouseDown", "LeftButton")
         check(charFrame.moving == true, "mouse down should start moving")
         charFrame:ClearAllPoints()
         charFrame:SetPoint("CENTER", _G.UIParent, "CENTER", 80, 60)
-        stub.FireScript(handle, "OnMouseUp", "LeftButton")
+        stub.FireScript(charFrame, "OnMouseUp", "LeftButton")
         check(charFrame.moving ~= true, "mouse up should stop moving")
 
         -- Saved session position reapplies when Blizzard shows the frame again.
@@ -2692,20 +2698,20 @@ test("window move settings and live movement work", function()
 
         lifecycle:SetFeatureOption(module, feature, "requireShift", true)
         local beforeMoves = charFrame.moveCount or 0
-        stub.FireScript(handle, "OnMouseDown", "LeftButton")
+        stub.FireScript(charFrame, "OnMouseDown", "LeftButton")
         checkEqual(charFrame.moveCount or 0, beforeMoves, "Shift requirement blocks unmodified drag")
         shiftDown = true
-        stub.FireScript(handle, "OnMouseDown", "LeftButton")
+        stub.FireScript(charFrame, "OnMouseDown", "LeftButton")
         checkEqual(charFrame.moveCount or 0, beforeMoves + 1, "Shift allows drag")
-        stub.FireScript(handle, "OnMouseUp", "LeftButton")
+        stub.FireScript(charFrame, "OnMouseUp", "LeftButton")
         shiftDown = false
         lifecycle:SetFeatureOption(module, feature, "requireShift", false)
 
         lifecycle:SetFeatureOption(module, feature, "savePosStrategy", "permanent")
         charFrame:ClearAllPoints()
         charFrame:SetPoint("CENTER", _G.UIParent, "CENTER", 45, 55)
-        stub.FireScript(handle, "OnMouseDown", "LeftButton")
-        stub.FireScript(handle, "OnMouseUp", "LeftButton")
+        stub.FireScript(charFrame, "OnMouseDown", "LeftButton")
+        stub.FireScript(charFrame, "OnMouseUp", "LeftButton")
         local store = ns.WindowMove.EnsureStore(module)
         check(store.positions.CharacterFrame ~= nil, "permanent position should be saved")
 
@@ -2723,6 +2729,7 @@ test("window move settings and live movement work", function()
         lifecycle:SetFeatureOption(module, feature, "moveDialogs", false)
         check(ns.WindowMove.GetActiveState(merchant) == nil, "dialog scope detaches merchant")
         check(merchant:IsMovable() == false, "detached merchant restores movable state")
+        check(merchant:IsMouseEnabled() == false, "detached merchant restores mouse state")
         check(ns.WindowMove.GetActiveState(charFrame) ~= nil, "panel frame remains attached")
         check(ns.WindowMove.GetActiveState(_G.ContainerFrame1) ~= nil, "bag frame remains attached")
 
@@ -2739,8 +2746,10 @@ test("window move settings and live movement work", function()
             "disable windowmove failed")
         check(charFrame:IsMovable() == false, "disable restores movable state")
         check(charFrame:IsClampedToScreen() == false, "disable restores clamped state")
+        check(charFrame:IsMouseEnabled() == false, "disable restores mouse state")
+        check(charFrame:IsMouseWheelEnabled() == false, "disable restores wheel state")
         check(ns.WindowMove.GetActiveState(charFrame) == nil, "disable clears active state")
-        check(FindHandle(charFrame) == nil, "disable removes move handle scripts")
+        check(FindOverlayHandle(charFrame) == nil, "disable leaves no move overlay handles")
     end)
     pcall(lifecycle.SetFeatureEnabled, lifecycle, "windowmove", "windowmove.drag", false)
     _G.IsShiftKeyDown, _G.IsControlKeyDown = oldShift, oldCtrl
@@ -2769,7 +2778,11 @@ test("window move creation defers while in combat", function()
     local frame = CreateFrame("Frame", "SpellBookFrame", _G.UIParent)
     frame.IsProtected = function() return false end
     rawset(_G, "SpellBookFrame", frame)
-    local function FindHandle()
+    local function HasDirectDrag()
+        local hooks = frame.hooks and frame.hooks.OnMouseDown
+        return type(hooks) == "table" and #hooks > 0
+    end
+    local function FindOverlayHandle()
         for _, child in ipairs({ frame:GetChildren() }) do
             if child.scripts and type(child.scripts.OnMouseDown) == "function" then
                 return child
@@ -2783,12 +2796,14 @@ test("window move creation defers while in combat", function()
         check(UI:CreateMoveHandle(frame, {}) == nil, "move handle creation must be skipped in combat")
         check(lifecycle:SetFeatureEnabled("windowmove", "windowmove.drag", true) == true,
             "enable windowmove in combat failed")
-        check(FindHandle() == nil, "move handle must not be created during combat")
+        check(FindOverlayHandle() == nil, "move overlay must not be created during combat")
+        check(HasDirectDrag() == false, "direct drag hooks must not be installed during combat")
         check(not frame:IsMovable(), "frame must not become movable during combat")
         check(ns.WindowMove.GetActiveState(frame) == nil, "frame must not attach during combat")
         rawset(_G, "InCombatLockdown", oldCombat)
         stub.FireEvent("PLAYER_REGEN_ENABLED")
-        check(FindHandle() ~= nil, "move handle should be created after combat")
+        check(HasDirectDrag() == true, "direct drag hooks should be installed after combat")
+        check(FindOverlayHandle() == nil, "unprotected frame should stay free of overlay handles")
         check(frame:IsMovable() == true, "frame should become movable after combat")
         check(lifecycle:SetFeatureEnabled("windowmove", "windowmove.drag", false) == true,
             "disable windowmove after combat failed")
@@ -2798,6 +2813,134 @@ test("window move creation defers while in combat", function()
     pcall(lifecycle.SetFeatureEnabled, lifecycle, "windowmove", "windowmove.drag", false)
     ns.Storage:ResetModuleSettings(module)
     module.db.windowMove = nil
+    stub.FlushTimers()
+    if not ok then
+        error(err, 0)
+    end
+end)
+
+test("window move preserves Adventure Guide suggested content wheel", function()
+    local ns = hostNS
+    local lifecycle = ns.Lifecycle
+    local module = ns.Registry:GetModule("windowmove")
+    check(module ~= nil, "windowmove module missing")
+    local oldGlobal = rawget(_G, "EncounterJournal")
+    local oldShift, oldCtrl = _G.IsShiftKeyDown, _G.IsControlKeyDown
+    local ctrlDown = false
+    _G.IsShiftKeyDown = function() return false end
+    _G.IsControlKeyDown = function() return ctrlDown end
+
+    local root = CreateFrame("Frame", "EncounterJournal", _G.UIParent)
+    root:EnableMouse(true)
+    root:SetAllPoints(_G.UIParent)
+    local suggest = CreateFrame("Frame", nil, root)
+    suggest:EnableMouse(true)
+    local forwardCalls, backwardCalls = 0, 0
+    local wheelScript = function(_, delta)
+        if delta > 0 then
+            forwardCalls = forwardCalls + 1
+        else
+            backwardCalls = backwardCalls + 1
+        end
+    end
+    suggest:SetScript("OnMouseWheel", wheelScript)
+    local baseChildren = #(root.children or {})
+    local function FindOverlayHandle()
+        for _, child in ipairs({ root:GetChildren() }) do
+            if child ~= suggest and child.scripts and type(child.scripts.OnMouseDown) == "function" then
+                return child
+            end
+        end
+        return nil
+    end
+
+    local ok, err = xpcall(function()
+        lifecycle:SetFeatureEnabled("windowmove", "windowmove.drag", false)
+        check(lifecycle:SetFeatureEnabled("windowmove", "windowmove.drag", true) == true,
+            "enable windowmove failed")
+        local state = ns.WindowMove.GetActiveState(root)
+        check(state ~= nil, "EncounterJournal should be attached")
+        check(state.directDrag == true and state.handle == nil,
+            "unprotected EncounterJournal should use direct hooks without overlay handle")
+        check(FindOverlayHandle() == nil, "EncounterJournal must not get a full-window overlay handle")
+        check(#(root.children or {}) == baseChildren,
+            "EncounterJournal should not gain extra child frames")
+        check(suggest:IsMouseEnabled() == true, "suggested frame mouse input stays enabled")
+        check(suggest:GetScript("OnMouseWheel") == wheelScript, "suggested frame wheel script stays intact")
+        stub.FireScript(suggest, "OnMouseWheel", 1)
+        stub.FireScript(suggest, "OnMouseWheel", -1)
+        checkEqual(forwardCalls, 1, "suggested content wheel forward still switches")
+        checkEqual(backwardCalls, 1, "suggested content wheel backward still switches")
+
+        stub.FireScript(root, "OnMouseDown", "LeftButton")
+        check(root.moving == true, "direct drag starts moving the window")
+        root:ClearAllPoints()
+        root:SetPoint("CENTER", _G.UIParent, "CENTER", 20, 30)
+        stub.FireScript(root, "OnMouseUp", "LeftButton")
+        check(root.moving ~= true, "direct drag stops moving the window")
+
+        ctrlDown = true
+        root:SetScale(1)
+        stub.FireScript(root, "OnMouseWheel", 1)
+        check(math.abs(root:GetScale() - 1.1) < 0.001, "Ctrl+wheel still scales the window")
+        ctrlDown = false
+    end, debug.traceback)
+
+    pcall(lifecycle.SetFeatureEnabled, lifecycle, "windowmove", "windowmove.drag", false)
+    _G.IsShiftKeyDown, _G.IsControlKeyDown = oldShift, oldCtrl
+    rawset(_G, "EncounterJournal", oldGlobal)
+    ns.Storage:ResetModuleSettings(module)
+    module.db.windowMove = nil
+    if ns.Reload then
+        ns.Reload:ClearPending("windowmove.resetPositions")
+        ns.Reload:ClearPending("windowmove.resetScales")
+    end
+    stub.FlushTimers()
+    if not ok then
+        error(err, 0)
+    end
+end)
+
+test("window move keeps isolated overlay for protected frames", function()
+    local ns = hostNS
+    local lifecycle = ns.Lifecycle
+    local module = ns.Registry:GetModule("windowmove")
+    check(module ~= nil, "windowmove module missing")
+    local oldGlobal = rawget(_G, "SplashFrame")
+    local frame = CreateFrame("Frame", "SplashFrame", _G.UIParent)
+    frame.protected = true
+    rawset(_G, "SplashFrame", frame)
+    local function FindOverlayHandle()
+        for _, child in ipairs({ frame:GetChildren() }) do
+            if child.scripts and type(child.scripts.OnMouseDown) == "function" then
+                return child
+            end
+        end
+        return nil
+    end
+    local ok, err = xpcall(function()
+        lifecycle:SetFeatureEnabled("windowmove", "windowmove.drag", false)
+        check(lifecycle:SetFeatureEnabled("windowmove", "windowmove.drag", true) == true,
+            "enable windowmove failed")
+        local handle = FindOverlayHandle()
+        check(handle ~= nil, "protected frame should receive an overlay handle")
+        local state = ns.WindowMove.GetActiveState(frame)
+        check(state ~= nil and state.handle == handle and state.directDrag == false,
+            "protected frame should keep the overlay handle path")
+        stub.FireScript(handle, "OnMouseDown", "LeftButton")
+        check(frame.moving == true, "overlay handle starts moving protected frame")
+        stub.FireScript(handle, "OnMouseUp", "LeftButton")
+        check(frame.moving ~= true, "overlay handle stops moving protected frame")
+    end, debug.traceback)
+
+    pcall(lifecycle.SetFeatureEnabled, lifecycle, "windowmove", "windowmove.drag", false)
+    rawset(_G, "SplashFrame", oldGlobal)
+    ns.Storage:ResetModuleSettings(module)
+    module.db.windowMove = nil
+    if ns.Reload then
+        ns.Reload:ClearPending("windowmove.resetPositions")
+        ns.Reload:ClearPending("windowmove.resetScales")
+    end
     stub.FlushTimers()
     if not ok then
         error(err, 0)
