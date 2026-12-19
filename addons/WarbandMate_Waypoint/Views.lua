@@ -86,7 +86,8 @@ local function ReadNavigationCVar()
     elseif type(value) == "number" then
         return tostring(value)
     elseif type(value) == "string" then
-        return value
+        local trimmed = value:match("^%s*(.-)%s*$")
+        return trimmed or value
     end
     return nil
 end
@@ -95,13 +96,13 @@ local function WriteNavigationCVar(value)
     local text = tostring(value or "1")
     if C_CVar and type(C_CVar.SetCVar) == "function" then
         local ok, result = pcall(C_CVar.SetCVar, "showInGameNavigation", text)
-        if ok and result ~= false then
+        if ok and result ~= false and ReadNavigationCVar() == text then
             return true
         end
     end
     if type(SetCVar) == "function" then
         local ok, result = pcall(SetCVar, "showInGameNavigation", text)
-        if ok and result ~= false then
+        if ok and result ~= false and ReadNavigationCVar() == text then
             return true
         end
     end
@@ -117,15 +118,12 @@ local function EnsureNavigationCVar(ctx)
         return
     end
     if navCVarOriginal[ctx] == nil then
-        local current = ReadNavigationCVar()
-        if current == nil then
-            return
-        end
-        navCVarOriginal[ctx] = current
+        navCVarOriginal[ctx] = ReadNavigationCVar() or false
     end
     if ReadNavigationCVar() ~= "1" then
         WriteNavigationCVar("1")
     end
+    return ReadNavigationCVar() == "1"
 end
 
 local function RestoreNavigationCVar(ctx)
@@ -137,7 +135,8 @@ local function RestoreNavigationCVar(ctx)
         return
     end
     navCVarOriginal[ctx] = nil
-    if original ~= "1" then
+    local current = ReadNavigationCVar()
+    if original and original ~= "1" and (current == "1" or current == nil) then
         WriteNavigationCVar(original)
     end
 end
@@ -379,6 +378,109 @@ local function NativePinEnabled(module)
     return enabled and true or false
 end
 
+local navigationMarkerOriginal = {}
+
+local function GetSuperTrackedFrame()
+    local frame = rawget(_G, "SuperTrackedFrame")
+    if type(frame) ~= "table" and type(frame) ~= "userdata" then
+        return nil
+    end
+    return frame
+end
+
+local function GetNavigationMarkerStates()
+    local navEnum = type(Enum) == "table" and type(Enum.NavigationState) == "table"
+        and Enum.NavigationState or nil
+    local invalid = navEnum and SafeNumber(navEnum.Invalid) or 0
+    local disabled = navEnum and SafeNumber(navEnum.Disabled) or 3
+    invalid = math.floor(invalid)
+    disabled = math.floor(disabled)
+    if invalid == disabled then
+        return { invalid }
+    end
+    return { invalid, disabled }
+end
+
+local function GetCurrentNavigationState()
+    if C_Navigation and type(C_Navigation.GetTargetState) == "function" then
+        local ok, state = pcall(C_Navigation.GetTargetState)
+        if ok then
+            return SafeNumber(state)
+        end
+    end
+    return nil
+end
+
+-- Blizzard's SuperTrackedFrame maps NavigationState.Invalid and .Disabled to
+-- alpha 0. Some clients keep returning Invalid/Disabled for a valid tracked
+-- user waypoint (for example when showInGameNavigation is unavailable), which
+-- makes the in-world navigation marker invisible. Temporarily lift those two
+-- state alphas only while a native user waypoint is super-tracked and restore
+-- the original values on stop/cleanup.
+local function RestoreNavigationMarker()
+    local frame = GetSuperTrackedFrame()
+    for state, original in pairs(navigationMarkerOriginal) do
+        if frame and type(frame.SetTargetAlphaForState) == "function" then
+            pcall(frame.SetTargetAlphaForState, frame, state, original)
+        end
+        navigationMarkerOriginal[state] = nil
+    end
+end
+
+local function EnsureNavigationMarker()
+    local tracking = false
+    if C_SuperTrack and type(C_SuperTrack.IsSuperTrackingUserWaypoint) == "function" then
+        local ok, value = pcall(C_SuperTrack.IsSuperTrackingUserWaypoint)
+        tracking = ok and value == true
+    end
+    if not tracking then
+        RestoreNavigationMarker()
+        return false
+    end
+    local frame = GetSuperTrackedFrame()
+    if not frame or type(frame.SetTargetAlphaForState) ~= "function" then
+        return false
+    end
+    local currentState = GetCurrentNavigationState()
+    for _, state in ipairs(GetNavigationMarkerStates()) do
+        if navigationMarkerOriginal[state] == nil then
+            local original = 0
+            if currentState == state and type(frame.GetTargetAlphaBaseValue) == "function" then
+                local ok, value = pcall(frame.GetTargetAlphaBaseValue, frame)
+                local number = ok and SafeNumber(value) or nil
+                if number then
+                    original = number
+                end
+            end
+            navigationMarkerOriginal[state] = original
+        end
+        pcall(frame.SetTargetAlphaForState, frame, state, 1)
+    end
+    return true
+end
+
+local function HasTrackedWaypoint(module)
+    local data = module and module.db and module.db.data
+    if type(data) ~= "table" or data.trackedId == nil or type(data.waypoints) ~= "table" then
+        return false
+    end
+    for _, waypoint in ipairs(data.waypoints) do
+        if type(waypoint) == "table" and waypoint.id == data.trackedId then
+            return true
+        end
+    end
+    return false
+end
+
+local function RefreshNavigationMarker(ctx)
+    local module = ctx and ctx.module
+    if not module or not NativePinEnabled(module) or not HasTrackedWaypoint(module) then
+        RestoreNavigationMarker()
+        return false
+    end
+    return EnsureNavigationMarker()
+end
+
 local function ClearNativePin()
     if C_SuperTrack and type(C_SuperTrack.SetSuperTrackedUserWaypoint) == "function" then
         pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false)
@@ -386,6 +488,7 @@ local function ClearNativePin()
     if C_Map and type(C_Map.ClearUserWaypoint) == "function" then
         pcall(C_Map.ClearUserWaypoint)
     end
+    RestoreNavigationMarker()
 end
 
 local function CreateMapPoint(mapID, x, y)
@@ -433,6 +536,7 @@ local function SetNativePin(waypoint)
     if C_SuperTrack and type(C_SuperTrack.SetSuperTrackedUserWaypoint) == "function" then
         pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
     end
+    EnsureNavigationMarker()
     return true
 end
 
@@ -537,9 +641,17 @@ function Views.ActivateNativePin(ctx)
         end
         ApplyTrackedPin(ctx)
     end
+    local function refreshMarker()
+        if ctx and type(ctx.IsActive) == "function" and not ctx:IsActive() then
+            return
+        end
+        RefreshNavigationMarker(ctx)
+    end
     apply()
     if ctx and type(ctx.RegisterEvent) == "function" then
         ctx:RegisterEvent("PLAYER_ENTERING_WORLD", apply)
+        ctx:RegisterEvent("NAVIGATION_FRAME_CREATED", refreshMarker)
+        ctx:RegisterEvent("SUPER_TRACKING_CHANGED", refreshMarker)
     end
 end
 

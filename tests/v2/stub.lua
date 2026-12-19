@@ -1465,6 +1465,31 @@ _G.C_SuperTrack = PermissiveNamespace({
         return stubSuperTrackedUserWaypoint == true
     end,
 })
+_G.__navState = _G.__navState or 0
+_G.__navStateAlphas = _G.__navStateAlphas or {}
+_G.C_Navigation = PermissiveNamespace({
+    GetTargetState = function()
+        return _G.__navState or 0
+    end,
+    GetDistance = function()
+        return 120
+    end,
+    HasValidScreenPosition = function()
+        return true
+    end,
+    WasClampedToScreen = function()
+        return false
+    end,
+})
+_G.SuperTrackedFrame = {
+    SetTargetAlphaForState = function(self, state, alpha)
+        _G.__navStateAlphas[state] = alpha
+        return self
+    end,
+    GetTargetAlphaBaseValue = function(self)
+        return _G.__navStateAlphas[_G.__navState or 0] or 0
+    end,
+}
 
 -- CVars -----------------------------------------------------------------------
 local defaultCVars = {
@@ -1914,6 +1939,7 @@ _G.Enum.UITextureSliceMode = { Stretched = 0, Tiled = 1 }
 _G.Enum.BankType = { Character = 1, Account = 2 }
 _G.Enum.BagIndex = { ReagentBag = 5 }
 _G.Enum.AuctionStatus = { Active = 1 }
+_G.Enum.NavigationState = { Invalid = 0, Occluded = 1, InRange = 2, Disabled = 3 }
 _G.Enum.PlayerInteractionType = { Auctioneer = 1, VoidStorageBanker = 2, GuildBanker = 3 }
 function _G.CreateColor(r, g, b, a)
     return { r or 0, g or 0, b or 0, a == nil and 1 or a }
@@ -2027,6 +2053,8 @@ function ResetStubState()
     _G.__timers = {}
     _G.__tickers = {}
     _G.__cvars = {}
+    _G.__navState = 0
+    _G.__navStateAlphas = {}
     _G.__missingTOCFiles = {}
     _G.__testTime = 0
 end

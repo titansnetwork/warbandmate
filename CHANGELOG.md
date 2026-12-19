@@ -2,6 +2,34 @@
 
 ## Unreleased - 2026-12-18
 
+### Waypoint native navigation marker visibility and CVar write fallback
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; newer save `2026-12-19 00:54:56` still contained only
+  historical pre-fix `blocked` entries from older builds, with no waypoint
+  errors recorded. Checked `WarbandMate_WaypointDB` saved data and found
+  `waypoint.nativePin = true` but `data.waypoints = {}` (no saved/tracked
+  waypoints yet). Re-check log after `/reload` and testing.
+- **CVar write verification**: `WriteNavigationCVar` now verifies the value by
+  reading it back after `C_CVar.SetCVar`; if it did not change, it retries with
+  the legacy `SetCVar` wrapper. `EnsureNavigationCVar` no longer aborts when the
+  initial read returns nil and restores only a real saved original value.
+- **Native marker fallback (`WOW-013`)**: Blizzard's `SuperTrackedFrame` maps
+  `Enum.NavigationState.Invalid` and `.Disabled` to alpha 0, which leaves the
+  in-world navigation marker invisible on clients that keep returning those
+  states for a valid tracked user waypoint. While our tracked user waypoint is
+  super-tracked and `SuperTrackedFrame:SetTargetAlphaForState` is available,
+  temporarily raise `Invalid`/`Disabled` alpha to 1; restore original alpha on
+  clear/disable/deactivate and refresh on `NAVIGATION_FRAME_CREATED` /
+  `SUPER_TRACKING_CHANGED`. Added `WOW-013` to `docs/v2/WOW_API_NOTES.md`.
+- **Tests & stub**: added `C_Navigation` / `SuperTrackedFrame` simulation plus
+  regression assertions for marker alpha override/restore and `C_CVar.SetCVar`
+  failure fallback; `python scripts\check_v2.py` passes (64 Lua files) and
+  `lua tests\v2\run.lua` reports 55/55 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-010006.zip`. Use `/reload` in game, add/track a
+  waypoint, then re-check the runtime log and in-world marker.
+
 ### Gear preview header: remove duplicate level and item-level prefix
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

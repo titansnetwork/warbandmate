@@ -767,24 +767,34 @@ test("waypoint companion rebinds SavedVariables and migrates legacy pins", funct
     checkEqual(current.position.y, 0.75, "native waypoint y")
     check(_G.C_SuperTrack.IsSuperTrackingUserWaypoint() == true, "native waypoint should be super tracked")
     check(wpns.Waypoint.IsNativePinShown(data.waypoints[1]) == true, "native pin status should match")
+    check(_G.__navStateAlphas[_G.Enum.NavigationState.Invalid] == 1
+        and _G.__navStateAlphas[_G.Enum.NavigationState.Disabled] == 1,
+        "tracked native waypoint should lift invisible navigation target states")
 
     local oldCVar = _G.__cvars.showInGameNavigation
+    local oldCSetCVar = _G.C_CVar.SetCVar
     local wasPinEnabled = mod.settings.enabled["waypoint.nativePin"]
     ns.Lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", false)
     _G.__cvars.showInGameNavigation = "0"
+    _G.C_CVar.SetCVar = function() return false end
     check(ns.Lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", true) == true,
         "enable native navigation pin feature failed")
     checkEqual(_G.__cvars.showInGameNavigation, "1",
-        "native waypoint feature should enable showInGameNavigation CVar")
+        "native waypoint feature should enable showInGameNavigation CVar via fallback when C_CVar fails")
     check(ns.Lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", false) == true,
         "disable native navigation pin feature failed")
     checkEqual(_G.__cvars.showInGameNavigation, "0",
         "disabling native waypoint feature should restore showInGameNavigation CVar")
+    check(_G.__navStateAlphas[_G.Enum.NavigationState.Invalid] == 0
+        and _G.__navStateAlphas[_G.Enum.NavigationState.Disabled] == 0,
+        "disabling native waypoint feature should restore navigation marker alpha")
+    _G.C_CVar.SetCVar = oldCSetCVar
     ns.Lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", wasPinEnabled == true)
     if oldCVar ~= nil then
         _G.__cvars.showInGameNavigation = oldCVar
     end
 
+    wpns.Waypoint.ClearNativePin()
     _G.C_Map.ClearUserWaypoint()
     _G.C_SuperTrack.SetSuperTrackedUserWaypoint(false)
     _G.WarbandMate_WaypointDB = originalDB
