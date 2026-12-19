@@ -1708,8 +1708,15 @@ end
 function UI:CreateWorldMarker(parent, opts)
     opts = opts or {}
     parent = parent or UIParent
+    local WAYPOINT_SIZE = 46
+    local ATLAS = "Interface\\AddOns\\WarbandMate\\media\\waypoint_atlas"
+    local MASK_BEAM = "Interface\\AddOns\\WarbandMate\\media\\waypoint_mask_beam"
+    local MASK_BEAMFX = "Interface\\AddOns\\WarbandMate\\media\\waypoint_mask_beamfx"
+    local MAP_PIN = "Interface\\AddOns\\WarbandMate\\media\\waypoint_mappin"
+    local color = self:GetColor("waypoint")
+
     local frame = CreateFrame("Frame", opts.name, parent)
-    frame:SetSize(1, 1)
+    frame:SetSize(WAYPOINT_SIZE, WAYPOINT_SIZE)
     if frame.SetFrameStrata then
         pcall(frame.SetFrameStrata, frame, opts.strata or "BACKGROUND")
     end
@@ -1720,157 +1727,276 @@ function UI:CreateWorldMarker(parent, opts)
         frame:SetPoint(opts.point, opts.relativeTo or parent, opts.relativePoint or opts.point,
             opts.x or 0, opts.y or 0)
     end
-
-    local accent = self:GetColor("accent")
-    local iconSize = tonumber(opts.iconSize) or 40
-    local beamWidth = tonumber(opts.beamWidth) or 56
-    local beamHeight = tonumber(opts.beamHeight) or 320
-    local beamAlpha = tonumber(opts.beamAlpha) or 0.72
-    local glowSize = tonumber(opts.glowSize) or (iconSize * 2.1)
-
-    local beam = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-    beam:SetTexture("Interface\\AddOns\\WarbandMate\\media\\waypoint_beam.tga")
-    beam:SetSize(beamWidth, beamHeight)
-    beam:SetPoint("TOP", frame, "CENTER", 0, -(iconSize / 2) + 2)
-    if beam.SetBlendMode then
-        pcall(beam.SetBlendMode, beam, "ADD")
+    local baseLevel = 1
+    if frame.GetFrameLevel then
+        local ok, value = pcall(frame.GetFrameLevel, frame)
+        if ok and tonumber(value) then
+            baseLevel = tonumber(value)
+        end
     end
-    if beam.SetVertexColor then
-        pcall(beam.SetVertexColor, beam, accent[1], accent[2], accent[3], beamAlpha)
+    local function SetLevel(object, level)
+        if object and object.SetFrameLevel then
+            pcall(object.SetFrameLevel, object, level)
+        end
     end
-
-    local beamCore = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
-    beamCore:SetTexture("Interface\\AddOns\\WarbandMate\\media\\waypoint_beam_core.tga")
-    beamCore:SetSize(math.max(18, beamWidth * 0.42), beamHeight * 0.78)
-    beamCore:SetPoint("TOP", frame, "CENTER", 0, -(iconSize / 2) + 1)
-    if beamCore.SetBlendMode then
-        pcall(beamCore.SetBlendMode, beamCore, "ADD")
+    local function ApplyAtlas(texture, left, right, top, bottom)
+        if not texture then
+            return
+        end
+        if texture.SetTexture then
+            pcall(texture.SetTexture, texture, ATLAS)
+        end
+        if texture.SetTextureSliceMargins then
+            pcall(texture.SetTextureSliceMargins, texture, 50, 50, 50, 50)
+        end
+        if texture.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
+            pcall(texture.SetTextureSliceMode, texture, Enum.UITextureSliceMode.Stretched)
+        end
+        if texture.SetTexCoord then
+            pcall(texture.SetTexCoord, texture, left, right, top, bottom)
+        end
     end
-    if beamCore.SetVertexColor then
-        pcall(beamCore.SetVertexColor, beamCore, accent[1], accent[2], accent[3],
-            math.min(1, beamAlpha + 0.12))
+    local function CreateMask(maskFrame, maskPath)
+        if not maskFrame or type(maskFrame.CreateMaskTexture) ~= "function" then
+            return nil
+        end
+        local ok, maskTexture = pcall(maskFrame.CreateMaskTexture, maskFrame)
+        if not ok or not maskTexture then
+            return nil
+        end
+        if maskTexture.SetTexture then
+            pcall(maskTexture.SetTexture, maskTexture, maskPath)
+        end
+        if maskTexture.SetAllPoints then
+            pcall(maskTexture.SetAllPoints, maskTexture, maskFrame)
+        end
+        if maskTexture.SetTexCoord then
+            pcall(maskTexture.SetTexCoord, maskTexture, 0, 1, 0, 1)
+        end
+        return maskTexture
     end
-
-    local pulseHeight = math.max(48, math.min(110, beamHeight * 0.3))
-    local pulse = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
-    pulse:SetTexture("Interface\\AddOns\\WarbandMate\\media\\waypoint_pulse.tga")
-    pulse:SetSize(math.max(24, beamWidth * 0.72), pulseHeight)
-    pulse:SetPoint("TOP", frame, "CENTER", 0, -(iconSize / 2) + 2)
-    if pulse.SetBlendMode then
-        pcall(pulse.SetBlendMode, pulse, "ADD")
-    end
-    if pulse.SetVertexColor then
-        pcall(pulse.SetVertexColor, pulse, math.min(1, accent[1] * 1.15),
-            math.min(1, accent[2] * 1.15), math.min(1, accent[3] * 1.15), 0.85)
-    end
-    if pulse.SetAlpha then
-        pcall(pulse.SetAlpha, pulse, 0)
-    end
-
-    local glow = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
-    glow:SetTexture("Interface\\AddOns\\WarbandMate\\media\\waypoint_glow.tga")
-    glow:SetSize(glowSize, glowSize)
-    glow:SetPoint("CENTER", frame, "CENTER", 0, 0)
-    if glow.SetBlendMode then
-        pcall(glow.SetBlendMode, glow, "ADD")
-    end
-    if glow.SetVertexColor then
-        pcall(glow.SetVertexColor, glow, accent[1], accent[2], accent[3], 0.42)
+    local function AddMask(texture, maskTexture)
+        if texture and maskTexture and texture.AddMaskTexture then
+            pcall(texture.AddMaskTexture, texture, maskTexture)
+        end
     end
 
-    local icon = frame:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(iconSize, iconSize)
-    icon:SetPoint("CENTER", frame, "CENTER", 0, 0)
-    local iconSet = false
-    if icon.SetAtlas then
-        local ok = pcall(icon.SetAtlas, icon, opts.atlas or "Waypoint-MapPin-Tracked", true)
-        iconSet = ok
-    end
-    if not iconSet and icon.SetTexture then
-        pcall(icon.SetTexture, icon, opts.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    local container = CreateFrame("Frame", nil, frame)
+    container:SetAllPoints(frame)
+    SetLevel(container, baseLevel)
+
+    local animation = CreateFrame("Frame", nil, container)
+    animation:SetAllPoints(container)
+    SetLevel(animation, baseLevel)
+
+    -- Beam: port of WaypointUI's 50x500 additive light pillar with a scaled
+    -- beam mask and a vertically sweeping FX mask.
+    local beam = CreateFrame("Frame", nil, animation)
+    beam:SetSize(50, 500)
+    beam:SetPoint("BOTTOM", animation, "CENTER", 0, -25)
+    SetLevel(beam, baseLevel + 1)
+
+    local beamMask = CreateFrame("Frame", nil, beam)
+    beamMask:SetSize(100, 100)
+    beamMask:SetPoint("CENTER", beam, "BOTTOM", 0, 0)
+    SetLevel(beamMask, baseLevel + 2)
+    local beamMaskTexture = CreateMask(beamMask, MASK_BEAM)
+    if beamMask.SetScale then
+        pcall(beamMask.SetScale, beamMask, 50)
     end
 
-    local infoWidth = tonumber(opts.infoWidth) or 240
-    local infoHeight = tonumber(opts.infoHeight) or 34
-    local info = CreateFrame("Frame", nil, frame)
-    info:SetSize(infoWidth, infoHeight)
-    info:SetPoint("TOP", frame, "CENTER", 0, -(iconSize / 2) - 10)
-    if info.EnableMouse then
-        pcall(info.EnableMouse, info, false)
+    local beamBackground = CreateFrame("Frame", nil, beam)
+    beamBackground:SetAllPoints(beam)
+    SetLevel(beamBackground, baseLevel + 1)
+    local beamTexture = beamBackground:CreateTexture(nil, "ARTWORK")
+    beamTexture:SetAllPoints(beamBackground)
+    ApplyAtlas(beamTexture, 693 / 1024, 843 / 1024, 0, 1)
+    if beamTexture.SetBlendMode then
+        pcall(beamTexture.SetBlendMode, beamTexture, "ADD")
     end
-    local title = self:CreateLabel(info, {
+    if beamTexture.SetVertexColor then
+        pcall(beamTexture.SetVertexColor, beamTexture, color[1], color[2], color[3], 1)
+    end
+    AddMask(beamTexture, beamMaskTexture)
+
+    local beamFXMask = CreateFrame("Frame", nil, beam)
+    beamFXMask:SetSize(50, 250)
+    beamFXMask:SetPoint("BOTTOM", beam, "BOTTOM", 0, 0)
+    SetLevel(beamFXMask, baseLevel + 2)
+    local beamFXMaskTexture = CreateMask(beamFXMask, MASK_BEAMFX)
+
+    local beamFX = CreateFrame("Frame", nil, beam)
+    beamFX:SetAllPoints(beam)
+    SetLevel(beamFX, baseLevel + 2)
+    local beamFXTexture = beamFX:CreateTexture(nil, "ARTWORK")
+    beamFXTexture:SetAllPoints(beamFX)
+    ApplyAtlas(beamFXTexture, 896 / 1024, 1, 0, 1)
+    if beamFXTexture.SetBlendMode then
+        pcall(beamFXTexture.SetBlendMode, beamFXTexture, "ADD")
+    end
+    AddMask(beamFXTexture, beamFXMaskTexture)
+
+    -- Context icon: 32 px additive diamond atlas background + 13 px map pin.
+    local icon = CreateFrame("Frame", nil, animation)
+    icon:SetAllPoints(animation)
+    SetLevel(icon, baseLevel + 5)
+    local iconBackground = icon:CreateTexture(nil, "ARTWORK")
+    iconBackground:SetSize(32, 32)
+    iconBackground:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    ApplyAtlas(iconBackground, 0, 128 / 1024, 128 / 1024, 256 / 1024)
+    if iconBackground.SetBlendMode then
+        pcall(iconBackground.SetBlendMode, iconBackground, "ADD")
+    end
+    if iconBackground.SetVertexColor then
+        pcall(iconBackground.SetVertexColor, iconBackground, color[1], color[2], color[3], 1)
+    end
+    local iconImage = icon:CreateTexture(nil, "OVERLAY")
+    iconImage:SetSize(WAYPOINT_SIZE * 0.28, WAYPOINT_SIZE * 0.28)
+    iconImage:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    if iconImage.SetTexture then
+        pcall(iconImage.SetTexture, iconImage, MAP_PIN)
+    end
+    if iconImage.SetTexCoord then
+        pcall(iconImage.SetTexCoord, iconImage, 0, 1, 0, 1)
+    end
+
+    -- Footer: 8 px text with 1,-1 shadow, 3 px vertical spacing, no panel.
+    local footer = CreateFrame("Frame", nil, animation)
+    footer:SetSize(100, 38)
+    footer:SetPoint("TOP", icon, "BOTTOM", 0, 0)
+    SetLevel(footer, baseLevel + 4)
+    if footer.SetAlpha then
+        pcall(footer.SetAlpha, footer, 0.85)
+    end
+    local title = self:CreateLabel(footer, {
         kind = "value",
         text = opts.title or "",
         point = "TOP",
         relativePoint = "TOP",
         x = 0,
-        y = -1,
-        width = infoWidth,
+        y = 0,
+        width = 100,
         align = "center",
         wrap = false,
     })
-    if type(self.StyleOutlinedText) == "function" then
-        self:StyleOutlinedText(title, "value", "OUTLINE")
-        self:SetTextColor(title, "value")
-    end
-    local distance = self:CreateLabel(info, {
+    local distance = self:CreateLabel(footer, {
         kind = "secondary",
         text = "",
         point = "TOP",
         relativePoint = "TOP",
         x = 0,
-        y = -17,
-        width = infoWidth,
+        y = -13,
+        width = 100,
         align = "center",
         wrap = false,
     })
-    if type(self.StyleOutlinedText) == "function" then
-        self:StyleOutlinedText(distance, "secondary", "OUTLINE")
-        self:SetTextColor(distance, "accent")
+    local function StyleFooterText(fontString)
+        if not fontString then
+            return
+        end
+        if fontString.SetFont and fontString.GetFont then
+            local ok, path = pcall(fontString.GetFont, fontString)
+            if ok and type(path) == "string" and path ~= "" then
+                pcall(fontString.SetFont, fontString, path, 8, "")
+            end
+        end
+        if fontString.SetShadowColor then
+            pcall(fontString.SetShadowColor, fontString, 0, 0, 0, 1)
+        end
+        if fontString.SetShadowOffset then
+            pcall(fontString.SetShadowOffset, fontString, 1, -1)
+        end
+        if fontString.SetTextColor then
+            pcall(fontString.SetTextColor, fontString, color[1], color[2], color[3], 1)
+        end
     end
+    StyleFooterText(title)
+    StyleFooterText(distance)
 
+    frame.container = container
+    frame.animation = animation
     frame.beam = beam
-    frame.beamCore = beamCore
-    frame.pulse = pulse
-    frame.glow = glow
+    frame.beamMask = beamMask
+    frame.beamBackground = beamBackground
+    frame.beamFX = beamFX
+    frame.beamFXMask = beamFXMask
+    frame.pulse = beamFX
+    frame.beamCore = beamBackground
     frame.icon = icon
-    frame.info = info
+    frame.iconBackground = iconBackground
+    frame.iconImage = iconImage
+    frame.glow = icon
+    frame.info = footer
     frame.title = title
     frame.distance = distance
     frame.beamVisible = opts.showBeam ~= false
     frame.iconVisible = opts.showIcon ~= false
-    frame.glowBaseAlpha = 0.42
 
+    local introActive = true
+    local introTime = 0
     local motionTime = 0
-    local pulseTop = -(iconSize / 2) + 2
-    local pulseTravel = math.max(0, beamHeight - pulseHeight - 12)
-    local function updateMotion(elapsed)
-        if not frame.beamVisible then
-            return
+    local function ResetIntro()
+        introActive = true
+        introTime = 0
+        motionTime = 0
+        if container.SetAlpha then
+            pcall(container.SetAlpha, container, 0)
         end
-        motionTime = motionTime + elapsed
-        local phase = (motionTime / 3.0) % 1
-        if pulse.ClearAllPoints then
-            pcall(pulse.ClearAllPoints, pulse)
+        if beamMask.SetScale then
+            pcall(beamMask.SetScale, beamMask, 1)
         end
-        if pulse.SetPoint then
-            pcall(pulse.SetPoint, pulse, "TOP", frame, "CENTER", 0,
-                pulseTop - phase * pulseTravel)
+        if icon.SetScale then
+            pcall(icon.SetScale, icon, 2.25)
         end
-        if pulse.SetAlpha then
-            pcall(pulse.SetAlpha, pulse, (math.sin(math.pi * phase) ^ 1.4) * 0.85)
-        end
-        if glow.SetAlpha and frame.iconVisible then
-            pcall(glow.SetAlpha, glow,
-                frame.glowBaseAlpha * (0.86 + 0.14 * math.sin(motionTime * 2.2)))
+        if beamFXMask.SetPoint then
+            pcall(beamFXMask.SetPoint, beamFXMask, "BOTTOM", beam, "BOTTOM", 0, -250)
         end
     end
-    if frame.SetScript then
-        pcall(frame.SetScript, frame, "OnUpdate", function(_, elapsed)
-            if not frame.beamVisible then
-                return
+    local function UpdateMotion(elapsed)
+        motionTime = motionTime + elapsed
+        if frame.beamVisible and beamFXMask.SetPoint then
+            local phase = (motionTime / 5.0) % 1
+            pcall(beamFXMask.SetPoint, beamFXMask, "BOTTOM", beam, "BOTTOM", 0,
+                -250 + phase * 750)
+        end
+        if introActive then
+            introTime = introTime + elapsed
+            local fade = math.min(1, introTime / 0.175)
+            if container.SetAlpha then
+                pcall(container.SetAlpha, container, fade)
             end
-            updateMotion(tonumber(elapsed) or 0)
+            if beamMask.SetScale then
+                if introTime < 0.175 then
+                    pcall(beamMask.SetScale, beamMask, 1)
+                else
+                    local progress = math.min(1, (introTime - 0.175) / 0.5)
+                    pcall(beamMask.SetScale, beamMask, 1 + 49 * (progress * progress * progress))
+                end
+            end
+            if icon.SetScale then
+                local progress = math.min(1, introTime / 0.5)
+                local scale = 1 + 1.25 * ((1 - progress) * (1 - progress))
+                pcall(icon.SetScale, icon, scale)
+            end
+            if introTime >= 0.675 then
+                introActive = false
+                if beamMask.SetScale then
+                    pcall(beamMask.SetScale, beamMask, 50)
+                end
+                if icon.SetScale then
+                    pcall(icon.SetScale, icon, 1)
+                end
+                if container.SetAlpha then
+                    pcall(container.SetAlpha, container, 1)
+                end
+            end
+        end
+    end
+    ResetIntro()
+    if frame.SetScript then
+        pcall(frame.SetScript, frame, "OnShow", ResetIntro)
+        pcall(frame.SetScript, frame, "OnUpdate", function(_, elapsed)
+            UpdateMotion(tonumber(elapsed) or 0)
         end)
     end
 
@@ -1885,38 +2011,30 @@ function UI:CreateWorldMarker(parent, opts)
     function frame:SetBeamShown(shown)
         shown = shown and true or false
         self.beamVisible = shown
-        for _, texture in ipairs({ self.beam, self.beamCore, self.pulse }) do
-            if texture then
-                if texture.SetShown then
-                    pcall(texture.SetShown, texture, shown)
+        for _, object in ipairs({ self.beam, self.beamFX }) do
+            if object then
+                if object.SetShown then
+                    pcall(object.SetShown, object, shown)
                 elseif shown then
-                    pcall(texture.Show, texture)
+                    pcall(object.Show, object)
                 else
-                    pcall(texture.Hide, texture)
+                    pcall(object.Hide, object)
                 end
             end
-        end
-        if self.pulse and self.pulse.SetAlpha then
-            pcall(self.pulse.SetAlpha, self.pulse, 0)
         end
         return self
     end
     function frame:SetIconShown(shown)
         shown = shown and true or false
         self.iconVisible = shown
-        for _, texture in ipairs({ self.icon, self.glow }) do
-            if texture then
-                if texture.SetShown then
-                    pcall(texture.SetShown, texture, shown)
-                elseif shown then
-                    pcall(texture.Show, texture)
-                else
-                    pcall(texture.Hide, texture)
-                end
+        if self.icon then
+            if self.icon.SetShown then
+                pcall(self.icon.SetShown, self.icon, shown)
+            elseif shown then
+                pcall(self.icon.Show, self.icon)
+            else
+                pcall(self.icon.Hide, self.icon)
             end
-        end
-        if shown and self.glow and self.glow.SetAlpha then
-            pcall(self.glow.SetAlpha, self.glow, self.glowBaseAlpha)
         end
         return self
     end

@@ -105,25 +105,28 @@ features.
 
 ## World marker component: `UI:CreateWorldMarker(parent, opts)`
 
-Host-owned world-space marker frame used by the waypoint companion. It lives
-behind the normal UI (`BACKGROUND` strata by default), ignores mouse input and
-is anchored to a dynamic world/navigation region at runtime. The visual stack is
-a soft additive light beam (tall gradient + bright core + travelling pulse), a
-radial glow, the tracked waypoint icon and outlined name/distance labels without
-a heavy opaque box.
+Host-owned world-space marker frame used by the waypoint companion, ported from
+the authorized WaypointUI waypoint frame: a 46 px root with a 32 px additive
+diamond atlas background + 13 px map-pin image, a 50×500 additive light pillar
+(background atlas texture masked by a scaled beam mask plus a 50×250 FX mask
+sweeping vertically through the beam), and a 100 px footer with 8 px text and
+1,-1 black shadow (no panel background). Uses the WaypointUI-derived assets
+copied into `addons/WarbandMate/media/waypoint_atlas.blp`,
+`waypoint_mask_beam.blp`, `waypoint_mask_beamfx.blp` and `waypoint_mappin.blp`,
+tinted with the `waypoint` style token.
 
 - **Options**: `name`, `point`/`relativeTo`/`relativePoint`/`x`/`y`, `strata`,
-  `atlas` (default `Waypoint-MapPin-Tracked`), `icon` fallback texture,
-  `iconSize` (40), `beamWidth` (56), `beamHeight` (320), `beamAlpha` (0.72),
-  `glowSize`, `infoWidth` (240), `infoHeight` (34), `title`, `showBeam`,
-  `showIcon`, `showInfo`. Uses self-owned TGA gradients under
-  `addons/WarbandMate/media/waypoint_*.tga`.
-- **Fields**: `frame.icon`, `frame.beam`, `frame.beamCore`, `frame.pulse`,
-  `frame.glow`, `frame.info`, `frame.title`, `frame.distance`.
+  `title`, `showBeam`, `showIcon`, `showInfo`.
+- **Fields**: `frame.icon` (icon frame), `frame.iconBackground`,
+  `frame.iconImage`, `frame.beam`, `frame.beamMask`, `frame.beamBackground`,
+  `frame.beamFX`, `frame.beamFXMask`, `frame.pulse` (beam FX alias),
+  `frame.info` (footer), `frame.title`, `frame.distance`.
 - **Methods**: `SetTitle(text)`, `SetDistance(text)`, `SetBeamShown(shown)`,
   `SetIconShown(shown)`, `SetInfoShown(shown)`, `AnchorTo(region)` (re-anchors
   center to a navigation region or hides when nil), `SetMarkerScale(0.5..2)`,
-  `SetMarkerAlpha(0.2..1)`.
+  `SetMarkerAlpha(0.2..1)`. `OnShow` replays the WaypointUI intro fade/mask
+  scale/icon pop animation; `OnUpdate` moves the beam FX mask from -250 to 500
+  over 5 s.
 
 ## Content component: `UI:CreateColorCell(parent, opts)`
 

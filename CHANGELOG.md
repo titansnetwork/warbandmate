@@ -2,6 +2,35 @@
 
 ## Unreleased - 2026-12-18
 
+### Port WaypointUI waypoint marker visuals with authorization
+
+- **Runtime log check**: latest SavedVariables `2026-12-19 01:47:55` still
+  contained only historical pre-fix `blocked` entries from older builds, with
+  no new waypoint errors; re-check after `/reload`.
+- **Authorized visual port**: with the user's confirmation that WaypointUI usage
+  is authorized, replaced the generated placeholder TGA beam/glow with a direct
+  port of WaypointUI's waypoint frame structure and assets copied into
+  `addons/WarbandMate/media/` (`waypoint_atlas.blp`, `waypoint_mask_beam.blp`,
+  `waypoint_mask_beamfx.blp`, `waypoint_mappin.blp`):
+  - 46 px root frame, 32 px additive diamond atlas background and 13 px map-pin
+    image using WaypointUI's warm `waypoint` color token (`1, 241/255, 180/255`).
+  - 50×500 additive beam anchored `BOTTOM` at center `-25`, background masked
+    by the scaled 100×100 beam mask (`scale=50`), plus 50×250 FX mask sweeping
+    from `-250` to `500` over 5 s behind the FX beam texture.
+  - 100 px footer directly under the icon with 8 px shadowed text (`1, -1`
+    shadow), title + distance lines with 3 px rhythm, no opaque panel.
+  - On-show intro animation: 0.175 s fade, beam mask scale 1→50 after 0.175 s,
+    icon pop 2.25→1; `showBeam`/`showInfo`/`showIcon` and adaptive native-arrow
+    duplicate suppression still work on the ported fields.
+- **Assets cleanup**: removed the previous generated `waypoint_beam*.tga`,
+  `waypoint_pulse.tga` and `waypoint_glow.tga` placeholder files; added
+  `waypoint` color token in `UI/Style.lua` and updated `docs/v2/COMPONENTS.md`.
+- **Tests & checks**: `python scripts\check_v2.py` passes (64 Lua files) and
+  `lua tests\v2\run.lua` reports 59/59 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-015844.zip`. Use `/reload` in game and verify the
+  ported beam/icon/footer.
+
 ### Waypoint marker visual redesign and native-arrow duplicate avoidance
 
 - **Runtime log check**: re-ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
