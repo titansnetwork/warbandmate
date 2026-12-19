@@ -109,19 +109,22 @@ Self-drawn world-space marker frame used by the waypoint companion. It uses no
 copied WaypointUI BLPs or other custom static media; every effect is built from
 standard WoW primitives and built-in atlas icons:
 
-- **Beam**: self-drawn glowing spire, 50 px wide base / 500 px tall frame
-  anchored at bottom `-25`. Each additive `WHITE8X8` strip spans the full 500 px
-  height only at the center and progressively shortens to 0 toward the left and
-  right edges, forming a tapered triangle with a single point at the top; a
-  horizontal bell weight feathers the sides and each strip has a vertical
-  gradient fading to transparent at its top. Layers: 21 outer spire strips, 13
-  brighter core strips, and a 9-strip `beamFX` core whose alpha breathes gently.
-- **Icon**: 46 px root with a simplified diamond: three additive rotated glow
-  layers (62/52/44 px, waypoint color) blending into the beam, a rotated 36 px
-  border whose color is slightly darker than the dark fill/background (a 1 px
-  outline), a rotated 34 px dark fill, and the context icon centered at its
-  native atlas size (default 32 x 32; `SetAtlas(path, true)` plus
-  `C_Texture.GetAtlasInfo` width/height when available) in original colors.
+- **Beam**: smooth self-drawn spire using built-in `Interface\Cooldown\star4`
+  soft radial glow, not discrete strips. Three additive textures are cropped to
+  the top half via `SetTexCoord(0, 1, 0, 0.5)`, anchored at bottom `-25`,
+  500 px tall: 72 px wide glow, 46 px outer pillar and 18 px bright core; the
+  radial falloff gives continuous feathered sides and a single point at the top
+  without raster banding. `beamFX` holds two full radial soft-glow dots
+  (`beamPulse` 26 px + `beamSpark` 12 px) that travel upward from bottom to top
+  over 2.8 s with fade-in/out, resetting with `ClearAllPoints` before each
+  `SetPoint` so anchors never accumulate.
+- **Icon**: compact 46 px root with a simplified diamond: two smooth additive
+  radial halos (58/46 px, built-in `star4`) blending into the beam, a rotated
+  30 px outline whose color is 45% brightness of the fill (a 1 px darker border),
+  a rotated 28 px deep dark `surfaceInset` fill at 98% opacity, and the context
+  icon centered at its native atlas size (default 32 x 32; `SetAtlas(path,
+  true)` plus `C_Texture.GetAtlasInfo` width/height when available) in original
+  colors.
 - **Close-range target frame**: 72 x 72 self-drawn rectangle with faint fill
   and selectable style via `SetPinpointStyle("frame"|"corners")` (thin full
   border or four corner brackets); shown by the waypoint caller when distance is
@@ -136,9 +139,9 @@ standard WoW primitives and built-in atlas icons:
 - **Options**: `name`, `point`/`relativeTo`/`relativePoint`/`x`/`y`, `strata`,
   `title`, `showBeam`, `showIcon`, `showInfo`.
 - **Fields**: `frame.container`, `frame.animation`, `frame.beam`,
-  `frame.beamBackground`, `frame.beamOuter`, `frame.beamOuterStrips`,
-  `frame.beamCore`, `frame.beamCoreStrips`, `frame.beamFX`,
-  `frame.beamFXStrips`, `frame.beamPulse`, `frame.pulse` (beam FX alias), `frame.icon`,
+  `frame.beamBackground`, `frame.beamGlow`, `frame.beamOuter`, `frame.beamCore`,
+  `frame.beamFX`, `frame.beamPulse`, `frame.beamSpark`, `frame.pulse` (beam FX
+  alias), `frame.icon`,
   `frame.iconGlow`, `frame.iconBackground`, `frame.iconFill`, `frame.iconImage`,
   `frame.glow` (icon alias), `frame.pinpoint`, `frame.pinpointFill`,
   `frame.pinpointEdges`, `frame.info` (footer), `frame.title`,

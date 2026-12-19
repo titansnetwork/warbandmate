@@ -1744,6 +1744,20 @@ function UI:CreateWorldMarker(parent, opts)
         end
         self:SetTextureGradient(texture, "VERTICAL", bottomColor, topColor)
     end
+    local function StyleSoftGlow(texture, r, g, b, a, blendMode)
+        if not texture then
+            return
+        end
+        if texture.SetTexture then
+            pcall(texture.SetTexture, texture, "Interface\\Cooldown\\star4")
+        end
+        if texture.SetVertexColor then
+            pcall(texture.SetVertexColor, texture, r, g, b, a or 1)
+        end
+        if blendMode and texture.SetBlendMode then
+            pcall(texture.SetBlendMode, texture, blendMode)
+        end
+    end
 
     local frame = CreateFrame("Frame", opts.name, parent)
     frame:SetSize(WAYPOINT_SIZE, WAYPOINT_SIZE)
@@ -1778,32 +1792,9 @@ function UI:CreateWorldMarker(parent, opts)
     animation:SetAllPoints(container)
     SetLevel(animation, baseLevel)
 
-    local function AddSpireStrips(parentFrame, width, height, strips, bottomAlpha, topAlpha, baseColor)
-        local textures = {}
-        local step = width / strips
-        local stripWidth = step + 0.75
-        for index = 1, strips do
-            local x = -width / 2 + (index - 0.5) * step
-            local d = math.min(1, math.abs(x) / (width / 2))
-            local weight = math.max(0, 1 - d * d)
-            local stripHeight = height * math.max(0, 1 - d)
-            if stripHeight >= 1 and weight > 0.001 then
-                local texture = parentFrame:CreateTexture(nil, "ARTWORK")
-                texture:SetSize(stripWidth, stripHeight)
-                texture:SetPoint("BOTTOM", parentFrame, "BOTTOM", x, 0)
-                StyleGradient(texture,
-                    WithAlpha(baseColor, bottomAlpha * weight),
-                    WithAlpha(baseColor, topAlpha * weight),
-                    "ADD")
-                textures[#textures + 1] = texture
-            end
-        end
-        return textures
-    end
-
-    -- Self-drawn additive spire: columns are full height at the center and
-    -- progressively shorter/hidden toward the base edges, so the silhouette
-    -- narrows smoothly into a single glowing point at the top.
+    -- Smooth self-drawn spire using built-in soft-glow texture (star4):
+    -- cropping the top half of the radial glow makes its widest part sit at
+    -- the icon and taper continuously to a single point at the top.
     local beam = CreateFrame("Frame", nil, animation)
     beam:SetSize(50, 500)
     beam:SetPoint("BOTTOM", animation, "CENTER", 0, -25)
@@ -1818,55 +1809,73 @@ function UI:CreateWorldMarker(parent, opts)
         math.min(1, color[3] + 0.25),
         1,
     }
-    local beamOuterStrips = AddSpireStrips(beamBackground, 50, 500, 21, 0.28, 0.0, color)
-    local beamCoreStrips = AddSpireStrips(beamBackground, 18, 500, 13, 0.64, 0.0, coreColor)
+    local function CreateBeamSpire(parentFrame, width, height, r, g, b, alpha)
+        local texture = parentFrame:CreateTexture(nil, "ARTWORK")
+        texture:SetSize(width, height)
+        texture:SetPoint("BOTTOM", parentFrame, "BOTTOM", 0, 0)
+        if texture.SetTexCoord then
+            pcall(texture.SetTexCoord, texture, 0, 1, 0, 0.5)
+        end
+        StyleSoftGlow(texture, r, g, b, alpha, "ADD")
+        return texture
+    end
+    local beamGlow = CreateBeamSpire(beamBackground, 72, 500, color[1], color[2], color[3], 0.22)
+    local beamOuter = CreateBeamSpire(beamBackground, 46, 500, color[1], color[2], color[3], 0.50)
+    local beamCore = CreateBeamSpire(beamBackground, 18, 500,
+        coreColor[1], coreColor[2], coreColor[3], 0.88)
 
     local beamFX = CreateFrame("Frame", nil, beam)
     beamFX:SetAllPoints(beam)
     SetLevel(beamFX, baseLevel + 2)
-    local beamFXStrips = AddSpireStrips(beamFX, 10, 500, 9, 0.22, 0.0, coreColor)
+    local beamPulse = beamFX:CreateTexture(nil, "ARTWORK")
+    beamPulse:SetSize(26, 26)
+    if beamPulse.SetPoint then
+        pcall(beamPulse.SetPoint, beamPulse, "CENTER", beamFX, "BOTTOM", 0, 8)
+    end
+    StyleSoftGlow(beamPulse, coreColor[1], coreColor[2], coreColor[3], 0.95, "ADD")
+    local beamSpark = beamFX:CreateTexture(nil, "ARTWORK")
+    beamSpark:SetSize(12, 12)
+    if beamSpark.SetPoint then
+        pcall(beamSpark.SetPoint, beamSpark, "CENTER", beamFX, "BOTTOM", 0, -8)
+    end
+    StyleSoftGlow(beamSpark, 1, 0.98, 0.90, 0.85, "ADD")
 
-    -- Self-drawn context icon: rotated additive glow + rotated diamond frame +
-    -- dark rotated fill + native-sized built-in atlas icon in the center.
+    -- Self-drawn context icon: soft radial halo + compact dark diamond with a
+    -- 1px darker outline + native-sized built-in atlas icon.
     local icon = CreateFrame("Frame", nil, animation)
     icon:SetAllPoints(animation)
     SetLevel(icon, baseLevel + 5)
     local iconGlowLayers = {}
     local glowSpecs = {
-        { size = 62, alpha = 0.055 },
-        { size = 52, alpha = 0.10 },
-        { size = 44, alpha = 0.17 },
+        { size = 58, alpha = 0.12 },
+        { size = 46, alpha = 0.22 },
     }
     for _, spec in ipairs(glowSpecs) do
         local layer = icon:CreateTexture(nil, "ARTWORK")
         layer:SetSize(spec.size, spec.size)
         layer:SetPoint("CENTER", icon, "CENTER", 0, 0)
-        StyleSolid(layer, coreColor[1], coreColor[2], coreColor[3], spec.alpha, "ADD")
-        if layer.SetRotation then
-            pcall(layer.SetRotation, layer, math.rad(45))
-        end
+        StyleSoftGlow(layer, coreColor[1], coreColor[2], coreColor[3], spec.alpha, "ADD")
         iconGlowLayers[#iconGlowLayers + 1] = layer
     end
 
-    -- Simplified diamond: a 1 px darker-than-background outline around a dark
-    -- fill, with additive outer glow layers blending into the beam above.
+    local fillColor = self:GetColor("surfaceInset") or surface
     local borderColor = {
-        surface[1] * 0.52,
-        surface[2] * 0.52,
-        surface[3] * 0.52,
-        0.96,
+        fillColor[1] * 0.45,
+        fillColor[2] * 0.45,
+        fillColor[3] * 0.45,
+        0.98,
     }
     local iconBorder = icon:CreateTexture(nil, "ARTWORK")
-    iconBorder:SetSize(36, 36)
+    iconBorder:SetSize(30, 30)
     iconBorder:SetPoint("CENTER", icon, "CENTER", 0, 0)
     StyleSolid(iconBorder, borderColor[1], borderColor[2], borderColor[3], borderColor[4])
     if iconBorder.SetRotation then
         pcall(iconBorder.SetRotation, iconBorder, math.rad(45))
     end
     local iconBackground = icon:CreateTexture(nil, "ARTWORK")
-    iconBackground:SetSize(34, 34)
+    iconBackground:SetSize(28, 28)
     iconBackground:SetPoint("CENTER", icon, "CENTER", 0, 0)
-    StyleSolid(iconBackground, surface[1], surface[2], surface[3], 0.92)
+    StyleSolid(iconBackground, fillColor[1], fillColor[2], fillColor[3], 0.98)
     if iconBackground.SetRotation then
         pcall(iconBackground.SetRotation, iconBackground, math.rad(45))
     end
@@ -2041,13 +2050,12 @@ function UI:CreateWorldMarker(parent, opts)
     frame.animation = animation
     frame.beam = beam
     frame.beamBackground = beamBackground
-    frame.beamOuter = beamOuterStrips[1]
-    frame.beamOuterStrips = beamOuterStrips
-    frame.beamCore = beamCoreStrips[1]
-    frame.beamCoreStrips = beamCoreStrips
+    frame.beamGlow = beamGlow
+    frame.beamOuter = beamOuter
+    frame.beamCore = beamCore
     frame.beamFX = beamFX
-    frame.beamFXStrips = beamFXStrips
-    frame.beamPulse = beamFX
+    frame.beamPulse = beamPulse
+    frame.beamSpark = beamSpark
     frame.pulse = beamFX
     frame.icon = icon
     frame.iconGlow = iconGlowLayers[1]
@@ -2101,14 +2109,43 @@ function UI:CreateWorldMarker(parent, opts)
         if icon.SetScale then
             pcall(icon.SetScale, icon, 2.25)
         end
-        if beamFX.SetAlpha then
-            pcall(beamFX.SetAlpha, beamFX, 0.35)
+        if beamPulse.ClearAllPoints then
+            pcall(beamPulse.ClearAllPoints, beamPulse)
+        end
+        if beamPulse.SetPoint then
+            pcall(beamPulse.SetPoint, beamPulse, "CENTER", beamFX, "BOTTOM", 0, 8)
+        end
+        if beamSpark.ClearAllPoints then
+            pcall(beamSpark.ClearAllPoints, beamSpark)
+        end
+        if beamSpark.SetPoint then
+            pcall(beamSpark.SetPoint, beamSpark, "CENTER", beamFX, "BOTTOM", 0, -8)
         end
     end
     local function UpdateMotion(elapsed)
         motionTime = motionTime + elapsed
-        if frame.beamVisible and beamFX.SetAlpha then
-            pcall(beamFX.SetAlpha, beamFX, 0.35 + 0.25 * math.sin(motionTime * 2.1))
+        if frame.beamVisible then
+            local function UpdatePulse(texture, phase)
+                local p = phase % 1
+                local y = 8 + p * 496
+                if texture.ClearAllPoints then
+                    pcall(texture.ClearAllPoints, texture)
+                end
+                if texture.SetPoint then
+                    pcall(texture.SetPoint, texture, "CENTER", beamFX, "BOTTOM", 0, y)
+                end
+                if texture.SetAlpha then
+                    local fade = math.max(0.10, math.sin(math.pi * p))
+                    pcall(texture.SetAlpha, texture, math.min(1, fade * 1.15))
+                end
+            end
+            local phase = motionTime / 2.8
+            UpdatePulse(beamPulse, phase)
+            local sparkPhase = phase - 0.045
+            if sparkPhase < 0 then
+                sparkPhase = sparkPhase + 1
+            end
+            UpdatePulse(beamSpark, sparkPhase)
         end
         if frame.pinpointShown and pinpoint.SetAlpha then
             pcall(pinpoint.SetAlpha, pinpoint, 0.68 + 0.28 * math.sin(motionTime * 4.5))

@@ -933,24 +933,25 @@ test("waypoint world marker follows navigation frame and settings", function()
             "default custom marker icon should use the built-in tracked map pin atlas")
         check(marker.iconImage.desaturated == false,
             "built-in context icon should keep its native colors")
-        check(type(marker.beamOuterStrips) == "table" and #marker.beamOuterStrips > 1,
-            "beam should be built from feathered self-drawn spire strips")
-        checkEqual(marker.beamOuterStrips[1].texture, "Interface\\Buttons\\WHITE8X8",
-            "beam spire strips should use built-in WHITE8X8 without copied media")
-        check(marker.beamOuterStrips[1].gradient ~= nil,
-            "beam spire strips should use vertical self-drawn gradients")
-        local maxBeamHeight = 0
-        for _, strip in ipairs(marker.beamOuterStrips) do
-            maxBeamHeight = math.max(maxBeamHeight, strip:GetHeight())
-        end
-        check(maxBeamHeight >= 490 and maxBeamHeight > marker.beamOuterStrips[1]:GetHeight(),
-            "beam spire columns should grow toward the center apex")
+        checkEqual(marker.beamOuter.texture, "Interface\\Cooldown\\star4",
+            "beam spire should use built-in soft glow texture without copied media")
+        check(marker.beamOuter.texCoord ~= nil,
+            "beam spire should crop the soft glow into a tapered top half")
+        check(marker.beamPulse ~= nil and marker.beamPulse.texture == "Interface\\Cooldown\\star4",
+            "moving light point should use the built-in soft glow texture")
+        local onUpdate = marker:GetScript("OnUpdate")
+        check(type(onUpdate) == "function", "marker OnUpdate should animate moving light point")
+        local _, _, _, _, pulseYBefore = marker.beamPulse:GetPoint(1)
+        onUpdate(marker, 0.5)
+        local _, _, _, _, pulseYAfter = marker.beamPulse:GetPoint(1)
+        check(pulseYAfter ~= pulseYBefore, "moving light point should travel upward over time")
         checkEqual(marker.iconImage:GetWidth(), 32,
             "default atlas target icon should keep native 32px size")
         check(marker.iconBackground.rotation ~= nil, "diamond fill should be a rotated self-drawn square")
         check(marker.iconBorder.rotation ~= nil, "diamond border should be a rotated 1px self-drawn square")
-        check(type(marker.iconGlowLayers) == "table" and #marker.iconGlowLayers >= 2,
-            "diamond should have layered additive outer glow blending with the beam")
+        check(type(marker.iconGlowLayers) == "table" and #marker.iconGlowLayers >= 2
+            and marker.iconGlowLayers[1].texture == "Interface\\Cooldown\\star4",
+            "diamond should have smooth soft-glow layers blending with the beam")
         local borderColor = marker.iconBorder.vertexColor
         local fillColor = marker.iconBackground.vertexColor
         check(borderColor and fillColor

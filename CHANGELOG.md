@@ -2,6 +2,35 @@
 
 ## Unreleased - 2026-12-18
 
+### Smooth soft-glow spire, moving light point and compact dark diamond
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
+  before edits; SavedVariables was `2026-12-19 13:11:52` and only showed
+  historical `blocked` entries from earlier builds with no new Lua errors.
+- **Smooth spire beam**: replaced the discrete `WHITE8X8` vertical strips
+  (which showed visible grid/stair-step artifacts) with built-in
+  `Interface\Cooldown\star4` soft radial glow textures cropped to their top
+  half via `SetTexCoord(0, 1, 0, 0.5)` and stretched to 500 px: 72 px glow,
+  46 px outer pillar and 18 px bright core additive layers. The radial falloff
+  gives continuous feathered sides and a smooth single point at the top.
+- **Restored moving light point**: `beamFX` now contains two full radial
+  `star4` glow dots (26 px pulse + 12 px spark) travelling bottom-to-top over
+  2.8 s with fade-in/out; `ClearAllPoints` is called before each `SetPoint` so
+  anchors never accumulate.
+- **Compact, darker diamond**: reduced the rotated fill from 34 px to 28 px
+  and border from 36 px to 30 px; fill uses deep opaque `surfaceInset` dark
+  colour (98% alpha) and the 1 px border is 45% of fill brightness. Replaced
+  rotated solid glow squares with two smooth `star4` radial halos (58/46 px)
+  that blend into the beam.
+- **Tests**: updated waypoint regression for `star4` spire texture/crop,
+  moving light point position change via OnUpdate, smooth glow layers, compact
+  dark diamond size/border contrast and native 32 px icon. `python
+  scripts\check_v2.py` passes (64 Lua files) and `lua tests\v2\run.lua` reports
+  59/59 passed. Added `WOW-025` documentation.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-131824.zip`. Use `/reload` and verify smooth spire
+  gradient, bottom-to-top moving light dots and compact diamond styling.
+
 ### Add /way workflow, close-range pinpoint details and map click placement
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
