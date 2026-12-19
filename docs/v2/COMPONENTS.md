@@ -131,27 +131,30 @@ Self-drawn world-space marker frame used by the waypoint companion. It uses no
 copied WaypointUI BLPs or other custom static media; every effect is built from
 standard WoW primitives and built-in atlas icons:
 
-- **Beam**: smooth self-drawn spire using built-in `Interface\Cooldown\star4`
-  soft radial glow, not discrete strips. Three additive textures are cropped to
-  the top half via `SetTexCoord(0, 1, 0, 0.5)`, anchored at bottom `-25`,
-  500 px tall: 72 px wide glow, 46 px outer pillar and 18 px bright core; the
-  radial falloff gives continuous feathered sides and a single point at the top
-  without raster banding. `beamFX` holds two full radial soft-glow dots
-  (`beamPulse` 26 px + `beamSpark` 12 px) that travel upward from bottom to top
-  over 2.8 s with fade-in/out, resetting with `ClearAllPoints` before each
+- **Beam**: smooth generated spire texture
+  `addons/WarbandMate/media/waypoint_beam.tga` (64×256 white-alpha image; wide
+  feathered base tapering continuously to a single point at the top), not
+  `star4` (which is a 4-point sparkle and caused split tops/rays). Three
+  additive layers use the full texture without `SetTexCoord` cropping, anchored
+  at bottom `-25`, 500 px tall: 84 px soft glow @ 0.14, 52 px outer pillar
+  @ 0.30 and 18 px bright core @ 0.55. `beamFX` holds two round soft-glow dots
+  using `addons/WarbandMate/media/waypoint_glow.tga` (64×64 radial white-alpha
+  texture): 18 px `beamPulse` + 9 px `beamSpark` travel upward from bottom to
+  top over 2.8 s with fade-in/out, resetting with `ClearAllPoints` before each
   `SetPoint` so anchors never accumulate.
 - **Icon**: compact 46 px root with a simplified diamond: two smooth additive
-  radial halos (58/46 px, built-in `star4`) blending into the beam, a rotated
+  radial halos (58/46 px, generated `waypoint_glow.tga` — no 4-point star) blending
+  into the beam, a rotated
   30 px outline whose color is 45% brightness of the fill (a 1 px darker border),
   a rotated 28 px deep dark `surfaceInset` fill at 98% opacity, and the context
   icon centered at its native atlas size (default 32 x 32; `SetAtlas(path,
   true)` plus `C_Texture.GetAtlasInfo` width/height when available) in original
   colors.
-- **Close-range target frame**: 72 x 72 self-drawn rectangle with faint fill
-  and selectable style via `SetPinpointStyle("frame"|"corners")` (thin full
-  border or four corner brackets); shown by the waypoint caller when distance is
-  within the configured close-range radius in custom marker mode and hidden in
-  native-arrow mode.
+- **Close-range target frame**: compact 60 x 60 self-drawn rectangle with faint
+  5% fill, 1 px edges and selectable style via
+  `SetPinpointStyle("frame"|"corners")` (thin full border or four 12 px corner
+  brackets); shown by the waypoint caller when distance is within the configured
+  close-range radius in custom marker mode and hidden in native-arrow mode.
 - **Footer**: anchored 4 px below the larger diamond, dynamically expands from
   100 to 360 px based on measured title/distance/detail width; 12 px title and
   distance plus optional 11 px detail line (map/coordinates/note or tracked

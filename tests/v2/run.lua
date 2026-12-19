@@ -997,12 +997,25 @@ test("waypoint world marker follows navigation frame and settings", function()
             "default custom marker icon should use the built-in tracked map pin atlas")
         check(marker.iconImage.desaturated == false,
             "built-in context icon should keep its native colors")
-        checkEqual(marker.beamOuter.texture, "Interface\\Cooldown\\star4",
-            "beam spire should use built-in soft glow texture without copied media")
-        check(marker.beamOuter.texCoord ~= nil,
-            "beam spire should crop the soft glow into a tapered top half")
-        check(marker.beamPulse ~= nil and marker.beamPulse.texture == "Interface\\Cooldown\\star4",
-            "moving light point should use the built-in soft glow texture")
+        local beamTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_beam.tga"
+        local glowTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_glow.tga"
+        check(hostFileExists("media/waypoint_beam.tga"), "generated beam texture missing")
+        check(hostFileExists("media/waypoint_glow.tga"), "generated radial glow texture missing")
+        checkEqual(marker.beamGlow.texture, beamTexture,
+            "beam glow layer should use the generated soft tapered spire texture")
+        checkEqual(marker.beamOuter.texture, beamTexture,
+            "beam outer layer should use the generated soft tapered spire texture")
+        checkEqual(marker.beamCore.texture, beamTexture,
+            "beam core layer should use the generated soft tapered spire texture")
+        check(marker.beamOuter.texCoord == nil,
+            "beam spire should sample the full texture rather than a half crop")
+        check(marker.beamCore:GetWidth() < marker.beamOuter:GetWidth()
+            and marker.beamOuter:GetWidth() < marker.beamGlow:GetWidth(),
+            "beam layers should stay nested glow/outer/core widths")
+        checkEqual(marker.beamPulse.texture, glowTexture,
+            "moving light point should use the radial soft glow texture, not a star")
+        checkEqual(marker.beamSpark.texture, glowTexture,
+            "moving trail point should use the radial soft glow texture")
         local onUpdate = marker:GetScript("OnUpdate")
         check(type(onUpdate) == "function", "marker OnUpdate should animate moving light point")
         local _, _, _, _, pulseYBefore = marker.beamPulse:GetPoint(1)
@@ -1014,8 +1027,8 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(marker.iconBackground.rotation ~= nil, "diamond fill should be a rotated self-drawn square")
         check(marker.iconBorder.rotation ~= nil, "diamond border should be a rotated 1px self-drawn square")
         check(type(marker.iconGlowLayers) == "table" and #marker.iconGlowLayers >= 2
-            and marker.iconGlowLayers[1].texture == "Interface\\Cooldown\\star4",
-            "diamond should have smooth soft-glow layers blending with the beam")
+            and marker.iconGlowLayers[1].texture == glowTexture,
+            "diamond should have smooth radial soft-glow layers blending with the beam")
         local borderColor = marker.iconBorder.vertexColor
         local fillColor = marker.iconBackground.vertexColor
         check(borderColor and fillColor
@@ -1023,6 +1036,9 @@ test("waypoint world marker follows navigation frame and settings", function()
             "diamond border should be slightly darker than the fill/background")
         check(marker.pinpoint ~= nil and marker.pinpoint:IsShown() == false,
             "close-range target rectangle should hide at long range")
+        checkEqual(marker.pinpoint:GetWidth(), 60, "close-range pinpoint frame width")
+        checkEqual(marker.pinpoint:GetHeight(), 60, "close-range pinpoint frame height")
+        checkEqual(marker.pinpointEdges[1]:GetHeight(), 1, "close-range frame uses a crisp 1px edge")
         check(marker.detail ~= nil and marker.detail:IsShown() == false,
             "close-range detail line should hide at long range")
         check(_G.SuperTrackedFrame.shown == false, "native navigation arrow should be hidden by default")

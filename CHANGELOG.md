@@ -2,6 +2,40 @@
 
 ## Unreleased - 2026-12-19
 
+### Replace star-shaped waypoint effects with smooth spire/glow textures
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 8 -Full`
+  before edits; SavedVariables was `2026-12-19 14:47:52` with only the
+  previously triaged historical `blocked` entries and no new Lua errors.
+- **Root cause**: `Interface\Cooldown\star4` is a four-point sparkle texture,
+  not a smooth radial glow. Using it for the whole icon halo produced four rays
+  around the diamond, cropping its top half for the beam caused a split top, and
+  using it for the travelling points created star sparkles instead of light
+  dots.
+- **Generated textures**: added procedural white-alpha assets
+  `addons/WarbandMate/media/waypoint_beam.tga` (64×256, wide feathered base
+  tapering continuously to one pointed top) and
+  `addons/WarbandMate/media/waypoint_glow.tga` (64×64, round radial soft glow).
+- **Beam and light points**: beam now uses full `0..1` texture sampling on
+  `waypoint_beam.tga` in three ADD layers (84 px glow @ 0.14, 52 px outer
+  @ 0.30, 18 px core @ 0.55; height 500, bottom `-25`), removing half-crop
+  forking and reducing close-range overexposure. `beamPulse` (18 px) and
+  `beamSpark` (9 px) travel bottom-to-top over 2.8 s using round
+  `waypoint_glow.tga`.
+- **Icon halo and close-range frame**: icon glow layers (58/46 px) now use the
+  round radial texture instead of `star4`; close-range pinpoint frame tightened
+  from 72×72/2 px edges to 60×60 with 1 px edges, 12 px corner brackets and 5%
+  fill, with gentler alpha pulse (0.72 ± 0.20).
+- **Docs/tests**: updated `docs/v2/COMPONENTS.md` and `WOW_API_NOTES.md`
+  (`WOW-028`); updated waypoint regressions for new texture paths, full
+  sampling, nested beam widths, round moving points, 60 px pinpoint size and
+  1 px frame. `python scripts\check_v2.py` passes (64 Lua files) and clean-check
+  `lua tests\v2\run.lua` reports 62/62 passed.
+- **Deployment**: mirrored from a clean HEAD+changes staging tree via
+  `tools\deploy.ps1` (excluding unrelated working-tree edits); backup saved as
+  `backups\AddOns-20261219-145241.zip`. Use `/reload` and verify the beam,
+  moving light dots and close-range marker.
+
 ### Fix portrait scaling and add dedicated 64px minimap icon asset
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 6 -Full`

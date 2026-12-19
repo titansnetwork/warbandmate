@@ -1709,7 +1709,10 @@ function UI:CreateWorldMarker(parent, opts)
     opts = opts or {}
     parent = parent or UIParent
     local WAYPOINT_SIZE = 46
+    local PINPOINT_SIZE = 60
     local WHITE = "Interface\\Buttons\\WHITE8X8"
+    local BEAM_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_beam.tga"
+    local GLOW_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_glow.tga"
     local DEFAULT_ICON_ATLAS = "Waypoint-MapPin-Tracked"
     local DEFAULT_ICON_SIZE = 32
     local color = self:GetColor("waypoint")
@@ -1744,12 +1747,12 @@ function UI:CreateWorldMarker(parent, opts)
         end
         self:SetTextureGradient(texture, "VERTICAL", bottomColor, topColor)
     end
-    local function StyleSoftGlow(texture, r, g, b, a, blendMode)
+    local function StyleGlowTexture(texture, path, r, g, b, a, blendMode)
         if not texture then
             return
         end
         if texture.SetTexture then
-            pcall(texture.SetTexture, texture, "Interface\\Cooldown\\star4")
+            pcall(texture.SetTexture, texture, path)
         end
         if texture.SetVertexColor then
             pcall(texture.SetVertexColor, texture, r, g, b, a or 1)
@@ -1757,6 +1760,9 @@ function UI:CreateWorldMarker(parent, opts)
         if blendMode and texture.SetBlendMode then
             pcall(texture.SetBlendMode, texture, blendMode)
         end
+    end
+    local function StyleSoftGlow(texture, r, g, b, a, blendMode)
+        StyleGlowTexture(texture, GLOW_TEXTURE, r, g, b, a, blendMode)
     end
 
     local frame = CreateFrame("Frame", opts.name, parent)
@@ -1792,9 +1798,8 @@ function UI:CreateWorldMarker(parent, opts)
     animation:SetAllPoints(container)
     SetLevel(animation, baseLevel)
 
-    -- Smooth self-drawn spire using built-in soft-glow texture (star4):
-    -- cropping the top half of the radial glow makes its widest part sit at
-    -- the icon and taper continuously to a single point at the top.
+    -- Smooth self-drawn spire using a generated soft-beam alpha texture:
+    -- a wide feathered base tapers continuously to a single pointed top.
     local beam = CreateFrame("Frame", nil, animation)
     beam:SetSize(50, 500)
     beam:SetPoint("BOTTOM", animation, "CENTER", 0, -25)
@@ -1813,32 +1818,29 @@ function UI:CreateWorldMarker(parent, opts)
         local texture = parentFrame:CreateTexture(nil, "ARTWORK")
         texture:SetSize(width, height)
         texture:SetPoint("BOTTOM", parentFrame, "BOTTOM", 0, 0)
-        if texture.SetTexCoord then
-            pcall(texture.SetTexCoord, texture, 0, 1, 0, 0.5)
-        end
-        StyleSoftGlow(texture, r, g, b, alpha, "ADD")
+        StyleGlowTexture(texture, BEAM_TEXTURE, r, g, b, alpha, "ADD")
         return texture
     end
-    local beamGlow = CreateBeamSpire(beamBackground, 72, 500, color[1], color[2], color[3], 0.22)
-    local beamOuter = CreateBeamSpire(beamBackground, 46, 500, color[1], color[2], color[3], 0.50)
+    local beamGlow = CreateBeamSpire(beamBackground, 84, 500, color[1], color[2], color[3], 0.14)
+    local beamOuter = CreateBeamSpire(beamBackground, 52, 500, color[1], color[2], color[3], 0.30)
     local beamCore = CreateBeamSpire(beamBackground, 18, 500,
-        coreColor[1], coreColor[2], coreColor[3], 0.88)
+        coreColor[1], coreColor[2], coreColor[3], 0.55)
 
     local beamFX = CreateFrame("Frame", nil, beam)
     beamFX:SetAllPoints(beam)
     SetLevel(beamFX, baseLevel + 2)
     local beamPulse = beamFX:CreateTexture(nil, "ARTWORK")
-    beamPulse:SetSize(26, 26)
+    beamPulse:SetSize(18, 18)
     if beamPulse.SetPoint then
         pcall(beamPulse.SetPoint, beamPulse, "CENTER", beamFX, "BOTTOM", 0, 8)
     end
-    StyleSoftGlow(beamPulse, coreColor[1], coreColor[2], coreColor[3], 0.95, "ADD")
+    StyleSoftGlow(beamPulse, coreColor[1], coreColor[2], coreColor[3], 0.85, "ADD")
     local beamSpark = beamFX:CreateTexture(nil, "ARTWORK")
-    beamSpark:SetSize(12, 12)
+    beamSpark:SetSize(9, 9)
     if beamSpark.SetPoint then
         pcall(beamSpark.SetPoint, beamSpark, "CENTER", beamFX, "BOTTOM", 0, -8)
     end
-    StyleSoftGlow(beamSpark, 1, 0.98, 0.90, 0.85, "ADD")
+    StyleSoftGlow(beamSpark, 1, 0.98, 0.90, 0.55, "ADD")
 
     -- Self-drawn context icon: soft radial halo + compact dark diamond with a
     -- 1px darker outline + native-sized built-in atlas icon.
@@ -1847,8 +1849,8 @@ function UI:CreateWorldMarker(parent, opts)
     SetLevel(icon, baseLevel + 5)
     local iconGlowLayers = {}
     local glowSpecs = {
-        { size = 58, alpha = 0.12 },
-        { size = 46, alpha = 0.22 },
+        { size = 58, alpha = 0.16 },
+        { size = 46, alpha = 0.24 },
     }
     for _, spec in ipairs(glowSpecs) do
         local layer = icon:CreateTexture(nil, "ARTWORK")
@@ -1887,34 +1889,34 @@ function UI:CreateWorldMarker(parent, opts)
     -- Self-drawn close-range target frame: faint fill + either a full thin
     -- border ("frame") or four corner brackets ("corners").
     local pinpoint = CreateFrame("Frame", nil, animation)
-    pinpoint:SetSize(72, 72)
+    pinpoint:SetSize(PINPOINT_SIZE, PINPOINT_SIZE)
     pinpoint:SetPoint("CENTER", animation, "CENTER", 0, 0)
     SetLevel(pinpoint, baseLevel + 6)
     local pinpointFill = pinpoint:CreateTexture(nil, "BACKGROUND")
     pinpointFill:SetAllPoints(pinpoint)
-    StyleSolid(pinpointFill, color[1], color[2], color[3], 0.06)
+    StyleSolid(pinpointFill, color[1], color[2], color[3], 0.05)
     local pinpointEdges = {}
     local pinpointCornerEdges = {}
     local function AddPinpointEdge(target, width, height, point)
         local edge = pinpoint:CreateTexture(nil, "ARTWORK")
         edge:SetSize(width, height)
         edge:SetPoint(point, pinpoint, point, 0, 0)
-        StyleSolid(edge, accent[1], accent[2], accent[3], 0.92)
+        StyleSolid(edge, accent[1], accent[2], accent[3], 0.88)
         target[#target + 1] = edge
         return edge
     end
-    AddPinpointEdge(pinpointEdges, 72, 2, "TOPLEFT")
-    AddPinpointEdge(pinpointEdges, 72, 2, "BOTTOMLEFT")
-    AddPinpointEdge(pinpointEdges, 2, 72, "TOPLEFT")
-    AddPinpointEdge(pinpointEdges, 2, 72, "TOPRIGHT")
-    AddPinpointEdge(pinpointCornerEdges, 16, 2, "TOPLEFT")
-    AddPinpointEdge(pinpointCornerEdges, 2, 16, "TOPLEFT")
-    AddPinpointEdge(pinpointCornerEdges, 16, 2, "TOPRIGHT")
-    AddPinpointEdge(pinpointCornerEdges, 2, 16, "TOPRIGHT")
-    AddPinpointEdge(pinpointCornerEdges, 16, 2, "BOTTOMLEFT")
-    AddPinpointEdge(pinpointCornerEdges, 2, 16, "BOTTOMLEFT")
-    AddPinpointEdge(pinpointCornerEdges, 16, 2, "BOTTOMRIGHT")
-    AddPinpointEdge(pinpointCornerEdges, 2, 16, "BOTTOMRIGHT")
+    AddPinpointEdge(pinpointEdges, PINPOINT_SIZE, 1, "TOPLEFT")
+    AddPinpointEdge(pinpointEdges, PINPOINT_SIZE, 1, "BOTTOMLEFT")
+    AddPinpointEdge(pinpointEdges, 1, PINPOINT_SIZE, "TOPLEFT")
+    AddPinpointEdge(pinpointEdges, 1, PINPOINT_SIZE, "TOPRIGHT")
+    AddPinpointEdge(pinpointCornerEdges, 12, 1, "TOPLEFT")
+    AddPinpointEdge(pinpointCornerEdges, 1, 12, "TOPLEFT")
+    AddPinpointEdge(pinpointCornerEdges, 12, 1, "TOPRIGHT")
+    AddPinpointEdge(pinpointCornerEdges, 1, 12, "TOPRIGHT")
+    AddPinpointEdge(pinpointCornerEdges, 12, 1, "BOTTOMLEFT")
+    AddPinpointEdge(pinpointCornerEdges, 1, 12, "BOTTOMLEFT")
+    AddPinpointEdge(pinpointCornerEdges, 12, 1, "BOTTOMRIGHT")
+    AddPinpointEdge(pinpointCornerEdges, 1, 12, "BOTTOMRIGHT")
     if pinpoint.Hide then
         pcall(pinpoint.Hide, pinpoint)
     elseif pinpoint.SetShown then
@@ -2148,7 +2150,7 @@ function UI:CreateWorldMarker(parent, opts)
             UpdatePulse(beamSpark, sparkPhase)
         end
         if frame.pinpointShown and pinpoint.SetAlpha then
-            pcall(pinpoint.SetAlpha, pinpoint, 0.68 + 0.28 * math.sin(motionTime * 4.5))
+            pcall(pinpoint.SetAlpha, pinpoint, 0.72 + 0.20 * math.sin(motionTime * 4.5))
         end
         if introActive then
             introTime = introTime + elapsed
