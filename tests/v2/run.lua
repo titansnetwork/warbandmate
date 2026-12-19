@@ -901,6 +901,11 @@ test("waypoint world marker follows navigation frame and settings", function()
     local expectedOptions = {
         showBeam = true,
         showInfo = true,
+        showPinpoint = true,
+        pinpointDistance = 325,
+        hideDistance = 25,
+        pinpointStyle = "frame",
+        beamColor = "#FFF1B4",
         hideNativeArrow = true,
         markerScale = 1.0,
         markerAlpha = 1.0,
@@ -968,6 +973,7 @@ test("waypoint world marker follows navigation frame and settings", function()
     oldSuperTracked.shown = true
     _G.C_Map.ClearUserWaypoint()
     _G.C_SuperTrack.SetSuperTrackedUserWaypoint(false)
+    _G.C_Navigation.GetDistance = function() return 500 end
     local markerBefore = rawget(_G, "WarbandMateWaypointMarker")
 
     local ok, err = xpcall(function()
@@ -977,14 +983,16 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(marker ~= nil and marker ~= markerBefore, "world marker frame should be created")
         check(marker:IsShown() == true, "world marker should show when C_Navigation frame exists")
         checkEqual(marker.title:GetText(), "Marker Target", "marker title should match waypoint")
-        check(marker.distance:GetText():find("120", 1, true) ~= nil,
+        check(marker.distance:GetText():find("500", 1, true) ~= nil,
             "marker distance should use C_Navigation.GetDistance")
         check(marker.beam:IsShown() == true, "beam should be shown by default")
         check(marker.info:IsShown() == true, "info panel should be shown by default")
         local _, titleFontSize = marker.title:GetFont()
-        checkEqual(titleFontSize, 12, "marker title font size")
+        checkEqual(titleFontSize, 10, "marker title font size")
         local _, distanceFontSize = marker.distance:GetFont()
-        checkEqual(distanceFontSize, 12, "marker distance font size")
+        checkEqual(distanceFontSize, 10, "marker distance font size")
+        local _, detailFontSize = marker.detail:GetFont()
+        checkEqual(detailFontSize, 9, "marker detail font size")
         check(marker.info.ignoreParentScale == true,
             "marker footer should ignore parent scale so markerScale cannot shrink text")
         check(marker.title.ignoreParentScale == true and marker.distance.ignoreParentScale == true,
@@ -1013,6 +1021,17 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(marker.beamCore:GetWidth() < marker.beamOuter:GetWidth()
             and marker.beamOuter:GetWidth() < marker.beamGlow:GetWidth(),
             "beam layers should stay nested glow/outer/core widths")
+        checkEqual(marker.beamGlow:GetWidth(), 120, "beam outer glow should be wider")
+        checkEqual(marker.beamOuter:GetWidth(), 72, "beam outer layer width")
+        checkEqual(marker.beamCore:GetWidth(), 28, "beam bright core width")
+        check(math.abs(marker.beamGlow.vertexColor[4] - 0.18) < 0.001,
+            "beam outer glow alpha should be boosted")
+        check(math.abs(marker.beamOuter.vertexColor[4] - 0.38) < 0.001,
+            "beam outer layer alpha should be boosted")
+        check(math.abs(marker.beamCore.vertexColor[4] - 0.68) < 0.001,
+            "beam core alpha should be boosted")
+        checkEqual(marker.beamPulse:GetWidth(), 24, "beam pulse glow size")
+        checkEqual(marker.beamSpark:GetWidth(), 12, "beam spark glow size")
         checkEqual(marker.beamPulse.texture, glowTexture,
             "moving light point should use the radial soft glow texture, not a star")
         checkEqual(marker.beamSpark.texture, glowTexture,
@@ -1030,6 +1049,8 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(type(marker.iconGlowLayers) == "table" and #marker.iconGlowLayers >= 2
             and marker.iconGlowLayers[1].texture == glowTexture,
             "diamond should have smooth radial soft-glow layers blending with the beam")
+        checkEqual(marker.iconGlowLayers[1]:GetWidth(), 76, "icon halo outer glow size")
+        checkEqual(marker.iconGlowLayers[2]:GetWidth(), 58, "icon halo inner glow size")
         local borderColor = marker.iconBorder.vertexColor
         local fillColor = marker.iconBackground.vertexColor
         check(borderColor and fillColor
@@ -1042,6 +1063,42 @@ test("waypoint world marker follows navigation frame and settings", function()
         checkEqual(marker.pinpointEdges[1]:GetHeight(), 1, "close-range frame uses a crisp 1px edge")
         check(marker.detail ~= nil and marker.detail:IsShown() == false,
             "close-range detail line should hide at long range")
+        checkEqual(marker.info:GetHeight(), 32, "two-line footer compact height")
+        local beamColorOption
+        for _, option in ipairs(feature.options or {}) do
+            if option.key == "beamColor" then
+                beamColorOption = option
+                break
+            end
+        end
+        check(beamColorOption ~= nil and type(beamColorOption.validate) == "function",
+            "beamColor option should provide hex validation")
+        local validBad = beamColorOption.validate(mod, "not-a-color")
+        check(validBad == false, "invalid glow color should be rejected")
+        local validGood = beamColorOption.validate(mod, "#3366CC")
+        check(validGood == true, "hex glow color should be accepted")
+        local defaultBeamColor = marker.beamGlow.vertexColor
+        check(defaultBeamColor ~= nil
+            and math.abs(defaultBeamColor[1] - 1) < 0.001
+            and math.abs(defaultBeamColor[2] - 241 / 255) < 0.001
+            and math.abs(defaultBeamColor[3] - 180 / 255) < 0.001,
+            "default beam glow color should match the warm waypoint token")
+        check(lifecycle:SetFeatureOption(mod, feature, "beamColor", "#3366CC") == true,
+            "beamColor option update failed")
+        local customBeamColor = marker.beamGlow.vertexColor
+        check(math.abs(customBeamColor[1] - 0x33 / 255) < 0.001
+            and math.abs(customBeamColor[2] - 0x66 / 255) < 0.001
+            and math.abs(customBeamColor[3] - 0xCC / 255) < 0.001,
+            "custom beam color should apply to the beam glow")
+        check(math.abs(marker.beamOuter.vertexColor[1] - 0x33 / 255) < 0.001
+            and math.abs(marker.beamPulse.vertexColor[1] - (0x33 / 255 + 0.25)) < 0.001
+            and math.abs(marker.iconGlowLayers[1].vertexColor[1] - (0x33 / 255 + 0.25)) < 0.001,
+            "custom glow color should apply to pulse and icon halo layers")
+        check(lifecycle:SetFeatureOption(mod, feature, "beamColor", "invalid") == true,
+            "invalid beam color option should not error")
+        check(math.abs(marker.beamGlow.vertexColor[1] - 0x33 / 255) < 0.001,
+            "invalid glow color should keep the last valid color")
+        lifecycle:SetFeatureOption(mod, feature, "beamColor", "#FFF1B4")
         check(_G.SuperTrackedFrame.shown == false, "native navigation arrow should be hidden by default")
         local current = _G.C_Map.GetUserWaypoint()
         check(type(current) == "table" and current.uiMapID == 1519,
@@ -1176,14 +1233,31 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(marker:IsShown() == true, "valid screen position should restore the custom marker")
 
         lifecycle:SetFeatureOption(mod, feature, "showInfo", true)
-        _G.C_Navigation.GetDistance = function() return 20 end
+        lifecycle:SetFeatureOption(mod, feature, "showBeam", true)
+        _G.C_Navigation.GetDistance = function() return 500 end
         stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker.beam:IsShown() == true, "far target should show the beam in waypoint mode")
+        check(marker.icon:IsShown() == true and marker.info:IsShown() == true,
+            "far target should show the custom icon and footer")
+        check(marker.pinpoint:IsShown() == false,
+            "far target should hide the pinpoint target frame")
+        check(marker.detail:IsShown() == false,
+            "far target should hide the extra detail line")
+        _G.C_Navigation.GetDistance = function() return 100 end
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker.beam:IsShown() == false,
+            "mid-range pinpoint mode should replace the beam")
+        check(marker.icon:IsShown() == true and marker.info:IsShown() == true,
+            "mid-range pinpoint mode should keep the context icon and footer")
         check(marker.pinpoint:IsShown() == true,
-            "close-range target should show the self-drawn target rectangle")
+            "mid-range target should show the self-drawn target frame")
         check(marker.detail:IsShown() == true
             and marker.detail:GetText():find("Cache spot", 1, true) ~= nil
             and marker.detail:GetText():find("0.25", 1, true) ~= nil,
-            "close-range detail should show map, coordinates and note")
+            "pinpoint detail should show map, coordinates and note")
+        checkEqual(marker.info:GetHeight(), 44, "three-line footer expanded height")
+        local _, pinpointDetailFont = marker.detail:GetFont()
+        checkEqual(pinpointDetailFont, 9, "pinpoint detail font size")
         check(lifecycle:SetFeatureOption(mod, feature, "pinpointStyle", "corners") == true,
             "pinpoint style option update failed")
         check(marker.pinpointStyle == "corners", "pinpoint style should switch to corners")
@@ -1193,23 +1267,55 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(marker.pinpointStyle == "frame", "pinpoint style should switch back to frame")
         check(marker.pinpointEdges[1]:IsShown() == true and marker.pinpointCornerEdges[1]:IsShown() == false,
             "frame style should restore full-frame edges")
-        check(lifecycle:SetFeatureOption(mod, feature, "pinpointDistance", 10) == true,
+        check(lifecycle:SetFeatureOption(mod, feature, "pinpointDistance", 50) == true,
             "pinpoint distance option update failed")
+        check(marker.beam:IsShown() == true and marker.pinpoint:IsShown() == false
+            and marker.detail:IsShown() == false,
+            "distance below configured pinpoint threshold should restore waypoint beam mode")
+        lifecycle:SetFeatureOption(mod, feature, "pinpointDistance", 325)
+        check(marker.beam:IsShown() == false and marker.pinpoint:IsShown() == true
+            and marker.detail:IsShown() == true,
+            "raising pinpoint threshold should restore pinpoint mode live")
+        lifecycle:SetFeatureOption(mod, feature, "showPinpoint", false)
+        check(marker.beam:IsShown() == true and marker.pinpoint:IsShown() == false
+            and marker.detail:IsShown() == false,
+            "turning off pinpoint mode should keep the beam at mid range")
+        lifecycle:SetFeatureOption(mod, feature, "showPinpoint", true)
+        check(marker.beam:IsShown() == false and marker.pinpoint:IsShown() == true,
+            "turning pinpoint mode back on should restore it at mid range")
+        _G.C_Navigation.GetDistance = function() return 20 end
         stub.FireEvent("SUPER_TRACKING_CHANGED")
-        check(marker.pinpoint:IsShown() == false,
-            "target outside configured close-range radius should hide target frame")
-        lifecycle:SetFeatureOption(mod, feature, "pinpointDistance", 30)
+        check(marker:IsShown() == false,
+            "near target within hide distance should hide the custom marker")
+        check(_G.SuperTrackedFrame.shown == true,
+            "hidden custom marker should restore the native navigation arrow")
+        check(lifecycle:SetFeatureOption(mod, feature, "hideDistance", 10) == true,
+            "hide distance option update failed")
         stub.FireEvent("SUPER_TRACKING_CHANGED")
-        check(marker.pinpoint:IsShown() == true,
-            "target inside configured close-range radius should restore target frame")
+        check(marker:IsShown() == true and marker.beam:IsShown() == false
+            and marker.pinpoint:IsShown() == true,
+            "target above lowered hide distance should return pinpoint mode")
+        check(_G.SuperTrackedFrame.shown == false,
+            "custom pinpoint marker should hide the native arrow again")
+        _G.C_Navigation.GetDistance = function() return 10 end
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker:IsShown() == false and _G.SuperTrackedFrame.shown == true,
+            "target at lowered hide distance should hide the marker and restore the native arrow")
+        lifecycle:SetFeatureOption(mod, feature, "hideDistance", 25)
+        _G.C_Navigation.GetDistance = function() return 100 end
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker:IsShown() == true and marker.pinpoint:IsShown() == true,
+            "mid-range target should return the pinpoint marker after threshold changes")
+        testDB.markerModesVersion = nil
+        mod.settings.options["waypoint.nativePin"].pinpointDistance = 30
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        checkEqual(mod.settings.options["waypoint.nativePin"].pinpointDistance, 325,
+            "legacy stored 30 yd default should migrate to the 325 yd pinpoint threshold")
+        checkEqual(testDB.markerModesVersion, 1, "marker mode migration version should persist")
         _G.C_Navigation.GetDistance = oldGetDistance
     _G.IsControlKeyDown = oldIsControlKeyDown
     _G.GetCursorPosition = oldGetCursorPosition
         stub.FireEvent("SUPER_TRACKING_CHANGED")
-        check(marker.pinpoint:IsShown() == false,
-            "far target should hide the self-drawn target rectangle")
-        check(marker.detail:IsShown() == false,
-            "far target should hide the extra detail line")
 
         local wayCommand = _G.SlashCmdList["WARBANDMATEWAY"]
         check(type(wayCommand) == "function", "/way slash command should be registered")

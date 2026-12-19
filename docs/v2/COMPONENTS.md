@@ -141,33 +141,45 @@ standard WoW primitives and built-in atlas icons:
   feathered base tapering continuously to a single point at the top), not
   `star4` (which is a 4-point sparkle and caused split tops/rays). Three
   additive layers use the full texture without `SetTexCoord` cropping, anchored
-  at bottom `-25`, 500 px tall: 84 px soft glow @ 0.14, 52 px outer pillar
-  @ 0.30 and 18 px bright core @ 0.55. `beamFX` holds two round soft-glow dots
+  at bottom `-25`, 500 px tall: 120 px outer glow @ 0.18, 72 px outer pillar
+  @ 0.38 and 28 px core @ 0.68. `beamFX` holds two round soft-glow dots
   using `addons/WarbandMate/media/waypoint_glow.tga` (64×64 radial white-alpha
-  texture): 18 px `beamPulse` + 9 px `beamSpark` travel upward from bottom to
-  top over 2.8 s with fade-in/out, resetting with `ClearAllPoints` before each
-  `SetPoint` so anchors never accumulate.
+  texture): 24 px `beamPulse` @ 0.92 and 12 px `beamSpark` @ 0.68 travel
+  upward from bottom to top over 2.8 s with fade-in/out, resetting with
+  `ClearAllPoints` before each `SetPoint` so anchors never accumulate.
+  `SetBeamColor("#RRGGBB"|{r,g,b})` recolors the beam layers, moving dots and
+  icon halo together (core/pulse lightened, spark mixed toward white).
 - **Icon**: compact 46 px root with a simplified diamond: two smooth additive
-  radial halos (58/46 px, generated `waypoint_glow.tga` — no 4-point star) blending
-  into the beam, a rotated
+  radial halos (76/58 px @ 0.20/0.30 using generated `waypoint_glow.tga` — no
+  4-point star) blending into the beam, a rotated
   30 px outline whose color is 45% brightness of the fill (a 1 px darker border),
   a rotated 28 px deep dark `surfaceInset` fill at 98% opacity, and the context
   icon centered at its native atlas size (default 32 x 32; `SetAtlas(path,
   true)` plus `C_Texture.GetAtlasInfo` width/height when available) in original
   colors.
+- **Distance modes (waypoint companion)**: WaypointUI-aligned thresholds
+  `pinpointDistance` (default 325 yd, range 50-500) and `hideDistance`
+  (default 25 yd, range 1-100). Above `pinpointDistance` the marker uses beam
+  waypoint mode (beam + icon + name/distance, no detail). Between the two
+  thresholds it uses pinpoint mode: the beam is hidden and the close-range
+  target frame is shown with the name/distance and detail line. At or below
+  `hideDistance` the custom marker hides and Blizzard's native arrow is
+  restored. Existing saved `pinpointDistance = 30` from the old v2 default
+  migrates once to 325.
 - **Close-range target frame**: compact 60 x 60 self-drawn rectangle with faint
   5% fill, 1 px edges and selectable style via
   `SetPinpointStyle("frame"|"corners")` (thin full border or four 12 px corner
-  brackets); shown by the waypoint caller when distance is within the configured
-  close-range radius in custom marker mode and hidden in native-arrow mode.
-- **Footer**: anchored 4 px below the larger diamond, dynamically expands from
-  100 to 360 px based on measured title/distance/detail width; 12 px title and
-  distance plus optional 11 px detail line (map/coordinates/note or tracked
-  target description) shown near the target; 1,-1 black shadow, waypoint tint,
-  and `SetIgnoreParentScale(true)` so `markerScale` never shrinks the text.
+  brackets); shown by the waypoint caller in pinpoint mode and hidden in
+  waypoint mode, native-arrow mode or hidden range.
+- **Footer**: anchored 4 px below the diamond, dynamically expands from
+  100 to 360 px based on measured title/distance/detail width; compact 10 px
+  title and distance plus optional 9 px detail line (map/coordinates/note or
+  tracked target description) shown in pinpoint mode; footer height is 32 px
+  for two lines and 44 px with detail; 1,-1 black shadow, waypoint tint, and
+  `SetIgnoreParentScale(true)` so `markerScale` never shrinks the text.
 
 - **Options**: `name`, `point`/`relativeTo`/`relativePoint`/`x`/`y`, `strata`,
-  `title`, `showBeam`, `showIcon`, `showInfo`.
+  `title`, `showBeam`, `showIcon`, `showInfo`, `beamColor`.
 - **Fields**: `frame.container`, `frame.animation`, `frame.beam`,
   `frame.beamBackground`, `frame.beamGlow`, `frame.beamOuter`, `frame.beamCore`,
   `frame.beamFX`, `frame.beamPulse`, `frame.beamSpark`, `frame.pulse` (beam FX
@@ -175,10 +187,11 @@ standard WoW primitives and built-in atlas icons:
   `frame.iconGlow`, `frame.iconBackground`, `frame.iconFill`, `frame.iconImage`,
   `frame.glow` (icon alias), `frame.pinpoint`, `frame.pinpointFill`,
   `frame.pinpointEdges`, `frame.info` (footer), `frame.title`,
-  `frame.distance`, `frame.contextIcon`/`frame.contextIconKey`.
+  `frame.distance`, `frame.detail`, `frame.beamColor`,
+  `frame.contextIcon`/`frame.contextIconKey`.
 - **Methods**: `SetTitle(text)`, `SetDistance(text)`, `SetDetail(text)` (skip
-  unchanged text and re-measure footer width/height), `SetContextIcon({
-  kind = "atlas"|"texture", path = ..., recolor = bool })`,
+  unchanged text and re-measure footer width/height), `SetBeamColor(value)`,
+  `SetContextIcon({ kind = "atlas"|"texture", path = ..., recolor = bool })`,
   `SetBeamShown(shown)`, `SetIconShown(shown)`, `SetInfoShown(shown)`,
   `SetPinpointShown(shown)`, `SetPinpointStyle(style)`, `AnchorTo(region)`,
   `SetMarkerScale(0.5..2)`, `SetMarkerAlpha(0.2..1)`,

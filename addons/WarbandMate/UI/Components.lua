@@ -1718,6 +1718,46 @@ function UI:CreateWorldMarker(parent, opts)
     local color = self:GetColor("waypoint")
     local surface = self:GetColor("surfacePanel")
     local accent = self:GetColor("accent") or color
+    local BEAM_GLOW_WIDTH = 120
+    local BEAM_OUTER_WIDTH = 72
+    local BEAM_CORE_WIDTH = 28
+    local BEAM_GLOW_ALPHA = 0.18
+    local BEAM_OUTER_ALPHA = 0.38
+    local BEAM_CORE_ALPHA = 0.68
+    local function LightenColor(r, g, b, amount)
+        return math.min(1, r + amount), math.min(1, g + amount), math.min(1, b + amount)
+    end
+    local function MixWithWhite(r, g, b, amount)
+        return r + (1 - r) * amount, g + (1 - g) * amount, b + (1 - b) * amount
+    end
+    local function ParseBeamColor(value)
+        if type(value) == "table" then
+            local r = tonumber(value[1] or value.r)
+            local g = tonumber(value[2] or value.g)
+            local b = tonumber(value[3] or value.b)
+            if r and g and b then
+                return math.max(0, math.min(1, r)),
+                    math.max(0, math.min(1, g)),
+                    math.max(0, math.min(1, b))
+            end
+            return nil
+        end
+        if type(value) ~= "string" then
+            return nil
+        end
+        local hex = value:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+        if not hex then
+            return nil
+        end
+        return tonumber(hex:sub(1, 2), 16) / 255,
+            tonumber(hex:sub(3, 4), 16) / 255,
+            tonumber(hex:sub(5, 6), 16) / 255
+    end
+    local function TintTexture(texture, r, g, b, a)
+        if texture and texture.SetVertexColor then
+            pcall(texture.SetVertexColor, texture, r, g, b, a)
+        end
+    end
     local function WithAlpha(c, alpha)
         return { c[1], c[2], c[3], alpha }
     end
@@ -1808,12 +1848,8 @@ function UI:CreateWorldMarker(parent, opts)
     local beamBackground = CreateFrame("Frame", nil, beam)
     beamBackground:SetAllPoints(beam)
     SetLevel(beamBackground, baseLevel + 1)
-    local coreColor = {
-        math.min(1, color[1] + 0.25),
-        math.min(1, color[2] + 0.25),
-        math.min(1, color[3] + 0.25),
-        1,
-    }
+    local coreR, coreG, coreB = LightenColor(color[1], color[2], color[3], 0.25)
+    local coreColor = { coreR, coreG, coreB, 1 }
     local function CreateBeamSpire(parentFrame, width, height, r, g, b, alpha)
         local texture = parentFrame:CreateTexture(nil, "ARTWORK")
         texture:SetSize(width, height)
@@ -1821,26 +1857,29 @@ function UI:CreateWorldMarker(parent, opts)
         StyleGlowTexture(texture, BEAM_TEXTURE, r, g, b, alpha, "ADD")
         return texture
     end
-    local beamGlow = CreateBeamSpire(beamBackground, 84, 500, color[1], color[2], color[3], 0.14)
-    local beamOuter = CreateBeamSpire(beamBackground, 52, 500, color[1], color[2], color[3], 0.30)
-    local beamCore = CreateBeamSpire(beamBackground, 18, 500,
-        coreColor[1], coreColor[2], coreColor[3], 0.55)
+    local beamGlow = CreateBeamSpire(beamBackground, BEAM_GLOW_WIDTH, 500,
+        color[1], color[2], color[3], BEAM_GLOW_ALPHA)
+    local beamOuter = CreateBeamSpire(beamBackground, BEAM_OUTER_WIDTH, 500,
+        color[1], color[2], color[3], BEAM_OUTER_ALPHA)
+    local beamCore = CreateBeamSpire(beamBackground, BEAM_CORE_WIDTH, 500,
+        coreColor[1], coreColor[2], coreColor[3], BEAM_CORE_ALPHA)
 
     local beamFX = CreateFrame("Frame", nil, beam)
     beamFX:SetAllPoints(beam)
     SetLevel(beamFX, baseLevel + 2)
+    local sparkR, sparkG, sparkB = MixWithWhite(color[1], color[2], color[3], 0.55)
     local beamPulse = beamFX:CreateTexture(nil, "ARTWORK")
-    beamPulse:SetSize(18, 18)
+    beamPulse:SetSize(24, 24)
     if beamPulse.SetPoint then
         pcall(beamPulse.SetPoint, beamPulse, "CENTER", beamFX, "BOTTOM", 0, 8)
     end
-    StyleSoftGlow(beamPulse, coreColor[1], coreColor[2], coreColor[3], 0.85, "ADD")
+    StyleSoftGlow(beamPulse, coreColor[1], coreColor[2], coreColor[3], 0.92, "ADD")
     local beamSpark = beamFX:CreateTexture(nil, "ARTWORK")
-    beamSpark:SetSize(9, 9)
+    beamSpark:SetSize(12, 12)
     if beamSpark.SetPoint then
         pcall(beamSpark.SetPoint, beamSpark, "CENTER", beamFX, "BOTTOM", 0, -8)
     end
-    StyleSoftGlow(beamSpark, 1, 0.98, 0.90, 0.55, "ADD")
+    StyleSoftGlow(beamSpark, sparkR, sparkG, sparkB, 0.68, "ADD")
 
     -- Self-drawn context icon: soft radial halo + compact dark diamond with a
     -- 1px darker outline + native-sized built-in atlas icon.
@@ -1849,8 +1888,8 @@ function UI:CreateWorldMarker(parent, opts)
     SetLevel(icon, baseLevel + 5)
     local iconGlowLayers = {}
     local glowSpecs = {
-        { size = 58, alpha = 0.16 },
-        { size = 46, alpha = 0.24 },
+        { size = 76, alpha = 0.20 },
+        { size = 58, alpha = 0.30 },
     }
     for _, spec in ipairs(glowSpecs) do
         local layer = icon:CreateTexture(nil, "ARTWORK")
@@ -1923,15 +1962,15 @@ function UI:CreateWorldMarker(parent, opts)
         pcall(pinpoint.SetShown, pinpoint, false)
     end
 
-    -- Footer: 12 px text with 1,-1 shadow, 3 px vertical spacing, no panel.
-    -- WaypointUI's 8 px footer reads as shrunken next to host UI fonts, so the
-    -- host marker keeps readable 12 px name and distance lines. Like
-    -- WaypointUI, the footer ignores parent scale so markerScale does not
+    -- Footer: compact standard-small UI text (10 px title/distance, 9 px
+    -- detail) with 1,-1 shadow and no panel. WaypointUI uses an 8 px footer;
+    -- 10 px matches the host's small UI font without the oversized 12 px look.
+    -- Like WaypointUI, the footer ignores parent scale so markerScale does not
     -- shrink the text, and its width follows the longest measured line.
     local FOOTER_MIN_WIDTH = 100
     local FOOTER_MAX_WIDTH = 360
     local footer = CreateFrame("Frame", nil, animation)
-    footer:SetSize(FOOTER_MIN_WIDTH, 40)
+    footer:SetSize(FOOTER_MIN_WIDTH, 32)
     footer:SetPoint("TOP", icon, "BOTTOM", 0, -4)
     SetLevel(footer, baseLevel + 4)
     if footer.SetAlpha then
@@ -1957,7 +1996,7 @@ function UI:CreateWorldMarker(parent, opts)
         point = "TOP",
         relativePoint = "TOP",
         x = 0,
-        y = -15,
+        y = -12,
         width = FOOTER_MIN_WIDTH,
         align = "center",
         wrap = false,
@@ -1968,7 +2007,7 @@ function UI:CreateWorldMarker(parent, opts)
         point = "TOP",
         relativePoint = "TOP",
         x = 0,
-        y = -30,
+        y = -24,
         width = FOOTER_MIN_WIDTH,
         align = "center",
         wrap = false,
@@ -1998,9 +2037,9 @@ function UI:CreateWorldMarker(parent, opts)
             pcall(fontString.SetTextColor, fontString, color[1], color[2], color[3], 1)
         end
     end
-    StyleFooterText(title, 12)
-    StyleFooterText(distance, 12)
-    StyleFooterText(detail, 11)
+    StyleFooterText(title, 10)
+    StyleFooterText(distance, 10)
+    StyleFooterText(detail, 9)
     if detail.SetShown then
         pcall(detail.SetShown, detail, false)
     elseif detail.Hide then
@@ -2017,7 +2056,7 @@ function UI:CreateWorldMarker(parent, opts)
             end
         end
         local text = type(label.GetText) == "function" and label:GetText() or ""
-        return #tostring(text or "") * 12 * 0.6
+        return #tostring(text or "") * 10 * 0.6
     end
     local function UpdateFooterLayout()
         local width = FOOTER_MIN_WIDTH
@@ -2033,7 +2072,7 @@ function UI:CreateWorldMarker(parent, opts)
         width = math.ceil(width)
         local visibleDetail = detail and type(detail.GetText) == "function"
             and tostring(detail:GetText() or "") ~= ""
-        local height = visibleDetail and 56 or 40
+        local height = visibleDetail and 44 or 32
         if footer.SetWidth then
             pcall(footer.SetWidth, footer, width)
         end
@@ -2237,6 +2276,25 @@ function UI:CreateWorldMarker(parent, opts)
         end
         return self
     end
+    function frame:SetBeamColor(value)
+        local r, g, b = ParseBeamColor(value)
+        if not r then
+            return self
+        end
+        local cr, cg, cb = LightenColor(r, g, b, 0.25)
+        local sr, sg, sb = MixWithWhite(r, g, b, 0.55)
+        TintTexture(self.beamGlow, r, g, b, BEAM_GLOW_ALPHA)
+        TintTexture(self.beamOuter, r, g, b, BEAM_OUTER_ALPHA)
+        TintTexture(self.beamCore, cr, cg, cb, BEAM_CORE_ALPHA)
+        TintTexture(self.beamPulse, cr, cg, cb, 0.92)
+        TintTexture(self.beamSpark, sr, sg, sb, 0.68)
+        for index, layer in ipairs(self.iconGlowLayers or {}) do
+            local spec = glowSpecs[index]
+            TintTexture(layer, cr, cg, cb, spec and spec.alpha or 0.24)
+        end
+        self.beamColor = { r, g, b }
+        return self
+    end
     function frame:SetTitle(text)
         local value = tostring(text or "")
         if self._titleText == value then
@@ -2426,6 +2484,7 @@ function UI:CreateWorldMarker(parent, opts)
     end
 
     frame:SetContextIcon({ kind = "atlas", path = DEFAULT_ICON_ATLAS, recolor = false })
+    frame:SetBeamColor(opts.beamColor or { color[1], color[2], color[3] })
     frame:SetDetail("")
     frame:SetPinpointStyle(opts.pinpointStyle or "frame")
     frame:SetBeamShown(opts.showBeam ~= false)

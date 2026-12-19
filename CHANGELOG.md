@@ -2,6 +2,42 @@
 
 ## Unreleased - 2026-12-19
 
+### Strengthen waypoint glow, add custom glow color and fix distance modes
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`;
+  SavedVariables was `2026-12-19 15:25:33` with only the previously triaged
+  historical `blocked` entries (WindowMove handle guard, window hide/scroll
+  combat deferral) and no new v2 Lua errors.
+- **Beam and glow**: widened and brightened the generated spire layers from
+  84/52/18 px @ 0.14/0.30/0.55 to 120/72/28 px @ 0.18/0.38/0.68 while keeping
+  the 500 px height and `-25` bottom offset; moving points grew to 24/12 px
+  @ 0.92/0.68 and icon halos to 76/58 px @ 0.20/0.30.
+- **Custom glow color**: added `beamColor` hex input option (default
+  `#FFF1B4`, validated `#RRGGBB`/`RRGGBB`) plus `frame:SetBeamColor(value)`,
+  recoloring beam layers, moving points and icon halos live.
+- **Footer text**: reduced name and distance to 10 px and detail to 9 px
+  (compact 32/44 px footer heights, y `0/-12/-24`), matching host small UI text
+  instead of the oversized 12 px look.
+- **Distance modes (`WOW-036`)**: aligned with WaypointUI thresholds —
+  `pinpointDistance` now defaults to 325 yd (range 50-500, old saved 30 yd
+  default migrates once to 325) and new `hideDistance` defaults to 25 yd
+  (range 1-100). `> pinpointDistance` uses beam waypoint mode; between the
+  thresholds uses pinpoint mode (beam hidden, target frame + detail line
+  shown); `<= hideDistance` hides the custom marker and restores Blizzard's
+  native arrow. `showPinpoint=false` keeps beam mode outside the hide range.
+- **Localization**: added English/Chinese labels for the new options and
+  repaired the previously corrupted Chinese option and `/way` command strings.
+- **Tests/docs**: expanded waypoint regression for beam sizes/alphas, glow
+  color apply/invalid fallback, footer font sizes/heights, waypoint/pinpoint/
+  hidden transitions, live threshold changes, native arrow restore and legacy
+  `30 -> 325` migration; updated `docs/v2/COMPONENTS.md` and
+  `docs/v2/WOW_API_NOTES.md` (`WOW-036`). Clean HEAD+changes check passes 64
+  Lua static checks and 62/62 runtime tests.
+- **Deployment**: mirrored from the clean HEAD+changes worktree via
+  `tools\deploy.ps1` (excluding unrelated working-tree edits); backup saved as
+  `backups\AddOns-20261219-153603.zip`. Use `/reload` and verify the wider glow, custom color,
+  smaller footer, mid-range pinpoint mode (no beam) and <=25 yd hide behavior.
+
 ### Show complete emblem inside portrait and minimap circles
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 5 -Full`;

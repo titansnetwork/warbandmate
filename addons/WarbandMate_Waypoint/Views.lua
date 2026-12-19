@@ -685,6 +685,7 @@ local worldMarker = {
     navFrame = nil,
     hideNative = false,
     hooksInstalled = false,
+    mode = nil,
 }
 
 local function GetNavigationFrame()
@@ -759,7 +760,26 @@ local function HideWorldMarker()
         pcall(worldMarker.frame.Hide, worldMarker.frame)
     end
     worldMarker.applied = nil
+    worldMarker.mode = nil
     SetNativeArrowHidden(false)
+end
+
+local function MigrateMarkerOptions(module)
+    local db = module and module.db
+    if type(db) ~= "table" then
+        return
+    end
+    if (SafeNumber(db.markerModesVersion) or 0) >= 1 then
+        return
+    end
+    local options = module.settings and module.settings.options
+        and module.settings.options["waypoint.nativePin"]
+    if type(options) == "table" and SafeNumber(options.pinpointDistance) == 30 then
+        -- v2.0.0 stored the old 30 yd default for the single near overlay;
+        -- the WaypointUI-aligned threshold is 325 yd on retail.
+        options.pinpointDistance = 325
+    end
+    db.markerModesVersion = 1
 end
 
 local function GetNavigationMarkerStates()
@@ -1207,6 +1227,7 @@ local function RefreshWorldMarker(ctx)
         HideWorldMarker()
         return false
     end
+    MigrateMarkerOptions(module)
     local data = EnsureData(module)
     local savedWaypoint = data and data.trackedId ~= nil
         and FindWaypoint(data, data.trackedId) or nil
@@ -1250,6 +1271,38 @@ local function RefreshWorldMarker(ctx)
         applied = {}
         worldMarker.applied = applied
     end
+    local distance = ReadNavigationDistance()
+    local showPinpointOption = OptionEnabled(ctx, "showPinpoint", true)
+    local pinpointDistance = SafeNumber(GetOption(ctx, "pinpointDistance", 325)) or 325
+    if pinpointDistance < 50 then
+        pinpointDistance = 50
+    elseif pinpointDistance > 500 then
+        pinpointDistance = 500
+    end
+    local hideDistance = SafeNumber(GetOption(ctx, "hideDistance", 25)) or 25
+    if hideDistance < 1 then
+        hideDistance = 1
+    elseif hideDistance > 100 then
+        hideDistance = 100
+    end
+    -- WaypointUI-style distance modes:
+    --   hidden   (<= hideDistance): hide the custom marker, restore native arrow
+    --   pinpoint (< pinpointDistance): beam is replaced by the close-range frame
+    --   waypoint (>= pinpointDistance): tall beam + marker + name/distance
+    local markerMode = "waypoint"
+    if distance and distance >= 0 then
+        if distance <= hideDistance then
+            markerMode = "hidden"
+        elseif showPinpointOption and distance < pinpointDistance then
+            markerMode = "pinpoint"
+        end
+    end
+    if markerMode == "hidden" then
+        HideWorldMarker()
+        return false
+    end
+    worldMarker.mode = markerMode
+
     local scale = SafeNumber(GetOption(ctx, "markerScale", 1)) or 1
     if applied.scale ~= scale then
         frame:SetMarkerScale(scale)
@@ -1259,6 +1312,14 @@ local function RefreshWorldMarker(ctx)
     if applied.alpha ~= alpha then
         frame:SetMarkerAlpha(alpha)
         applied.alpha = alpha
+    end
+    local beamColor = GetOption(ctx, "beamColor", "#FFF1B4")
+    if type(beamColor) ~= "string" then
+        beamColor = "#FFF1B4"
+    end
+    if applied.beamColor ~= beamColor then
+        frame:SetBeamColor(beamColor)
+        applied.beamColor = beamColor
     end
     local hideNative = OptionEnabled(ctx, "hideNativeArrow", true)
     if hideNative then
@@ -1275,10 +1336,11 @@ local function RefreshWorldMarker(ctx)
         applied.nativeFrame = nativeFrame
     end
     -- Keep the beam geometry identical in both modes (constant -25 bottom
-    -- offset and 500 px height). When the native arrow is visible, hide the
-    -- duplicate custom icon/info and push the beam under the native arrow so
-    -- its path-type icon always renders in front.
-    local showBeam = OptionEnabled(ctx, "showBeam", true)
+    -- offset and 500 px height). In pinpoint mode the beam is replaced by the
+    -- close-range target frame; when the native arrow is visible only the beam
+    -- stays behind it and the custom icon/info/target frame stay hidden.
+    local beamForMode = markerMode == "waypoint" or nativeVisible
+    local showBeam = OptionEnabled(ctx, "showBeam", true) and beamForMode
     if applied.showBeam ~= showBeam then
         frame:SetBeamShown(showBeam)
         applied.showBeam = showBeam
@@ -1300,32 +1362,23 @@ local function RefreshWorldMarker(ctx)
     end
     frame:SetContextIcon(ResolveContextIconSpec())
     frame:SetTitle(title)
-    local distance = ReadNavigationDistance()
     if distance and distance >= 0 then
         frame:SetDistance(string.format(L.WM_WP_DISTANCE_FMT, math.floor(distance + 0.5)))
     else
         frame:SetDistance("")
-    end
-    local pinpointEnabled = OptionEnabled(ctx, "showPinpoint", true)
-    local pinpointDistance = SafeNumber(GetOption(ctx, "pinpointDistance", 30)) or 30
-    if pinpointDistance < 5 then
-        pinpointDistance = 5
-    elseif pinpointDistance > 100 then
-        pinpointDistance = 100
     end
     local pinpointStyle = GetOption(ctx, "pinpointStyle", "frame")
     if applied.pinpointStyle ~= pinpointStyle then
         frame:SetPinpointStyle(pinpointStyle)
         applied.pinpointStyle = pinpointStyle
     end
-    local near = pinpointEnabled and distance ~= nil and distance >= 0 and distance <= pinpointDistance
-    local showPinpoint = (not nativeVisible) and near
-    if applied.showPinpoint ~= showPinpoint then
-        frame:SetPinpointShown(showPinpoint)
-        applied.showPinpoint = showPinpoint
+    local showPinpointFrame = (not nativeVisible) and markerMode == "pinpoint"
+    if applied.showPinpoint ~= showPinpointFrame then
+        frame:SetPinpointShown(showPinpointFrame)
+        applied.showPinpoint = showPinpointFrame
     end
     local detailText = ""
-    if showInfo and near then
+    if showInfo and markerMode == "pinpoint" then
         if useSaved and savedWaypoint then
             detailText = GetSavedWaypointDetail(savedWaypoint)
         else
@@ -1397,6 +1450,7 @@ local function ApplyTrackedPin(ctx)
 end
 
 function Views.ActivateNativePin(ctx)
+    MigrateMarkerOptions(ctx and ctx.module)
     worldMarker.active = true
     worldMarker.ctx = ctx
     EnsureNavigationCVar(ctx)

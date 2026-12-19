@@ -2,6 +2,13 @@ local addonName, ns = ...
 local L = ns.L
 local Views = ns.Views
 
+local function ValidateHexColor(_, value)
+    if type(value) ~= "string" or not value:match("^%s*#?%x%x%x%x%x%x%s*$") then
+        return false, L.WM_WP_COLOR_INVALID
+    end
+    return true
+end
+
 local manifest = {
     id = "waypoint",
     api = 1,
@@ -71,21 +78,35 @@ local manifest = {
                     default = true,
                     name = L.WM_WP_OPT_PINPOINT,
                     description = L.WM_WP_OPT_PINPOINT_DESC,
-                    keywords = { "pinpoint", "near", "target", "rectangle", "??", "???", "??" },
+                    keywords = { "pinpoint", "near", "target", "frame", "标记点", "近距离", "目标框" },
                 },
                 {
                     key = "pinpointDistance",
                     type = "slider",
-                    default = 30,
-                    min = 5,
-                    max = 100,
-                    step = 1,
+                    default = 325,
+                    min = 50,
+                    max = 500,
+                    step = 5,
                     name = L.WM_WP_OPT_PINPOINT_DISTANCE,
                     description = L.WM_WP_OPT_PINPOINT_DISTANCE_DESC,
                     formatter = function(value)
-                        return string.format("%d", math.floor((tonumber(value) or 30) + 0.5))
+                        return string.format("%d", math.floor((tonumber(value) or 325) + 0.5))
                     end,
-                    keywords = { "pinpoint", "distance", "radius", "range", "??", "??", "??" },
+                    keywords = { "pinpoint", "distance", "threshold", "range", "标记点", "距离", "切换" },
+                },
+                {
+                    key = "hideDistance",
+                    type = "slider",
+                    default = 25,
+                    min = 1,
+                    max = 100,
+                    step = 1,
+                    name = L.WM_WP_OPT_HIDE_DISTANCE,
+                    description = L.WM_WP_OPT_HIDE_DISTANCE_DESC,
+                    formatter = function(value)
+                        return string.format("%d", math.floor((tonumber(value) or 25) + 0.5))
+                    end,
+                    keywords = { "hide", "distance", "threshold", "native", "隐藏", "距离", "原生" },
                 },
                 {
                     key = "pinpointStyle",
@@ -97,7 +118,17 @@ local manifest = {
                         { value = "frame", label = L.WM_WP_PINPOINT_STYLE_FRAME },
                         { value = "corners", label = L.WM_WP_PINPOINT_STYLE_CORNERS },
                     },
-                    keywords = { "pinpoint", "style", "frame", "corners", "??", "??", "??", "??" },
+                    keywords = { "pinpoint", "style", "frame", "corners", "标记点", "样式", "边框", "角标" },
+                },
+                {
+                    key = "beamColor",
+                    type = "input",
+                    default = "#FFF1B4",
+                    placeholder = "#FFF1B4",
+                    name = L.WM_WP_OPT_BEAM_COLOR,
+                    description = L.WM_WP_OPT_BEAM_COLOR_DESC,
+                    validate = ValidateHexColor,
+                    keywords = { "beam", "glow", "color", "colour", "hex", "光柱", "发光", "颜色", "配色" },
                 },
                 {
                     key = "hideNativeArrow",
