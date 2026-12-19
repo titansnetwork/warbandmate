@@ -413,10 +413,10 @@ end
 
 -- Blizzard's SuperTrackedFrame maps NavigationState.Invalid and .Disabled to
 -- alpha 0. Some clients keep returning Invalid/Disabled for a valid tracked
--- user waypoint (for example when showInGameNavigation is unavailable), which
--- makes the in-world navigation marker invisible. Temporarily lift those two
--- state alphas only while a native user waypoint is super-tracked and restore
--- the original values on stop/cleanup.
+-- target (quest/world quest/event map pin/user waypoint), which makes the
+-- in-world navigation marker invisible. Temporarily lift those two state alphas
+-- while any target is super-tracked and restore the original values on stop or
+-- feature deactivate.
 local function RestoreNavigationMarker()
     local frame = GetSuperTrackedFrame()
     for state, original in pairs(navigationMarkerOriginal) do
@@ -427,13 +427,31 @@ local function RestoreNavigationMarker()
     end
 end
 
-local function EnsureNavigationMarker()
-    local tracking = false
-    if C_SuperTrack and type(C_SuperTrack.IsSuperTrackingUserWaypoint) == "function" then
-        local ok, value = pcall(C_SuperTrack.IsSuperTrackingUserWaypoint)
-        tracking = ok and value == true
+local function IsAnySuperTracked()
+    if not C_SuperTrack then
+        return false
     end
-    if not tracking then
+    if type(C_SuperTrack.IsSuperTrackingAnything) == "function" then
+        local ok, value = pcall(C_SuperTrack.IsSuperTrackingAnything)
+        if ok then
+            return value == true
+        end
+    end
+    if type(C_SuperTrack.GetHighestPrioritySuperTrackingType) == "function" then
+        local ok, value = pcall(C_SuperTrack.GetHighestPrioritySuperTrackingType)
+        if ok then
+            return value ~= nil
+        end
+    end
+    if type(C_SuperTrack.IsSuperTrackingUserWaypoint) == "function" then
+        local ok, value = pcall(C_SuperTrack.IsSuperTrackingUserWaypoint)
+        return ok and value == true
+    end
+    return false
+end
+
+local function EnsureNavigationMarker()
+    if not IsAnySuperTracked() then
         RestoreNavigationMarker()
         return false
     end
@@ -459,22 +477,9 @@ local function EnsureNavigationMarker()
     return true
 end
 
-local function HasTrackedWaypoint(module)
-    local data = module and module.db and module.db.data
-    if type(data) ~= "table" or data.trackedId == nil or type(data.waypoints) ~= "table" then
-        return false
-    end
-    for _, waypoint in ipairs(data.waypoints) do
-        if type(waypoint) == "table" and waypoint.id == data.trackedId then
-            return true
-        end
-    end
-    return false
-end
-
 local function RefreshNavigationMarker(ctx)
     local module = ctx and ctx.module
-    if not module or not NativePinEnabled(module) or not HasTrackedWaypoint(module) then
+    if not module or not NativePinEnabled(module) then
         RestoreNavigationMarker()
         return false
     end
@@ -647,6 +652,7 @@ function Views.ActivateNativePin(ctx)
         end
         RefreshNavigationMarker(ctx)
     end
+    RefreshNavigationMarker(ctx)
     apply()
     if ctx and type(ctx.RegisterEvent) == "function" then
         ctx:RegisterEvent("PLAYER_ENTERING_WORLD", apply)
@@ -686,6 +692,7 @@ local function DeleteWaypoint(ctx, waypoint)
     if data.trackedId == waypoint.id then
         data.trackedId = nil
         ClearNativePin()
+        RefreshNavigationMarker(ctx)
     end
     ctx:Print(string.format(L.WM_WP_DELETED, waypoint.title or L.WM_WP_NONE))
     RequestRefresh()
@@ -697,6 +704,7 @@ local function ClearTracking(ctx)
         data.trackedId = nil
     end
     ClearNativePin()
+    RefreshNavigationMarker(ctx)
     ctx:Print(L.WM_WP_CLEARED)
     RequestRefresh()
 end

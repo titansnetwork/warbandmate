@@ -1464,6 +1464,18 @@ _G.C_SuperTrack = PermissiveNamespace({
     IsSuperTrackingUserWaypoint = function()
         return stubSuperTrackedUserWaypoint == true
     end,
+    IsSuperTrackingAnything = function()
+        return stubSuperTrackedUserWaypoint == true or _G.__superTrackedSystem == true
+    end,
+    GetHighestPrioritySuperTrackingType = function()
+        if _G.__superTrackedSystem then
+            return _G.Enum.SuperTrackingType.Quest
+        end
+        if stubSuperTrackedUserWaypoint then
+            return _G.Enum.SuperTrackingType.UserWaypoint
+        end
+        return nil
+    end,
 })
 _G.__navState = _G.__navState or 0
 _G.__navStateAlphas = _G.__navStateAlphas or {}
@@ -1940,6 +1952,15 @@ _G.Enum.BankType = { Character = 1, Account = 2 }
 _G.Enum.BagIndex = { ReagentBag = 5 }
 _G.Enum.AuctionStatus = { Active = 1 }
 _G.Enum.NavigationState = { Invalid = 0, Occluded = 1, InRange = 2, Disabled = 3 }
+_G.Enum.SuperTrackingType = {
+    Quest = 1,
+    PartyMember = 2,
+    UserWaypoint = 3,
+    MapPin = 4,
+    Content = 5,
+    Corpse = 6,
+    Vignette = 7,
+}
 _G.Enum.PlayerInteractionType = { Auctioneer = 1, VoidStorageBanker = 2, GuildBanker = 3 }
 function _G.CreateColor(r, g, b, a)
     return { r or 0, g or 0, b or 0, a == nil and 1 or a }
@@ -2055,6 +2076,7 @@ function ResetStubState()
     _G.__cvars = {}
     _G.__navState = 0
     _G.__navStateAlphas = {}
+    _G.__superTrackedSystem = false
     _G.__missingTOCFiles = {}
     _G.__testTime = 0
 end

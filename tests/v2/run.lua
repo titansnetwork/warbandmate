@@ -789,6 +789,18 @@ test("waypoint companion rebinds SavedVariables and migrates legacy pins", funct
         and _G.__navStateAlphas[_G.Enum.NavigationState.Disabled] == 0,
         "disabling native waypoint feature should restore navigation marker alpha")
     _G.C_CVar.SetCVar = oldCSetCVar
+    ns.Lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", true)
+    wpns.Waypoint.ClearNativePin()
+    _G.__superTrackedSystem = true
+    stub.FireEvent("SUPER_TRACKING_CHANGED")
+    check(_G.__navStateAlphas[_G.Enum.NavigationState.Invalid] == 1
+        and _G.__navStateAlphas[_G.Enum.NavigationState.Disabled] == 1,
+        "system tracked world quest/event should also show the native navigation marker")
+    _G.__superTrackedSystem = false
+    stub.FireEvent("SUPER_TRACKING_CHANGED")
+    check(_G.__navStateAlphas[_G.Enum.NavigationState.Invalid] == 0
+        and _G.__navStateAlphas[_G.Enum.NavigationState.Disabled] == 0,
+        "stopping system tracking should restore navigation marker alpha")
     ns.Lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", wasPinEnabled == true)
     if oldCVar ~= nil then
         _G.__cvars.showInGameNavigation = oldCVar

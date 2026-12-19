@@ -17,18 +17,22 @@
 - **Native marker fallback (`WOW-013`)**: Blizzard's `SuperTrackedFrame` maps
   `Enum.NavigationState.Invalid` and `.Disabled` to alpha 0, which leaves the
   in-world navigation marker invisible on clients that keep returning those
-  states for a valid tracked user waypoint. While our tracked user waypoint is
-  super-tracked and `SuperTrackedFrame:SetTargetAlphaForState` is available,
-  temporarily raise `Invalid`/`Disabled` alpha to 1; restore original alpha on
-  clear/disable/deactivate and refresh on `NAVIGATION_FRAME_CREATED` /
-  `SUPER_TRACKING_CHANGED`. Added `WOW-013` to `docs/v2/WOW_API_NOTES.md`.
+  states for a valid tracked target. While the feature is active and any
+  supertrack target exists (system quests, world quests, events/content, map
+  pins, or our user waypoint), temporarily raise `Invalid`/`Disabled` alpha to 1
+  when `SuperTrackedFrame:SetTargetAlphaForState` is available; restore original
+  alpha when tracking stops/clears or the feature deactivates and refresh on
+  `SUPER_TRACKING_CHANGED` / `NAVIGATION_FRAME_CREATED`. Added/updated `WOW-013`
+  in `docs/v2/WOW_API_NOTES.md`.
 - **Tests & stub**: added `C_Navigation` / `SuperTrackedFrame` simulation plus
-  regression assertions for marker alpha override/restore and `C_CVar.SetCVar`
-  failure fallback; `python scripts\check_v2.py` passes (64 Lua files) and
+  regression assertions for custom waypoint and system supertrack marker
+  alpha override/restore and `C_CVar.SetCVar` failure fallback;
+  `python scripts\check_v2.py` passes (64 Lua files) and
   `lua tests\v2\run.lua` reports 55/55 passed.
 - **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
-  `backups\AddOns-20261219-010006.zip`. Use `/reload` in game, add/track a
-  waypoint, then re-check the runtime log and in-world marker.
+  `backups\AddOns-20261219-011332.zip`. Use `/reload` in game, then track a
+  system world quest/event or add/track a waypoint, and re-check the runtime log
+  and in-world navigation marker.
 
 ### Gear preview header: remove duplicate level and item-level prefix
 
