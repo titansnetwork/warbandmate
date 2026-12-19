@@ -617,6 +617,13 @@ test("window opens first module and switches to settings", function()
     check(UI.frame ~= nil and UI.frame:IsShown(), "main window is not shown after OpenTab")
     checkEqual(UI.activeTab, first.id, "active tab after OpenTab")
     check(UI.tabPanels[first.id] ~= nil, "module panel was not built")
+    check(UI.frame.Portrait ~= nil, "window portrait texture missing")
+    checkEqual(UI.frame.Portrait.texture, "Interface\\AddOns\\WarbandMate\\media\\icon.tga",
+        "window portrait should use the main icon texture")
+    local pLeft, pRight, pTop, pBottom = UI.frame.Portrait:GetTexCoord()
+    check(math.abs(pLeft - 0.08) < 0.0001 and math.abs(pRight - 0.92) < 0.0001
+        and math.abs(pTop - 0.08) < 0.0001 and math.abs(pBottom - 0.92) < 0.0001,
+        "window portrait icon should crop transparent margins to fill the 62px mask")
 
     local target = registry:GetModule("suitesettings")
     if not target or not target.hasSettings then
@@ -4177,6 +4184,14 @@ test("minimap button is round, movable and persists angle", function()
     checkEqual(button.bg:GetWidth(), 24, "minimap button circular background size")
     checkEqual(button.icon:GetWidth(), 18, "minimap button circular icon size")
     checkEqual(button.border:GetWidth(), 50, "minimap button tracking border size")
+    check(hostFileExists("media/icon_minimap.tga"), "dedicated 64px minimap icon asset missing")
+    checkEqual(button.icon.texture, "Interface\\AddOns\\WarbandMate\\media\\icon_minimap.tga",
+        "minimap button should use the dedicated 64px icon")
+    local iLeft, iRight, iTop, iBottom = button.icon:GetTexCoord()
+    checkEqual(iLeft, 0, "minimap icon full-width crop left")
+    checkEqual(iRight, 1, "minimap icon full-width crop right")
+    checkEqual(iTop, 0, "minimap icon full-height crop top")
+    checkEqual(iBottom, 1, "minimap icon full-height crop bottom")
     check(type(button:GetScript("OnDragStart")) == "function", "minimap drag start script missing")
     check(type(button:GetScript("OnDragStop")) == "function", "minimap drag stop script missing")
     check(type(button:GetScript("OnUpdate")) == "function", "minimap drag update script missing")

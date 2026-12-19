@@ -308,6 +308,23 @@ function UI:EnsureFrame()
     elseif frame.portrait and frame.portrait.SetTexture then
         pcall(frame.portrait.SetTexture, frame.portrait, portraitAsset)
     end
+    -- The icon has transparent breathing room around its circular medallion
+    -- (and four square corner tabs). Crop to the inner 84% before the portrait
+    -- mask so the medallion fills the native 62px circular frame instead of
+    -- floating small with a transparent ring.
+    local portrait = nil
+    if type(frame.GetPortrait) == "function" then
+        local ok, value = pcall(frame.GetPortrait, frame)
+        if ok then
+            portrait = value
+        end
+    end
+    portrait = portrait or frame.Portrait or frame.portrait
+    if portrait and portrait.SetTexCoord then
+        pcall(portrait.SetTexCoord, portrait, 0.08, 0.92, 0.08, 0.92)
+    elseif type(frame.SetPortraitTexCoord) == "function" then
+        pcall(frame.SetPortraitTexCoord, frame, 0.08, 0.92, 0.08, 0.92)
+    end
     local close = frame.CloseButton or _G["WarbandMateFrameCloseButton"]
     if close and close.SetScript then
         close:SetScript("OnClick", function()

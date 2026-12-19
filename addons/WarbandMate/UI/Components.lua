@@ -2805,7 +2805,14 @@ function UI:CreateMinimapButton(parent, opts)
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetSize(iconSize, iconSize)
     icon:SetPoint("CENTER", button, "CENTER", 0, 0)
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local texCoord = opts.iconTexCoord
+    if type(texCoord) == "table" and #texCoord >= 4 then
+        icon:SetTexCoord(texCoord[1], texCoord[2], texCoord[3], texCoord[4])
+    elseif opts.cropIcon == false then
+        icon:SetTexCoord(0, 1, 0, 1)
+    else
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
     icon:SetTexture(opts.icon or "Interface\\AddOns\\WarbandMate\\media\\icon.tga")
     local maskPath = opts.mask or "Interface\\CharacterFrame\\TempPortraitAlphaMask"
     local masked = false

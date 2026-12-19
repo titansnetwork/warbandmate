@@ -216,7 +216,8 @@ function SuiteSetup:EnsureMinimapButton()
         iconSize = 18,
         backgroundSize = 24,
         borderSize = 50,
-        icon = "Interface\\AddOns\\WarbandMate\\media\\icon.tga",
+        icon = "Interface\\AddOns\\WarbandMate\\media\\icon_minimap.tga",
+        iconTexCoord = { 0, 1, 0, 1 },
         onClick = function(_, mouseButton)
             if not ns.UI then
                 return

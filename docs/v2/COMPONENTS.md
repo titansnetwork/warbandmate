@@ -37,7 +37,14 @@ flat warm-charcoal medallion: a 100 px solid gold circle (6.5 px rim) overlappin
 an 84×84 px gold square block so only four small right-angle corners peek out,
 with no divider line at the merge; the gold `WM` serif monogram is fitted to
 78×36 px fully inside the 87 px dark interior so it stays legible at 18 px in
-the minimap button and circular window portrait. Do not hard-code colors/fonts/
+the minimap button and circular window portrait. The window portrait crops the
+shared icon to `0.08..0.92` via the portrait texture so the gold medallion fills
+the native 62 px circular mask without a transparent rim. The minimap button
+uses a dedicated `addons/WarbandMate/media/icon_minimap.tga` (64×64 32-bit TGA,
+circled gold rim, warm-charcoal interior and bolder 46×28 px `WM`) with full
+`0..1` texture coordinates (`iconTexCoord = { 0, 1, 0, 1 }`) so it stays crisp
+when downscaled into the 18 px circular-masked button instead of aliasing the
+larger detailed asset. Do not hard-code colors/fonts/
 sizes or create raw `CreateFrame`/`CreateFontString` in module or companion code.
 Rounded mask assets live under `addons/WarbandMate/media/ui_round_*.tga`.
 

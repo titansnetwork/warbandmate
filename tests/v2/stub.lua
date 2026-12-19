@@ -731,6 +731,23 @@ local function AttachTemplate(frame, template)
         close:SetSize(32, 32)
         close:SetPoint("TOPRIGHT", 0, 0)
         frame.CloseButton = close
+        if template == "PortraitFrameTemplate" then
+            local portrait = NewWidget("Texture", nil, frame)
+            frame.Portrait = portrait
+            function frame:GetPortrait()
+                return self.Portrait
+            end
+            function frame:SetPortraitToAsset(asset)
+                if self.Portrait and self.Portrait.SetTexture then
+                    self.Portrait:SetTexture(asset)
+                end
+            end
+            function frame:SetPortraitTexCoord(...)
+                if self.Portrait and self.Portrait.SetTexCoord then
+                    self.Portrait:SetTexCoord(...)
+                end
+            end
+        end
         if frame.name then
             _G[frame.name .. "TitleText"] = title
             _G[frame.name .. "CloseButton"] = close

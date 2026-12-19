@@ -2,6 +2,33 @@
 
 ## Unreleased - 2026-12-19
 
+### Fix portrait scaling and add dedicated 64px minimap icon asset
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 6 -Full`
+  before edits; SavedVariables was `2026-12-19 14:37:24` with only the
+  previously triaged historical `blocked` entries and no new Lua errors.
+- **Window portrait scaling**: after `SetPortraitToAsset` the portrait texture
+  now uses `SetTexCoord(0.08, 0.92, 0.08, 0.92)` so the circular gold medallion
+  fills the native 62 px `PortraitFrameTemplate` circle instead of floating
+  small inside it with a transparent rim (square corner tabs are clipped by the
+  circular portrait mask).
+- **Dedicated minimap icon**: added `addons/WarbandMate/media/icon_minimap.tga`
+  (64×64 32-bit TGA) with a full-bleed gold circle, warm-charcoal interior and
+  larger bolder 46×28 px `WM`. `SuiteSetup` passes it to
+  `UI:CreateMinimapButton` with `iconTexCoord = { 0, 1, 0, 1 }`; the button
+  component now supports `iconTexCoord` / `cropIcon = false` while retaining
+  the legacy `0.08..0.92` crop default. This avoids downscaling the detailed
+  128 px icon into the 18 px masked minimap button where it looked compressed
+  and garbled.
+- **Tests/docs**: stub `PortraitFrameTemplate` now exposes a portrait texture;
+  added regressions for portrait texcoord, dedicated minimap asset path and
+  full `0..1` minimap texcoords. Updated `docs/v2/COMPONENTS.md` and
+  `WOW_API_NOTES.md` (`WOW-027`). `python scripts\check_v2.py` passes (64 Lua
+  files) and `lua tests\v2\run.lua` reports 62/62 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-144526.zip`. Use `/reload` and verify the window
+  portrait and minimap button icon.
+
 ### Flat warm-charcoal medallion add-on icon with four corner right angles
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
