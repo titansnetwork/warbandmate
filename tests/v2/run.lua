@@ -4187,6 +4187,14 @@ test("minimap button is round, movable and persists angle", function()
     check(x > 0 and y > 0, "default minimap angle should place the button upper-right")
 
     local oldAngle = hostNS.db.settings.minimapAngle
+    local rimRadius = _G.Minimap:GetWidth() / 2
+    local distance = math.sqrt(x * x + y * y)
+    local buttonRadius = 16
+    local overlap = buttonRadius - (distance - rimRadius)
+    check(distance < rimRadius + 10,
+        "minimap button should sit closer to the rim than the old outer offset")
+    check(overlap >= 10,
+        "minimap button should overlap the minimap border substantially: " .. tostring(overlap))
     setup:SetMinimapAngle(180)
     checkEqual(tonumber(hostNS.db.settings.minimapAngle), 180, "minimap angle persists")
     local _, _, _, x2, y2 = button:GetPoint(1)

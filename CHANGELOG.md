@@ -2,6 +2,25 @@
 
 ## Unreleased - 2026-12-19
 
+### Minimap button moved inward to overlap the minimap border
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
+  before edits; SavedVariables was `2026-12-19 13:11:52` with only the
+  previously triaged historical `blocked` entries and no new Lua errors.
+- **Position**: reduced `MINIMAP_EDGE_OFFSET` in `SuiteSetup` from `10` to `2`
+  so the circular minimap button center sits close to the rim (radius = minimap
+  half-size + 2) instead of well outside it. At the default 45° upper-right
+  position on the 140 px minimap, the 32 px button now overlaps the rim by about
+  14 px (visible 24 px disc by about 10 px) rather than barely touching it.
+  Drag angle, square-minimap handling and display/scale updates are unchanged.
+- **Tests/docs**: added regression checking button-to-rim distance and
+  substantial border overlap; updated `docs/v2/COMPONENTS.md`.
+  `python scripts\check_v2.py` passes (64 Lua files) and `lua tests\v2\run.lua`
+  reports 62/62 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-134542.zip`. Use `/reload` to verify the upper-right
+  minimap button now sits more inward across the minimap border.
+
 ### Conditional settings header actions, global reset and top-layer confirm dialogs
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`

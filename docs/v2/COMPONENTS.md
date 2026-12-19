@@ -28,8 +28,10 @@ bottom category tab strip (`PanelTabButtonTemplate` in `UI/Window.lua`),
 never for small control details. `UI:CreateMinimapButton` provides the native
 circular minimap button (24 px minimap background, 18 px circularly masked icon,
 50 px tracking-border overlay). `SuiteSetup` positions it around the minimap
-rim (draggable, persisted `settings.minimapAngle`, default 45° upper-right) and
-handles square minimaps and display/scale changes. Do not hard-code colors/fonts/
+rim with a small 2 px outward offset (draggable, persisted
+`settings.minimapAngle`, default 45° upper-right) so the button disc overlaps the
+minimap border substantially instead of floating mostly outside it, and handles
+square minimaps and display/scale changes. Do not hard-code colors/fonts/
 sizes or create raw `CreateFrame`/`CreateFontString` in module or companion code.
 Rounded mask assets live under `addons/WarbandMate/media/ui_round_*.tga`.
 
