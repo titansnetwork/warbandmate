@@ -3,10 +3,10 @@ local addonName, ns = ...
 local UI = ns.UI
 local Data = UI.Data
 
--- Shared item level helpers and overlay badges. Item levels use upgrade-track
--- colors when available, falling back to item quality colors. Badges are
--- anchored only to the top-left / top-center / top-right so they never collide
--- with Blizzard's bottom stack counts.
+-- Shared item level helpers and overlay badges. Item level badge colors follow
+-- the item's quality color so they match the equipment name/border color.
+-- Badges are anchored only to the top-left / top-center / top-right so they
+-- never collide with Blizzard's bottom stack counts.
 
 local ItemLevel = {}
 UI.ItemLevel = ItemLevel
@@ -201,14 +201,10 @@ end
 ItemLevel.GetItemLink = GetItemLink
 
 local function GetItemQuality(item, fallbackQuality)
-    local quality = ToNumber(fallbackQuality)
-    if quality then
-        return quality
-    end
     local itemLink = GetItemLink(item)
     if itemLink then
         local _, _, itemQuality = GetItemInfo(itemLink)
-        quality = ToNumber(itemQuality)
+        local quality = ToNumber(itemQuality)
         if quality then
             return quality
         end
@@ -217,9 +213,13 @@ local function GetItemQuality(item, fallbackQuality)
             return prefixQuality
         end
     end
+    local fallback = ToNumber(fallbackQuality)
+    if fallback then
+        return fallback
+    end
     if C_Item and type(C_Item.GetItemQuality) == "function" then
         local ok, value = pcall(C_Item.GetItemQuality, itemLink or item)
-        quality = ok and ToNumber(value) or nil
+        local quality = ok and ToNumber(value) or nil
         if quality then
             return quality
         end
@@ -411,10 +411,6 @@ ItemLevel.GetTier = GetItemLevelTier
 
 function ItemLevel.GetColor(item, level, quality)
     local link = NormalizeLink(item) or GetItemLink(item)
-    local _, r, g, b = GetItemLevelTier(link, level)
-    if r and g and b then
-        return r, g, b
-    end
     local itemQuality = GetItemQuality(link or item, quality)
     local color
     if Data and type(Data.QualityColor) == "function" then

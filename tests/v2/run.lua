@@ -4886,9 +4886,9 @@ test("character preview panel follows character frame with gear enchant and sock
     checkEqual(headRow.itemText:GetText(), "Test Helm", "head item name")
     checkEqual(headRow.levelText:GetText(), "610", "head rounded item level")
     local headLevelR, headLevelG, headLevelB = headRow.levelText:GetTextColor()
-    check(math.abs(headLevelR - 230 / 255) < 0.001 and math.abs(headLevelG - 204 / 255) < 0.001
-        and math.abs(headLevelB - 128 / 255) < 0.001,
-        "gear preview row item level should use item level tier color")
+    check(math.abs(headLevelR - 0.72) < 0.001 and math.abs(headLevelG - 0.38) < 0.001
+        and math.abs(headLevelB - 0.95) < 0.001,
+        "gear preview row item level should use item quality color")
     local levelPoint, _, _, levelX = headRow.levelText:GetPoint(1)
     local itemPoint, _, _, itemX = headRow.itemText:GetPoint(1)
     checkEqual(levelPoint, "LEFT", "head item level anchor point")
@@ -5153,6 +5153,7 @@ test("item level badges cover character slots, native item buttons and host item
             return nil
         end
         _G.C_Item.GetItemQualityColor = function(quality)
+            if quality == 3 then return 0.25, 0.55, 0.95, 1 end
             if quality == 4 then return 0.72, 0.38, 0.95, 1 end
             return 1, 1, 1, 1
         end
@@ -5208,8 +5209,8 @@ test("item level badges cover character slots, native item buttons and host item
         checkEqual(fontSize, 11, "native item badge font size")
         checkEqual(flags, "OUTLINE", "native item badge outline")
         local r, g, b = label:GetTextColor()
-        check(math.abs(r - 230 / 255) < 0.001 and math.abs(g - 204 / 255) < 0.001
-            and math.abs(b - 128 / 255) < 0.001, "native item badge should use item level tier color")
+        check(math.abs(r - 0.72) < 0.001 and math.abs(g - 0.38) < 0.001
+            and math.abs(b - 0.95) < 0.001, "native item badge should use item quality color")
         check(ItemLevel.GetNativeLabel(nonEquipButton) == nil, "non-equippable item must not show item level")
 
         local customLabel = ItemLevel.GetCustomLabel(customButton)
@@ -5253,13 +5254,23 @@ test("item level badges cover character slots, native item buttons and host item
         _G.C_Item.GetItemUpgradeInfo = function() return nil end
         local qr, qg, qb = ItemLevel.GetColor(links["1001"], 200, 4)
         check(math.abs(qr - 0.72) < 0.001 and math.abs(qg - 0.38) < 0.001
-            and math.abs(qb - 0.95) < 0.001, "item level color should fall back to quality color")
+            and math.abs(qb - 0.95) < 0.001, "item level color should use quality color")
+        local staleR, staleG, staleB = ItemLevel.GetColor(links["1001"], 200, 2)
+        check(math.abs(staleR - 0.72) < 0.001 and math.abs(staleG - 0.38) < 0.001
+            and math.abs(staleB - 0.95) < 0.001,
+            "item link quality should override stale fallback quality")
         _G.C_Item.GetItemUpgradeInfo = function(item)
             if ItemID(item) == 1001 then
                 return { upgradeTrackName = "Myth" }
+            elseif ItemID(item) == 3003 then
+                return { upgradeTrackName = "Adventurer" }
             end
             return nil
         end
+        local blueR, blueG, blueB = ItemLevel.GetColor("item:3003", 330, 3)
+        check(math.abs(blueR - 0.25) < 0.001 and math.abs(blueG - 0.55) < 0.001
+            and math.abs(blueB - 0.95) < 0.001,
+            "blue rare item with green Adventurer track must keep blue badge color")
 
         check(lifecycle:SetFeatureEnabled("gearlv", "gearlv.slotOverlay", true) == true,
             "enable slot overlay failed")
@@ -5281,8 +5292,8 @@ test("item level badges cover character slots, native item buttons and host item
         checkEqual(slotX, 0, "character slot badge default x")
         checkEqual(slotY, -3, "character slot badge top inset")
         local slotR, slotG, slotB = slotLabel:GetTextColor()
-        check(math.abs(slotR - 230 / 255) < 0.001 and math.abs(slotG - 204 / 255) < 0.001
-            and math.abs(slotB - 128 / 255) < 0.001, "character slot badge tier color")
+        check(math.abs(slotR - 0.72) < 0.001 and math.abs(slotG - 0.38) < 0.001
+            and math.abs(slotB - 0.95) < 0.001, "character slot badge should use item quality color")
         check(lifecycle:SetFeatureOption(module, slotFeature, "position", "topLeft") == true,
             "slot overlay position update failed")
         slotLabel = FindSlotLabel()

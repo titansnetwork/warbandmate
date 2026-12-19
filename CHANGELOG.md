@@ -2,6 +2,31 @@
 
 ## Unreleased - 2026-12-18
 
+### Item level badges match item quality colors
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-19 02:01:09` and still contained
+  only historical pre-fix `blocked` entries from older builds, with no new item
+  level or badge errors. Re-check after `/reload`.
+- **Root cause**: `ItemLevel.GetColor` preferred the upgrade-track color from
+  `C_Item.GetItemUpgradeInfo` over the item's quality color, so a blue Rare item
+  with a green Adventurer track showed a green badge. `GetItemQuality` also
+  trusted a cached/fallback quality before reading the actual item link, which
+  could keep stale colors on reused native buttons.
+- **Fix (`WOW-016`)**: `ItemLevel.GetColor` now always uses the item's quality
+  color (`Data.QualityColor`) for item level text/badges; `GetItemQuality` now
+  resolves the link via `C_Item.GetItemInfo`/`|cnIQ` first and only falls back to
+  cached/button quality when link quality is unavailable. Gear preview item
+  level text also follows item quality now.
+- **Tests & docs**: updated badge/preview regressions to expect purple/blue
+  quality colors and added assertions for blue Rare + green Adventurer track
+  and stale fallback quality overriding. Added `WOW-016` to
+  `docs/v2/WOW_API_NOTES.md`. `python scripts\check_v2.py` passes (64 Lua
+  files) and `lua tests\v2\run.lua` reports 59/59 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-020356.zip`. Use `/reload` in game and verify blue
+  items show blue badges again.
+
 ### Port WaypointUI waypoint marker visuals with authorization
 
 - **Runtime log check**: latest SavedVariables `2026-12-19 01:47:55` still
