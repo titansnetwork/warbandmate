@@ -441,6 +441,10 @@ function FrameMethods:SetVertexColor(r, g, b, a) self.vertexColor = { r, g, b, a
 function FrameMethods:SetGradient(orientation, minColor, maxColor)
     self.gradient = { orientation = orientation, min = minColor, max = maxColor }
 end
+function FrameMethods:SetRotation(rotation)
+    self.rotation = tonumber(rotation) or 0
+    return self
+end
 function FrameMethods:SetTextureSliceMargins(left, top, right, bottom)
     self.sliceMargins = { left, top, right, bottom }
 end

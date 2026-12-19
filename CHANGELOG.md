@@ -2,6 +2,45 @@
 
 ## Unreleased - 2026-12-18
 
+### Self-draw waypoint marker visuals and remove copied static media
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-19 12:22:00` and only contained
+  historical `blocked` entries from `2026-12-18 23:43`, with no new Lua errors.
+- **Removed static asset dependency (`WOW-022`)**: deleted all 35 copied
+  WaypointUI BLP files (4.2 MB `waypoint_atlas.blp`, beam/FX masks, map pin and
+  31 context-icon files) from both host and companion folders. The waypoint
+  companion now carries only `Localization.lua`, `Views.lua`, `Manifest.lua`
+  and its TOC; host `media/` no longer carries any waypoint-only asset.
+- **Self-drawn visuals**:
+  - Beam uses built-in `Interface\Buttons\WHITE8X8` with additive vertical
+    gradients: 50x500 outer glow, 12x500 bright core, and a 26x160 rising pulse
+    band animated over 5 s; geometry remains bottom `-25`, height 500.
+  - Icon frame uses rotated (45 deg) solid `WHITE8X8` textures for the additive
+    glow diamond, accent diamond frame and dark diamond fill, surrounding a
+    17 px built-in WoW atlas icon in its original colors.
+  - Close-range target rectangle is a self-drawn 72x72 frame (faint fill + thin
+    accent border), shown by `RefreshWorldMarker` when distance is <= 30 yards
+    in custom marker mode and hidden in native-arrow mode.
+- **Native original-color icons (`WOW-020`)**: context icon resolution now uses
+  only game atlases without recoloring: `Waypoint-MapPin-Tracked`,
+  `Navigation-Tracked-Icon`, `Quest-In-Progress-Icon-yellow`,
+  `UI-QuestPoi-QuestBangTurnIn`, `worldquest-icon`, `Navigation-Tombstone-Icon`,
+  `Crosshair_Taxi_128`, `ArchBlob`, `VignetteKill`, or POI `atlasName`.
+- **Architecture**: `UI:CreateWorldMarker` remains in host `UI/Components.lua`
+  because project static checks allow raw `CreateFrame` calls only in the host
+  UI library; it now contains no waypoint media paths or copied assets. The
+  temporary companion `Marker.lua` wrapper and parameterized media paths were
+  removed.
+- **Tests**: expanded waypoint regression assertions for `WHITE8X8` gradient
+  draws, rotated diamond frame, built-in atlas original-color icon switching,
+  and close-range target rectangle show/hide. `python scripts\check_v2.py`
+  passes (64 Lua files) and `lua tests\v2\run.lua` reports 59/59 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1` (robocopy `/MIR` also removes
+  stale installed BLP files); backup saved as
+  `backups\AddOns-20261219-124716.zip`. Use `/reload` or restart the client and
+  check the self-drawn beam, diamond icon frame and close-range target frame.
+
 ### Show world marker for supertracked quests, world quests and map pins
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 40 -Full`

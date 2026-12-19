@@ -867,6 +867,7 @@ test("waypoint world marker follows navigation frame and settings", function()
     local oldSuperTrackedSystem = rawget(_G, "__superTrackedSystem")
     local oldWasClampedToScreen = _G.C_Navigation.WasClampedToScreen
     local oldHasValidScreenPosition = _G.C_Navigation.HasValidScreenPosition
+    local oldGetDistance = _G.C_Navigation.GetDistance
     local oldGetSuperTrackedQuestID = rawget(_G.C_SuperTrack, "GetSuperTrackedQuestID")
     local oldGetHighestPrioritySuperTrackingType = rawget(_G.C_SuperTrack, "GetHighestPrioritySuperTrackingType")
     local oldGetSuperTrackedItemName = rawget(_G.C_SuperTrack, "GetSuperTrackedItemName")
@@ -927,11 +928,16 @@ test("waypoint world marker follows navigation frame and settings", function()
         checkEqual(marker.info:GetWidth(), marker.title:GetWidth(), "footer width should match expanded label")
         marker:SetTitle("Marker Target")
         checkEqual(marker.title:GetWidth(), 100, "short marker title should keep minimum footer width")
-        checkEqual(marker.iconImage.texture,
-            "Interface\\AddOns\\WarbandMate\\media\\waypoint_context\\MapPin",
-            "default custom marker icon should use the context MapPin asset")
-        check(marker.iconImage.desaturated == true,
-            "recolorable context icon should be desaturated before tinting")
+        checkEqual(marker.iconImage.atlas, "Waypoint-MapPin-Tracked",
+            "default custom marker icon should use the built-in tracked map pin atlas")
+        check(marker.iconImage.desaturated == false,
+            "built-in context icon should keep its native colors")
+        checkEqual(marker.beamOuter.texture, "Interface\\Buttons\\WHITE8X8",
+            "beam should be self-drawn from WHITE8X8 without copied media")
+        check(marker.beamOuter.gradient ~= nil, "beam should use a vertical self-drawn gradient")
+        check(marker.iconBackground.rotation ~= nil, "diamond icon frame should be a rotated self-drawn square")
+        check(marker.pinpoint ~= nil and marker.pinpoint:IsShown() == false,
+            "close-range target rectangle should hide at long range")
         check(_G.SuperTrackedFrame.shown == false, "native navigation arrow should be hidden by default")
         local current = _G.C_Map.GetUserWaypoint()
         check(type(current) == "table" and current.uiMapID == 1519,
@@ -1020,18 +1026,17 @@ test("waypoint world marker follows navigation frame and settings", function()
             "supertracked world quest should show the custom marker without a saved waypoint")
         checkEqual(marker.title:GetText(), "World Quest Target",
             "supertracked quest should use the native tracked target name")
-        checkEqual(marker.iconImage.texture,
-            "Interface\\AddOns\\WarbandMate\\media\\waypoint_context\\IncompleteImportantQuest",
-            "quest path icon should follow quest classification and active state")
+        checkEqual(marker.iconImage.atlas, "Quest-In-Progress-Icon-yellow",
+            "active quest should use the built-in quest-in-progress path icon")
         check(marker.iconImage.desaturated == false,
-            "quest path icon should keep its native colors")
+            "built-in quest path icon should keep its native colors")
         _G.C_SuperTrack.GetSuperTrackedQuestID = oldGetSuperTrackedQuestID
         _G.C_SuperTrack.GetSuperTrackedItemName = oldGetSuperTrackedItemName
         _G.C_SuperTrack.GetHighestPrioritySuperTrackingType = function()
             return _G.Enum.SuperTrackingType.Corpse
         end
         stub.FireEvent("SUPER_TRACKING_CHANGED")
-        checkEqual(marker.iconImage.atlas, "poi-torghast",
+        checkEqual(marker.iconImage.atlas, "Navigation-Tombstone-Icon",
             "corpse tracking should use the built-in path-type atlas")
         check(marker.iconImage.desaturated == false,
             "built-in path-type atlas should keep its native colors")
@@ -1045,9 +1050,8 @@ test("waypoint world marker follows navigation frame and settings", function()
         _G.C_QuestLog.IsWorldQuest = oldIsWorldQuest
         testDB.data.trackedId = savedTrackedId
         stub.FireEvent("SUPER_TRACKING_CHANGED")
-        checkEqual(marker.iconImage.texture,
-            "Interface\\AddOns\\WarbandMate\\media\\waypoint_context\\MapPin",
-            "context icon should return to MapPin for a user waypoint")
+        checkEqual(marker.iconImage.atlas, "Waypoint-MapPin-Tracked",
+            "context icon should return to the built-in map pin for a user waypoint")
 
         _G.C_Navigation.WasClampedToScreen = function() return true end
         lifecycle:SetFeatureOption(mod, feature, "showBeam", true)
@@ -1066,6 +1070,15 @@ test("waypoint world marker follows navigation frame and settings", function()
         _G.C_Navigation.HasValidScreenPosition = oldHasValidScreenPosition
         stub.FireEvent("SUPER_TRACKING_CHANGED")
         check(marker:IsShown() == true, "valid screen position should restore the custom marker")
+
+        _G.C_Navigation.GetDistance = function() return 20 end
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker.pinpoint:IsShown() == true,
+            "close-range target should show the self-drawn target rectangle")
+        _G.C_Navigation.GetDistance = oldGetDistance
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker.pinpoint:IsShown() == false,
+            "far target should hide the self-drawn target rectangle")
 
         lifecycle:SetFeatureOption(mod, feature, "showWorldMarker", false)
         check(marker:IsShown() == false, "showWorldMarker off should hide custom marker")
@@ -1091,6 +1104,7 @@ test("waypoint world marker follows navigation frame and settings", function()
     rawset(_G, "__superTrackedSystem", oldSuperTrackedSystem)
     _G.C_Navigation.WasClampedToScreen = oldWasClampedToScreen
     _G.C_Navigation.HasValidScreenPosition = oldHasValidScreenPosition
+    _G.C_Navigation.GetDistance = oldGetDistance
     rawset(_G.C_SuperTrack, "GetSuperTrackedQuestID", oldGetSuperTrackedQuestID)
     rawset(_G.C_SuperTrack, "GetHighestPrioritySuperTrackingType", oldGetHighestPrioritySuperTrackingType)
     rawset(_G.C_SuperTrack, "GetSuperTrackedItemName", oldGetSuperTrackedItemName)

@@ -183,3 +183,13 @@ part of a v2 build.
    (or `applyOption`) following the context API.
 4. Add localizations and run `python scripts/check_v2.py` plus
    `lua tests/v2/run.lua`.
+
+## Waypoint visual ownership
+
+- `WarbandMate_Waypoint` keeps business logic/settings in its companion files
+  (`Localization.lua`, `Views.lua`, `Manifest.lua`, TOC) and carries no copied
+  static media assets.
+- World marker drawing stays in the host UI component library
+  (`UI:CreateWorldMarker` in `UI/Components.lua`), which is the only place
+  `check_v2.py` allows raw `CreateFrame` calls. It is self-drawn from built-in
+  `WHITE8X8` gradients, rotated solid textures, and original-color WoW atlases.

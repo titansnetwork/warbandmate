@@ -877,27 +877,15 @@ local function CallNamespaceNumber(namespace, methodName, ...)
     return SafeNumber(value)
 end
 
-local CONTEXT_ICON_PATH = "Interface\\AddOns\\WarbandMate\\media\\waypoint_context\\"
-local QUEST_ICON_SUFFIX = {
-    Important = "Important",
-    Campaign = "Campaign",
-    Legendary = "Legendary",
-    Calling = "Calling",
-    Meta = "Meta",
-    Recurring = "Recurring",
-    Repeatable = "Repeatable",
-    Weekly = "Weekly",
-}
+local DEFAULT_CONTEXT_ATLAS = "Waypoint-MapPin-Tracked"
 
-local function GetQuestContextIconPath(questID)
+local function GetQuestContextIconAtlas(questID)
     questID = SafeNumber(questID)
     if not questID then
         return nil
     end
     local id = math.floor(questID)
-    local classification = CallNamespaceNumber(C_QuestInfoSystem, "GetQuestClassification", id)
-    local questType = CallNamespaceNumber(C_QuestLog, "GetQuestType", id)
-    local isCompleted, isActive, isRepeatable = false, false, false
+    local isCompleted, isActive = false, false
     if C_QuestLog and type(C_QuestLog.ReadyForTurnIn) == "function" then
         local ok, value = pcall(C_QuestLog.ReadyForTurnIn, id)
         isCompleted = ok and not IsSecret(value) and value == true
@@ -906,51 +894,12 @@ local function GetQuestContextIconPath(questID)
         local ok, value = pcall(C_QuestLog.IsOnQuest, id)
         isActive = ok and not IsSecret(value) and value == true
     end
-    if C_QuestLog and type(C_QuestLog.IsRepeatableQuest) == "function" then
-        local ok, value = pcall(C_QuestLog.IsRepeatableQuest, id)
-        isRepeatable = ok and not IsSecret(value) and value == true
+    if isCompleted then
+        return "UI-QuestPoi-QuestBangTurnIn"
+    elseif isActive then
+        return "Quest-In-Progress-Icon-yellow"
     end
-
-    local typeKey
-    if classification ~= nil then
-        if classification == EnumMember("QuestClassification", "Normal") then
-            typeKey = "Default"
-        elseif classification == EnumMember("QuestClassification", "Important") then
-            typeKey = "Important"
-        elseif classification == EnumMember("QuestClassification", "Campaign") then
-            typeKey = "Campaign"
-        elseif classification == EnumMember("QuestClassification", "Legendary") then
-            typeKey = "Legendary"
-        elseif classification == EnumMember("QuestClassification", "Calling") then
-            typeKey = "Calling"
-        elseif classification == EnumMember("QuestClassification", "Meta") then
-            typeKey = "Meta"
-        elseif classification == EnumMember("QuestClassification", "Recurring") then
-            typeKey = "Recurring"
-        elseif classification == EnumMember("QuestClassification", "Weekly") then
-            typeKey = "Weekly"
-        end
-    end
-    if not typeKey and questType ~= nil
-        and questType == EnumMember("QuestTag", "Legendary") then
-        typeKey = "Legendary"
-    elseif not typeKey and questType ~= nil and questType == 107 then
-        typeKey = "Artifact"
-    elseif not typeKey and isRepeatable then
-        typeKey = "Repeatable"
-    end
-
-    local suffix
-    if typeKey == "Default" or typeKey == "Artifact" then
-        suffix = nil
-    elseif typeKey then
-        suffix = QUEST_ICON_SUFFIX[typeKey]
-        if not suffix then
-            return nil
-        end
-    end
-    local statusPrefix = isCompleted and "Complete" or (isActive and "Incomplete" or "Available")
-    return CONTEXT_ICON_PATH .. statusPrefix .. (suffix or "") .. "Quest"
+    return "Navigation-Tracked-Icon"
 end
 
 local function ResolveContextIconSpec()
@@ -980,31 +929,32 @@ local function ResolveContextIconSpec()
             local ok, value = pcall(C_QuestLog.IsWorldQuest, questID)
             worldQuest = ok and not IsSecret(value) and value == true
         end
-        if not worldQuest then
-            local questPath = GetQuestContextIconPath(questID)
-            if questPath then
-                return { kind = "texture", path = questPath, recolor = false }
-            end
+        if worldQuest then
+            return { kind = "atlas", path = "worldquest-icon", recolor = false }
+        end
+        local questAtlas = GetQuestContextIconAtlas(questID)
+        if questAtlas then
+            return { kind = "atlas", path = questAtlas, recolor = false }
         end
     end
 
     if pinType ~= nil and pinType == EnumMember("SuperTrackingType", "Corpse") then
-        return { kind = "atlas", path = "poi-torghast", recolor = false }
+        return { kind = "atlas", path = "Navigation-Tombstone-Icon", recolor = false }
     elseif poiType ~= nil and poiType == EnumMember("SuperTrackingMapPinType", "TaxiNode") then
         return { kind = "atlas", path = "Crosshair_Taxi_128", recolor = false }
     elseif poiInfo and type(poiInfo.atlasName) == "string" and poiInfo.atlasName ~= "" then
         return { kind = "atlas", path = poiInfo.atlasName, recolor = false }
     elseif pinType ~= nil and (pinType == EnumMember("SuperTrackingType", "UserWaypoint")
         or pinType == EnumMember("SuperTrackingType", "Content")) then
-        return { kind = "texture", path = CONTEXT_ICON_PATH .. "MapPin", recolor = true }
+        return { kind = "atlas", path = DEFAULT_CONTEXT_ATLAS, recolor = false }
     elseif poiType ~= nil and poiType == EnumMember("SuperTrackingMapPinType", "DigSite") then
         return { kind = "atlas", path = "ArchBlob", recolor = false }
     elseif poiType ~= nil and poiType == EnumMember("SuperTrackingMapPinType", "QuestOffer") then
-        return { kind = "texture", path = CONTEXT_ICON_PATH .. "AvailableQuest", recolor = false }
+        return { kind = "atlas", path = DEFAULT_CONTEXT_ATLAS, recolor = false }
     elseif vignetteID ~= nil then
-        return { kind = "texture", path = CONTEXT_ICON_PATH .. "VignetteElite", recolor = true }
+        return { kind = "atlas", path = "VignetteKill", recolor = false }
     end
-    return { kind = "texture", path = CONTEXT_ICON_PATH .. "MapPin", recolor = true }
+    return { kind = "atlas", path = DEFAULT_CONTEXT_ATLAS, recolor = false }
 end
 
 local function GetSuperTrackedTitle()
@@ -1140,7 +1090,7 @@ local function RefreshWorldMarker(ctx)
         applied.nativeMode = nativeVisible
         applied.nativeFrame = nativeFrame
     end
-    -- Keep the beam geometry identical in both modes (WaypointUI's -25 bottom
+    -- Keep the beam geometry identical in both modes (constant -25 bottom
     -- offset and 500 px height). When the native arrow is visible, hide the
     -- duplicate custom icon/info and push the beam under the native arrow so
     -- its path-type icon always renders in front.
@@ -1171,6 +1121,11 @@ local function RefreshWorldMarker(ctx)
         frame:SetDistance(string.format(L.WM_WP_DISTANCE_FMT, math.floor(distance + 0.5)))
     else
         frame:SetDistance("")
+    end
+    local showPinpoint = (not nativeVisible) and distance ~= nil and distance >= 0 and distance <= 30
+    if applied.showPinpoint ~= showPinpoint then
+        frame:SetPinpointShown(showPinpoint)
+        applied.showPinpoint = showPinpoint
     end
     if type(frame.IsShown) == "function" then
         local okShown, shown = pcall(frame.IsShown, frame)
