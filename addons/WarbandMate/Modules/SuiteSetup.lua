@@ -65,9 +65,9 @@ end
 local minimapButton
 local minimapEventsRegistered = false
 local DEFAULT_MINIMAP_ANGLE = 45
--- Small outward offset keeps the circular button disc comfortably overlapping
--- the minimap rim instead of floating mostly outside it.
-local MINIMAP_EDGE_OFFSET = 2
+-- Center the circular button exactly on the minimap rim line so the visible
+-- disc is split evenly inside/outside the border.
+local MINIMAP_EDGE_OFFSET = 0
 
 local function GetMinimapRadius()
     if not Minimap then

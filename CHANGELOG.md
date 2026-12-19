@@ -2,6 +2,29 @@
 
 ## Unreleased - 2026-12-19
 
+### Center portrait medallion in native mask and minimap button on rim line
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 6 -Full`;
+  SavedVariables was `2026-12-19 14:47:52` with only the previously triaged
+  historical `blocked` entries and no new Lua errors.
+- **Root cause**: the icon textures themselves are pixel-centered, but the
+  native 58 px `CircleMask` in `PortraitFrameTemplate` is shifted 2 px upward
+  inside the 62 px portrait texture (`0..58` vs `0..62`), so a symmetric crop
+  showed the medallion 2 px low; `SuiteSetup` still used a 2 px outward
+  `MINIMAP_EDGE_OFFSET`, so the minimap button center sat 2 px outside the rim
+  instead of directly on the border line.
+- **Fixes**: portrait texture coordinates now use `0.08..0.92` horizontally
+  and `0.1071..0.9471` vertically (shifted by `2/62*0.84 = 0.0271` in texture
+  space) to align the gold ring concentrically with the circular mask;
+  `MINIMAP_EDGE_OFFSET` changed from `2` to `0` so the minimap button center
+  sits exactly on the minimap rim. Updated tests and docs
+  (`COMPONENTS.md`, `WOW_API_NOTES.md` `WOW-029`).
+- **Verification**: clean HEAD tests pass 64 Lua static checks and 62/62
+  runtime tests; deployment mirrored from clean staging via `tools\deploy.ps1`
+  (excluding unrelated working-tree edits); backup saved as
+  `backups\AddOns-20261219-145558.zip`. Use `/reload` to verify both icons are
+  centered.
+
 ### Replace star-shaped waypoint effects with smooth spire/glow textures
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 8 -Full`

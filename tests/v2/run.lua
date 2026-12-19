@@ -621,9 +621,10 @@ test("window opens first module and switches to settings", function()
     checkEqual(UI.frame.Portrait.texture, "Interface\\AddOns\\WarbandMate\\media\\icon.tga",
         "window portrait should use the main icon texture")
     local pLeft, pRight, pTop, pBottom = UI.frame.Portrait:GetTexCoord()
-    check(math.abs(pLeft - 0.08) < 0.0001 and math.abs(pRight - 0.92) < 0.0001
-        and math.abs(pTop - 0.08) < 0.0001 and math.abs(pBottom - 0.92) < 0.0001,
-        "window portrait icon should crop transparent margins to fill the 62px mask")
+    check(math.abs(pLeft - 0.08) < 0.0001 and math.abs(pRight - 0.92) < 0.0001,
+        "window portrait horizontal crop should fill the circular mask")
+    check(math.abs(pTop - 0.1071) < 0.0001 and math.abs(pBottom - 0.9471) < 0.0001,
+        "window portrait vertical crop should compensate for the 2px mask offset")
 
     local target = registry:GetModule("suitesettings")
     if not target or not target.hasSettings then
@@ -4222,6 +4223,8 @@ test("minimap button is round, movable and persists angle", function()
     local distance = math.sqrt(x * x + y * y)
     local buttonRadius = 16
     local overlap = buttonRadius - (distance - rimRadius)
+    check(math.abs(distance - rimRadius) < 0.01,
+        "minimap button center should sit exactly on the minimap rim line")
     check(distance < rimRadius + 10,
         "minimap button should sit closer to the rim than the old outer offset")
     check(overlap >= 10,

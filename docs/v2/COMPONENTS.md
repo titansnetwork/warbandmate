@@ -28,18 +28,21 @@ bottom category tab strip (`PanelTabButtonTemplate` in `UI/Window.lua`),
 never for small control details. `UI:CreateMinimapButton` provides the native
 circular minimap button (24 px minimap background, 18 px circularly masked icon,
 50 px tracking-border overlay). `SuiteSetup` positions it around the minimap
-rim with a small 2 px outward offset (draggable, persisted
-`settings.minimapAngle`, default 45° upper-right) so the button disc overlaps the
-minimap border substantially instead of floating mostly outside it, and handles
-square minimaps and display/scale changes. The shared add-on icon
+rim with `MINIMAP_EDGE_OFFSET = 0` (draggable, persisted
+`settings.minimapAngle`, default 45° upper-right) so the button center sits
+exactly on the minimap rim line and the disc overlaps inside/outside evenly,
+and handles square minimaps and display/scale changes. The shared add-on icon
 (`addons/WarbandMate/media/icon.tga`, 128×128 32-bit TGA with transparency) is a
 flat warm-charcoal medallion: a 100 px solid gold circle (6.5 px rim) overlapping
 an 84×84 px gold square block so only four small right-angle corners peek out,
 with no divider line at the merge; the gold `WM` serif monogram is fitted to
 78×36 px fully inside the 87 px dark interior so it stays legible at 18 px in
 the minimap button and circular window portrait. The window portrait crops the
-shared icon to `0.08..0.92` via the portrait texture so the gold medallion fills
-the native 62 px circular mask without a transparent rim. The minimap button
+shared icon horizontally to `0.08..0.92` and vertically to `0.1071..0.9471`:
+`PortraitFrameTemplate`'s 58 px `CircleMask` is offset 2 px upward inside the
+62 px portrait texture (0..58 vs 0..62), so the crop shifts by
+`2 / 62 * 0.84 = 0.0271` in texture space to center the medallion exactly in
+the visible circle. The minimap button
 uses a dedicated `addons/WarbandMate/media/icon_minimap.tga` (64×64 32-bit TGA,
 circled gold rim, warm-charcoal interior and bolder 46×28 px `WM`) with full
 `0..1` texture coordinates (`iconTexCoord = { 0, 1, 0, 1 }`) so it stays crisp
