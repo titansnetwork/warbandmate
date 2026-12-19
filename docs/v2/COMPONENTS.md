@@ -26,9 +26,9 @@ shells manually. Native templates are allowed only for large window shells
 (`PortraitFrameTemplate`, `BasicFrameTemplateWithInset`) and the outer frame's
 bottom category tab strip (`PanelTabButtonTemplate` in `UI/Window.lua`),
 never for small control details. `UI:CreateMinimapButton` provides the native
-circular minimap button (24 px minimap background, 18 px circularly masked icon,
-50 px tracking-border overlay). `SuiteSetup` positions it around the minimap
-rim with `MINIMAP_EDGE_OFFSET = 0` (draggable, persisted
+circular minimap button (24 px minimap background, 18 px default circularly
+masked icon, 50 px tracking-border overlay). `SuiteSetup` positions it around
+the minimap rim with `MINIMAP_EDGE_OFFSET = 0` (draggable, persisted
 `settings.minimapAngle`, default 45° upper-right) so the button center sits
 exactly on the minimap rim line and the disc overlaps inside/outside evenly,
 and handles square minimaps and display/scale changes. The shared add-on icon
@@ -36,18 +36,20 @@ and handles square minimaps and display/scale changes. The shared add-on icon
 flat warm-charcoal medallion: a 100 px solid gold circle (6.5 px rim) overlapping
 an 84×84 px gold square block so only four small right-angle corners peek out,
 with no divider line at the merge; the gold `WM` serif monogram is fitted to
-78×36 px fully inside the 87 px dark interior so it stays legible at 18 px in
-the minimap button and circular window portrait. The window portrait crops the
-shared icon horizontally to `0.08..0.92` and vertically to `0.1071..0.9471`:
-`PortraitFrameTemplate`'s 58 px `CircleMask` is offset 2 px upward inside the
-62 px portrait texture (0..58 vs 0..62), so the crop shifts by
-`2 / 62 * 0.84 = 0.0271` in texture space to center the medallion exactly in
-the visible circle. The minimap button
-uses a dedicated `addons/WarbandMate/media/icon_minimap.tga` (64×64 32-bit TGA,
-circled gold rim, warm-charcoal interior and bolder 46×28 px `WM`) with full
-`0..1` texture coordinates (`iconTexCoord = { 0, 1, 0, 1 }`) so it stays crisp
-when downscaled into the 18 px circular-masked button instead of aliasing the
-larger detailed asset. Do not hard-code colors/fonts/
+78×36 px inside the 87 px dark interior. Circular contexts use dedicated
+pre-composed assets so the **complete emblem** (circle plus four corner tabs)
+stays visible inside the circle:
+- `addons/WarbandMate/media/icon_portrait.tga` (128×128 32-bit TGA): the complete
+  emblem scaled to 0.88 and centered at y=59.871 (native 58 px `CircleMask`
+  inside the 62 px portrait texture is shifted 2 px upward), leaving about 3.7 px
+  margin inside the portrait circle; `UI/Window.lua` samples it with full
+  `0..1` texture coordinates.
+- `addons/WarbandMate/media/icon_minimap.tga` (64×64 32-bit TGA): complete
+  emblem with 27 px gold circle rim, 22 px warm-charcoal interior, 42.7 px
+  square block whose corners reach radius 30.2 px, and bold 37×23 px `WM`;
+  `SuiteSetup` uses it at `iconSize = 22` with `iconTexCoord = { 0, 1, 0, 1 }`
+  so the whole badge including corner tabs stays inside the circular mask while
+  remaining legible. Do not hard-code colors/fonts/
 sizes or create raw `CreateFrame`/`CreateFontString` in module or companion code.
 Rounded mask assets live under `addons/WarbandMate/media/ui_round_*.tga`.
 

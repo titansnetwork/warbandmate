@@ -2,6 +2,34 @@
 
 ## Unreleased - 2026-12-19
 
+### Show complete emblem inside portrait and minimap circles
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 5 -Full`;
+  SavedVariables was `2026-12-19 15:00:43` with only the previously triaged
+  historical `blocked` entries and no new Lua errors.
+- **Complete emblem in circular contexts**: replaced the cropped portrait view
+  and circle-only minimap icon with dedicated pre-composed assets so the full
+  emblem (gold circle plus four square corner tabs) is visible inside both
+  circles.
+  - `addons/WarbandMate/media/icon_portrait.tga` (128?128 32-bit TGA): complete
+    emblem scaled to 0.88 and centered at y=59.871 to compensate for the native
+    58 px `CircleMask` sitting 2 px above the 62 px portrait texture center;
+    leaves ~3.7 px margin inside the portrait circle. `UI/Window.lua` switches
+    to this asset with full `0..1` sampling instead of cropping `icon.tga`.
+  - `addons/WarbandMate/media/icon_minimap.tga` (64?64 32-bit TGA): rebuilt with
+    the complete emblem (27 px gold circle rim, 22 px warm-charcoal interior,
+    42.7 px square block exposing four corner tabs at radius 30.2 px, bold 37?23
+    px `WM`). `SuiteSetup` raises minimap `iconSize` from 18 to 22 with full
+    `0..1` texture coordinates so the complete badge fits inside the circular
+    mask and stays legible.
+- **Tests/docs**: updated portrait/minimap regressions, `COMPONENTS.md` and
+  `WOW_API_NOTES.md` (`WOW-034`). Clean HEAD check passes 64 Lua static checks
+  and 62/62 runtime tests.
+- **Deployment**: mirrored from clean HEAD+changes staging via
+  `tools\deploy.ps1` (excluding unrelated working-tree edits); backup saved as
+  `backups\AddOns-20261219-150900.zip`. Use `/reload` to verify the full emblem
+  appears centered inside both circles.
+
 ### Center portrait medallion in native mask and minimap button on rim line
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 6 -Full`;

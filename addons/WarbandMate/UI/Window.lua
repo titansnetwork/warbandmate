@@ -300,7 +300,7 @@ function UI:EnsureFrame()
     if frame.SetTitle then
         pcall(frame.SetTitle, frame, "WarbandMate")
     end
-    local portraitAsset = "Interface\\AddOns\\WarbandMate\\media\\icon.tga"
+    local portraitAsset = "Interface\\AddOns\\WarbandMate\\media\\icon_portrait.tga"
     if frame.SetPortraitToAsset then
         pcall(frame.SetPortraitToAsset, frame, portraitAsset)
     elseif frame.Portrait and frame.Portrait.SetTexture then
@@ -308,10 +308,10 @@ function UI:EnsureFrame()
     elseif frame.portrait and frame.portrait.SetTexture then
         pcall(frame.portrait.SetTexture, frame.portrait, portraitAsset)
     end
-    -- Native CircleMask spans 0..58 px inside the 62 px portrait texture, so
-    -- its center is 2 px above the texture center. Crop horizontally 8..92% to
-    -- fill the 58 px mask, and shift the vertical crop by 2/62 * 0.84 = 0.0271
-    -- in texture space so the medallion sits exactly centered in the mask.
+    -- icon_portrait.tga already contains the complete emblem scaled and shifted
+    -- upward to sit concentrically inside the native 58px CircleMask (which is
+    -- offset 2px above the 62px portrait texture center), with a safe margin
+    -- around the four corner tabs. Use full 0..1 texture sampling.
     local portrait = nil
     if type(frame.GetPortrait) == "function" then
         local ok, value = pcall(frame.GetPortrait, frame)
@@ -321,9 +321,9 @@ function UI:EnsureFrame()
     end
     portrait = portrait or frame.Portrait or frame.portrait
     if portrait and portrait.SetTexCoord then
-        pcall(portrait.SetTexCoord, portrait, 0.08, 0.92, 0.1071, 0.9471)
+        pcall(portrait.SetTexCoord, portrait, 0, 1, 0, 1)
     elseif type(frame.SetPortraitTexCoord) == "function" then
-        pcall(frame.SetPortraitTexCoord, frame, 0.08, 0.92, 0.1071, 0.9471)
+        pcall(frame.SetPortraitTexCoord, frame, 0, 1, 0, 1)
     end
     local close = frame.CloseButton or _G["WarbandMateFrameCloseButton"]
     if close and close.SetScript then

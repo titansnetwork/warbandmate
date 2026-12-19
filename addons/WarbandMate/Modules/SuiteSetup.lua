@@ -213,7 +213,7 @@ function SuiteSetup:EnsureMinimapButton()
     local button = UI:CreateMinimapButton(Minimap, {
         name = "WarbandMateMinimapButton",
         size = 32,
-        iconSize = 18,
+        iconSize = 22,
         backgroundSize = 24,
         borderSize = 50,
         icon = "Interface\\AddOns\\WarbandMate\\media\\icon_minimap.tga",
