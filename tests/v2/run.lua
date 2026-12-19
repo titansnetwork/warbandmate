@@ -921,6 +921,9 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(_G.SuperTrackedFrame.shown == true, "native navigation arrow should restore when option is off")
         check(marker.icon:IsShown() == false and marker.glow:IsShown() == false,
             "custom icon/glow should hide while a visible native arrow is used")
+        local beamPoint, _, _, _, beamY = marker.beam:GetPoint(1)
+        checkEqual(beamPoint, "BOTTOM", "native-arrow beam anchor point")
+        checkEqual(beamY, 24, "native-arrow beam should start above the icon")
         check(marker.beam:IsShown() == false and marker.pulse:IsShown() == false,
             "beam layers should obey showBeam option")
 
@@ -928,6 +931,9 @@ test("waypoint world marker follows navigation frame and settings", function()
         stub.FireEvent("SUPER_TRACKING_CHANGED")
         check(marker.icon:IsShown() == true,
             "custom icon should appear when native arrow is visually invisible")
+        local customBeamPoint, _, _, _, customBeamY = marker.beam:GetPoint(1)
+        checkEqual(customBeamPoint, "BOTTOM", "custom marker beam anchor point")
+        checkEqual(customBeamY, -25, "custom marker beam should use WaypointUI offset")
         _G.SuperTrackedFrame.alpha = 1
         lifecycle:SetFeatureOption(mod, feature, "showBeam", true)
         stub.FireEvent("SUPER_TRACKING_CHANGED")
@@ -5058,6 +5064,15 @@ test("item level badges cover character slots, native item buttons and host item
     local slotPosition = FindOption(slotFeature, "position")
     check(slotPosition ~= nil and slotPosition.type == "select", "slot overlay position select missing")
     checkEqual(slotPosition.default, "topCenter", "slot overlay default position")
+    for _, feature in ipairs({ itemFeature, slotFeature }) do
+        local fontSizeOption = FindOption(feature, "fontSize")
+        check(fontSizeOption ~= nil and fontSizeOption.type == "slider",
+            "item level badge fontSize slider missing: " .. feature.id)
+        checkEqual(fontSizeOption.default, 13, "badge fontSize default: " .. feature.id)
+        checkEqual(fontSizeOption.min, 8, "badge fontSize min: " .. feature.id)
+        checkEqual(fontSizeOption.max, 20, "badge fontSize max: " .. feature.id)
+        checkEqual(fontSizeOption.step, 1, "badge fontSize step: " .. feature.id)
+    end
     for _, key in ipairs({ "showBags", "showBank", "showMerchant", "showAuction", "showOther", "showFlyout" }) do
         local option = FindOption(itemFeature, key)
         check(option ~= nil and option.default == true, "item overlay category option missing: " .. key)
@@ -5089,12 +5104,14 @@ test("item level badges cover character slots, native item buttons and host item
     local wasItemEnabled = module.settings.enabled["gearlv.itemOverlay"] == true
     local wasSlotEnabled = module.settings.enabled["gearlv.slotOverlay"] == true
     local oldItemOptions = {}
-    for _, key in ipairs({ "position", "showBags" }) do
+    for _, key in ipairs({ "position", "showBags", "fontSize" }) do
         oldItemOptions[key] = module.settings.options["gearlv.itemOverlay"]
             and module.settings.options["gearlv.itemOverlay"][key]
     end
     local oldSlotPosition = module.settings.options["gearlv.slotOverlay"]
         and module.settings.options["gearlv.slotOverlay"].position
+    local oldSlotFontSize = module.settings.options["gearlv.slotOverlay"]
+        and module.settings.options["gearlv.slotOverlay"].fontSize
     local lifecycle = ns.Lifecycle
 
     local links = {
@@ -5206,7 +5223,7 @@ test("item level badges cover character slots, native item buttons and host item
         checkEqual(x, 0, "native item badge default x")
         checkEqual(y, -3, "native item badge default top inset")
         local _, fontSize, flags = label:GetFont()
-        checkEqual(fontSize, 11, "native item badge font size")
+        checkEqual(fontSize, 13, "native item badge default font size")
         checkEqual(flags, "OUTLINE", "native item badge outline")
         local r, g, b = label:GetTextColor()
         check(math.abs(r - 0.72) < 0.001 and math.abs(g - 0.38) < 0.001
@@ -5217,9 +5234,20 @@ test("item level badges cover character slots, native item buttons and host item
         check(customLabel ~= nil and customLabel:IsShown(), "host item button badge missing")
         checkEqual(customLabel:GetText(), "610", "host item button badge text")
         local _, compactSize = customLabel:GetFont()
-        checkEqual(compactSize, 9, "compact host item badge font size")
+        checkEqual(compactSize, 11, "compact host item badge default font size")
         check(ItemLevel.GetCustomLabel(customNonEquip) == nil,
             "non-equippable host item must not show item level")
+
+        check(lifecycle:SetFeatureOption(module, itemFeature, "fontSize", 16) == true,
+            "item badge font size update failed")
+        label = ItemLevel.GetNativeLabel(nativeButton)
+        local _, resizedNativeSize = label:GetFont()
+        checkEqual(resizedNativeSize, 16, "native item badge font size follows option")
+        customLabel = ItemLevel.GetCustomLabel(customButton)
+        local _, resizedCompactSize = customLabel:GetFont()
+        checkEqual(resizedCompactSize, 14, "compact host badge font size scales with option")
+        check(lifecycle:SetFeatureOption(module, itemFeature, "fontSize", 13) == true,
+            "item badge font size restore failed")
 
         check(lifecycle:SetFeatureOption(module, itemFeature, "position", "topRight") == true,
             "item overlay position update failed")
@@ -5285,7 +5313,7 @@ test("item level badges cover character slots, native item buttons and host item
         local slotLabel = FindSlotLabel()
         check(slotLabel ~= nil and slotLabel:IsShown(), "character slot item level badge missing")
         local _, slotFontSize, slotFlags = slotLabel:GetFont()
-        checkEqual(slotFontSize, 11, "character slot badge font size")
+        checkEqual(slotFontSize, 13, "character slot badge default font size")
         checkEqual(slotFlags, "OUTLINE", "character slot badge outline")
         local slotPoint, _, _, slotX, slotY = slotLabel:GetPoint(1)
         checkEqual(slotPoint, "TOP", "character slot badge default point")
@@ -5294,6 +5322,14 @@ test("item level badges cover character slots, native item buttons and host item
         local slotR, slotG, slotB = slotLabel:GetTextColor()
         check(math.abs(slotR - 0.72) < 0.001 and math.abs(slotG - 0.38) < 0.001
             and math.abs(slotB - 0.95) < 0.001, "character slot badge should use item quality color")
+        check(lifecycle:SetFeatureOption(module, slotFeature, "fontSize", 18) == true,
+            "slot overlay font size update failed")
+        slotLabel = FindSlotLabel()
+        local _, slotResizedSize = slotLabel:GetFont()
+        checkEqual(slotResizedSize, 18, "character slot badge font size follows option")
+        check(lifecycle:SetFeatureOption(module, slotFeature, "fontSize", 13) == true,
+            "slot overlay font size restore failed")
+        slotLabel = FindSlotLabel()
         check(lifecycle:SetFeatureOption(module, slotFeature, "position", "topLeft") == true,
             "slot overlay position update failed")
         slotLabel = FindSlotLabel()
@@ -5342,6 +5378,8 @@ test("item level badges cover character slots, native item buttons and host item
         else
             lifecycle:SetFeatureOption(module, itemFeature, "showBags", true)
         end
+        lifecycle:SetFeatureOption(module, itemFeature, "fontSize",
+            oldItemOptions.fontSize ~= nil and oldItemOptions.fontSize or 13)
     end
     if slotFeature then
         lifecycle:SetFeatureEnabled("gearlv", "gearlv.slotOverlay", wasSlotEnabled)
@@ -5350,6 +5388,8 @@ test("item level badges cover character slots, native item buttons and host item
         else
             lifecycle:SetFeatureOption(module, slotFeature, "position", "topCenter")
         end
+        lifecycle:SetFeatureOption(module, slotFeature, "fontSize",
+            oldSlotFontSize ~= nil and oldSlotFontSize or 13)
     end
     stub.FlushTimers()
     if not ok then

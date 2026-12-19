@@ -2,6 +2,34 @@
 
 ## Unreleased - 2026-12-18
 
+### Configurable item level badge font size and waypoint beam/icon layering fix
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-19 02:04:42` and still contained only
+  historical pre-fix `blocked` entries from older builds, with no new badge or
+  waypoint errors. Re-check after `/reload`.
+- **Item level badge font size**: added a `fontSize` slider (range 8–20, step 1,
+  default 13 — a medium-small size instead of the old 11) to both
+  `gearlv.slotOverlay` and `gearlv.itemOverlay`. Defaults in `UI/Style.lua`
+  changed to normal 13, compact 11, tiny 10 with a minimum of 8; compact/tiny
+  host item badges scale with the base option and all badges update live via
+  `UpdateBadge` / `ApplyBadgeStyle`.
+- **Waypoint icon occlusion (`WOW-017`)**: when `hideNativeArrow` is off and a
+  visible native `SuperTrackedFrame` arrow is used, only the beam remains; the
+  beam is now re-anchored with bottom at center `+24` so it emerges above the
+  native path-type icon instead of covering it. Custom marker mode (native
+  hidden/invisible or custom icon shown) restores WaypointUI's `-25` beam
+  anchor. Also ensured setup is current: item level colors follow item quality
+  and waypoint marker uses the ported WaypointUI visuals.
+- **Tests**: extended the badge regression with option defaults, slider range,
+  live native/compact/slot font size updates; extended waypoint regression with
+  native-visible beam Y=24 and custom-marker beam Y=-25 assertions.
+  `python scripts\check_v2.py` passes (64 Lua files) and
+  `lua tests\v2\run.lua` reports 59/59 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-020953.zip`. Use `/reload` in game and check both
+  badge font size and waypoint icon/beam layering.
+
 ### Item level badges match item quality colors
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

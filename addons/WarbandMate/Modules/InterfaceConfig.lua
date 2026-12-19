@@ -1168,7 +1168,7 @@ AddSlotFrameDefs("Character")
 AddSlotFrameDefs("Inspect")
 
 local slotOverlayRefreshHook = nil
-local slotOverlayOptions = { position = "topCenter" }
+local slotOverlayOptions = { position = "topCenter", fontSize = 13 }
 
 local function GetSlotOverlayUnit(prefix)
     if prefix == "Character" then
@@ -1210,6 +1210,7 @@ local function UpdateSlotOverlays(options)
                     if UI.ItemLevel.UpdateBadge then
                         pcall(UI.ItemLevel.UpdateBadge, text, button, level, link, nil, {
                             position = position,
+                            fontSize = options.fontSize,
                         })
                     else
                         pcall(text.SetText, text, tostring(math.floor(level + 0.5)))
@@ -1235,6 +1236,7 @@ local function SyncItemOverlay(ctx)
     UI.ItemLevel.ConfigureOverlay({
         enabled = true,
         position = ctx:GetOption("position") or "topCenter",
+        fontSize = ToNumber(ctx:GetOption("fontSize")) or 13,
         showBags = ctx:GetOption("showBags") ~= false,
         showBank = ctx:GetOption("showBank") ~= false,
         showMerchant = ctx:GetOption("showMerchant") ~= false,
@@ -2913,6 +2915,24 @@ WarbandMateAPI:DefineModule({
     },
 })
 
+local function BadgeFontSizeOption()
+    return {
+        key = "fontSize",
+        type = "slider",
+        default = 13,
+        min = 8,
+        max = 20,
+        step = 1,
+        name = T("Badge font size", "角标字体大小"),
+        description = T("Item level badge font size. Default 13 is a medium-small value; compact item icons scale down automatically.",
+            "物品等级角标的字体大小；默认 13 为中间偏小值，小图标会自动缩小。"),
+        formatter = function(value)
+            return string.format("%d", math.floor((tonumber(value) or 13) + 0.5))
+        end,
+        keywords = { "font", "size", "badge", "ilvl", "字体", "大小", "角标" },
+    }
+end
+
 -- Module: gearlv --------------------------------------------------------------
 WarbandMateAPI:DefineModule({
     id = "gearlv",
@@ -3096,8 +3116,8 @@ WarbandMateAPI:DefineModule({
         {
             id = "gearlv.slotOverlay",
             name = T("Item level on character slots", "角色栏位显示物品等级"),
-            description = T("Displays each equipped item's item level on character and inspect slots, colored by item level tier with a configurable top position.",
-                "在角色与观察装备栏位上显示物品等级，按物品等级档位着色，并可设置顶部显示位置。"),
+            description = T("Displays each equipped item's item level on character and inspect slots, colored by item quality with configurable top position and font size.",
+                "在角色与观察装备栏位上显示物品等级，按物品品质着色，并可设置顶部显示位置。"),
             group = T("Gear", "装备"),
             order = 20,
             default = false,
@@ -3116,11 +3136,13 @@ WarbandMateAPI:DefineModule({
                     },
                     keywords = { "position", "corner", "位置", "左上", "上中", "右上" },
                 },
+                BadgeFontSizeOption(),
             },
             activate = function(ctx)
                 local active = true
                 slotOverlayOptions = {
                     position = ctx:GetOption("position") or "topCenter",
+                    fontSize = ToNumber(ctx:GetOption("fontSize")) or 13,
                 }
                 local function Refresh()
                     if not active then
@@ -3177,6 +3199,8 @@ WarbandMateAPI:DefineModule({
             applyOption = function(ctx, key, value)
                 if key == "position" then
                     slotOverlayOptions.position = type(value) == "string" and value or "topCenter"
+                elseif key == "fontSize" then
+                    slotOverlayOptions.fontSize = ToNumber(value) or 13
                 end
                 if slotOverlayRefreshHook then
                     slotOverlayRefreshHook()
@@ -3186,8 +3210,8 @@ WarbandMateAPI:DefineModule({
         {
             id = "gearlv.itemOverlay",
             name = T("Item level on item icons", "物品图标显示物品等级"),
-            description = T("Displays item levels on equippable items in bags, banks, merchants, auction house, mail, guild bank, vault, equipment flyouts and WarbandMate item lists, colored by item level tier.",
-                "在背包、银行、战团银行、商人、拍卖行、邮件、公会银行、宝库、装备选择弹窗以及 WarbandMate 物品列表中为装备物品显示物品等级，并按物品等级档位着色。"),
+            description = T("Displays item levels on equippable items in bags, banks, merchants, auction house, mail, guild bank, vault, equipment flyouts and WarbandMate item lists, colored by item quality.",
+                "在背包、银行、战团银行、商人、拍卖行、邮件、公会银行、宝库、装备选择弹窗以及 WarbandMate 物品列表中为装备物品显示物品等级，并按物品品质着色。"),
             group = T("Gear", "装备"),
             order = 30,
             default = false,
@@ -3258,6 +3282,7 @@ WarbandMateAPI:DefineModule({
                         "在装备选择弹窗的候选装备上显示物品等级。"),
                     keywords = { "flyout", "equipment", "装备选择", "弹窗" },
                 },
+                BadgeFontSizeOption(),
             },
             activate = function(ctx)
                 local active = true

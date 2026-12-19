@@ -124,9 +124,11 @@ tinted with the `waypoint` style token.
 - **Methods**: `SetTitle(text)`, `SetDistance(text)`, `SetBeamShown(shown)`,
   `SetIconShown(shown)`, `SetInfoShown(shown)`, `AnchorTo(region)` (re-anchors
   center to a navigation region or hides when nil), `SetMarkerScale(0.5..2)`,
-  `SetMarkerAlpha(0.2..1)`. `OnShow` replays the WaypointUI intro fade/mask
-  scale/icon pop animation; `OnUpdate` moves the beam FX mask from -250 to 500
-  over 5 s.
+  `SetMarkerAlpha(0.2..1)`. `SetIconShown(false)` (native arrow visible mode)
+  moves the beam bottom to center `+24` so the beam never covers the native
+  path-type icon; showing the custom icon restores the WaypointUI `-25` offset.
+  `OnShow` replays the WaypointUI intro fade/mask scale/icon pop animation;
+  `OnUpdate` moves the beam FX mask from -250 to 500 over 5 s.
 
 ## Content component: `UI:CreateColorCell(parent, opts)`
 

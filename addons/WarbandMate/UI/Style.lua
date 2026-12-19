@@ -152,9 +152,10 @@ UI.Style = {
     -- digits inside the icon border; only top positions are supported so the
     -- bottom stack count stays clear.
     itemLevelBadge = {
-        fontSize = 11,
-        compactFontSize = 9,
-        tinyFontSize = 8,
+        fontSize = 13,
+        compactFontSize = 11,
+        tinyFontSize = 10,
+        minFontSize = 8,
         flags = "OUTLINE",
         insetX = 3,
         insetTop = 3,

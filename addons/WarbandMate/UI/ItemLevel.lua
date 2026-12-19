@@ -474,7 +474,7 @@ end
 
 -- Badge rendering -------------------------------------------------------------
 
-local function ApplyBadgeStyle(label, compact, tiny)
+local function ApplyBadgeStyle(label, compact, tiny, baseFontSize)
     if not label then
         return
     end
@@ -483,13 +483,20 @@ local function ApplyBadgeStyle(label, compact, tiny)
     if UI.StyleOutlinedText then
         pcall(UI.StyleOutlinedText, UI, label, kind, style.flags or "OUTLINE")
     end
-    local size
+    local base = tonumber(baseFontSize) or tonumber(style.fontSize) or 13
+    if base < 6 then
+        base = 6
+    elseif base > 24 then
+        base = 24
+    end
+    local size = base
+    local minSize = tonumber(style.minFontSize) or 8
     if tiny then
-        size = style.tinyFontSize or 8
+        local offset = (tonumber(style.tinyFontSize) or 10) - (tonumber(style.fontSize) or 13)
+        size = math.max(minSize, base + offset)
     elseif compact then
-        size = style.compactFontSize or 9
-    else
-        size = style.fontSize or 11
+        local offset = (tonumber(style.compactFontSize) or 11) - (tonumber(style.fontSize) or 13)
+        size = math.max(minSize, base + offset)
     end
     if label.SetFont and label.GetFont then
         local ok, path, _, _ = pcall(label.GetFont, label)
@@ -524,7 +531,7 @@ function ItemLevel.CreateBadge(target, opts)
     if not ok or not label then
         return nil
     end
-    ApplyBadgeStyle(label, opts.compact, opts.tiny)
+    ApplyBadgeStyle(label, opts.compact, opts.tiny, opts.fontSize)
     if label.Hide then
         pcall(label.Hide, label)
     end
@@ -583,6 +590,7 @@ function ItemLevel.UpdateBadge(label, target, level, itemLink, quality, opts)
         return false
     end
     opts = opts or {}
+    ApplyBadgeStyle(label, opts.compact, opts.tiny, opts.fontSize)
     ItemLevel.SetBadgePosition(label, target, opts.position or "topCenter", opts.compact)
     local rounded = RoundLevel(level)
     if not rounded then
@@ -652,6 +660,7 @@ local function UpdateCustomButton(button)
         ItemLevel.UpdateBadge(label, button, resolved.level, resolved.link, resolved.quality, {
             position = customState.position,
             compact = state.compact,
+            fontSize = customState.fontSize,
         })
     end
 end
@@ -1431,6 +1440,7 @@ local function UpdateTrackedItemButton(button)
     end
     ItemLevel.UpdateBadge(label, button, level, link, nativeState.buttonQualities[button], {
         position = (nativeState.options and nativeState.options.position) or "topCenter",
+        fontSize = nativeState.options and nativeState.options.fontSize or nil,
     })
 end
 
@@ -1640,9 +1650,16 @@ function ItemLevel.ConfigureOverlay(opts)
     nativeState.refreshPending = false
     nativeState.flyoutRetryPending = false
     if opts.enabled then
+        local fontSize = ToNumber(opts.fontSize) or 13
+        if fontSize < 8 then
+            fontSize = 8
+        elseif fontSize > 20 then
+            fontSize = 20
+        end
         nativeState.active = true
         nativeState.options = {
             position = opts.position or "topCenter",
+            fontSize = fontSize,
             showBags = opts.showBags ~= false,
             showBank = opts.showBank ~= false,
             showMerchant = opts.showMerchant ~= false,
@@ -1652,6 +1669,7 @@ function ItemLevel.ConfigureOverlay(opts)
         }
         customState.enabled = true
         customState.position = nativeState.options.position
+        customState.fontSize = fontSize
         EnsureNativeHooks()
         ItemLevel.RefreshCustomButtons()
         if not InCombat() then

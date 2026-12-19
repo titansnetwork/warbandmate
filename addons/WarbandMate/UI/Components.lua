@@ -2036,6 +2036,17 @@ function UI:CreateWorldMarker(parent, opts)
                 pcall(self.icon.Hide, self.icon)
             end
         end
+        -- When the native Blizzard arrow is visible we keep only the beam;
+        -- raise its bottom above the icon so it never covers the path-type icon.
+        if self.beam then
+            if self.beam.ClearAllPoints then
+                pcall(self.beam.ClearAllPoints, self.beam)
+            end
+            if self.beam.SetPoint then
+                pcall(self.beam.SetPoint, self.beam, "BOTTOM", self.animation, "CENTER",
+                    0, shown and -25 or 24)
+            end
+        end
         return self
     end
     function frame:SetInfoShown(shown)
