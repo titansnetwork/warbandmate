@@ -255,6 +255,12 @@ function UI:UpdateReloadButton()
     if button.icon and self.SetTextureColor then
         self:SetTextureColor(button.icon, pending and "accent" or "text")
     end
+    if self.activeTab and ns.Registry and type(self.UpdateModuleHeaderActions) == "function" then
+        local module = ns.Registry:GetModule(self.activeTab)
+        if module then
+            self:UpdateModuleHeaderActions(module)
+        end
+    end
 end
 
 function UI:EnsureFrame()
@@ -565,6 +571,131 @@ function UI:RefreshGroupSwitcher(module)
     end
 end
 
+local function ModuleShowsHeaderActions(module)
+    if not module or not module.hasSettings then
+        return false
+    end
+    if module.configOnly or #(module.views or {}) == 0 then
+        return true
+    end
+    return module._lastSubtab == (tostring(module.id) .. ".settings")
+end
+
+local function ModuleNeedsResetAction(module)
+    if not module or not module.hasSettings or not ns.Storage then
+        return false
+    end
+    if module.id == "suitesettings" then
+        return ns.Storage.HasAnyNonDefaultSettings
+            and ns.Storage:HasAnyNonDefaultSettings() or false
+    end
+    return ns.Storage.HasNonDefaultModuleSettings
+        and ns.Storage:HasNonDefaultModuleSettings(module) or false
+end
+
+local function MeasureHeaderAction(label)
+    return math.max(78, math.min(190, math.ceil(UI:MeasureText(label or "", "tab") + 24)))
+end
+
+local function OpenResetConfirmDialog(module)
+    if not ModuleNeedsResetAction(module) or not UI.ShowConfirmDialog then
+        return
+    end
+    if module.id == "suitesettings" then
+        UI:ShowConfirmDialog({
+            title = ns.T("Reset All Defaults", "恢复全部默认"),
+            message = ns.T("Reset all WarbandMate settings on every page to their defaults?",
+                "要把 WarbandMate 所有页面的设置都恢复为默认值吗？"),
+            confirmText = ns.T("Reset", "重置"),
+            danger = true,
+            onConfirm = function()
+                if ns.Settings and type(ns.Settings.ResetAllToDefaults) == "function" then
+                    ns:SafeCall("settings:reset-all", ns.Settings.ResetAllToDefaults, ns.Settings)
+                end
+                if UI.UpdateModuleHeaderActions then
+                    UI:UpdateModuleHeaderActions(module)
+                end
+            end,
+        })
+        return
+    end
+    UI:ShowConfirmDialog({
+        title = ns.T("Reset to Defaults", "恢复默认"),
+        message = ns.T("Reset all settings on this page to their defaults?",
+            "要把此页面的所有设置恢复为默认值吗？"),
+        confirmText = ns.T("Reset", "重置"),
+        danger = true,
+        onConfirm = function()
+            if ns.Settings and type(ns.Settings.ResetModuleToDefaults) == "function" then
+                ns:SafeCall("settings:reset:" .. module.id, ns.Settings.ResetModuleToDefaults, ns.Settings, module)
+            end
+            if UI.UpdateModuleHeaderActions then
+                UI:UpdateModuleHeaderActions(module)
+            end
+        end,
+    })
+end
+
+function UI:LayoutModuleHeaderToolbar(module)
+    if not module or not module._header then
+        return
+    end
+    local toolbar = module._header.toolbar
+    if not toolbar then
+        return
+    end
+    local controls = module._headerToolbarControls or {}
+    local cursor = 0
+    for index = #controls, 1, -1 do
+        local control = controls[index]
+        if control and control:IsShown() then
+            if control.ClearAllPoints then
+                control:ClearAllPoints()
+            end
+            control:SetPoint("RIGHT", toolbar, "RIGHT", -cursor, 0)
+            cursor = cursor + (tonumber(control:GetWidth()) or 0) + 4
+        end
+    end
+    local totalWidth = cursor > 0 and (cursor - 4) or 0
+    module._headerToolbarWidth = totalWidth
+    local description = module._header.descriptionText
+    if description and description.SetWidth then
+        description:SetWidth(math.max(150, CONTENT_WIDTH - totalWidth - 12))
+    end
+end
+
+function UI:UpdateModuleHeaderActions(module)
+    if not module then
+        return
+    end
+    local showActions = ModuleShowsHeaderActions(module)
+    local pendingReload = showActions and ns.Reload and ns.Reload:IsPending() or false
+    local needsReset = showActions and ModuleNeedsResetAction(module) or false
+    local reloadButton = module._headerReloadButton
+    if reloadButton then
+        if reloadButton.SetEnabled then
+            reloadButton:SetEnabled(pendingReload)
+        end
+        if pendingReload then
+            reloadButton:Show()
+        else
+            reloadButton:Hide()
+        end
+    end
+    local resetButton = module._headerResetButton
+    if resetButton then
+        if resetButton.SetEnabled then
+            resetButton:SetEnabled(needsReset)
+        end
+        if needsReset then
+            resetButton:Show()
+        else
+            resetButton:Hide()
+        end
+    end
+    self:LayoutModuleHeaderToolbar(module)
+end
+
 function UI:RebuildNav()
     local frame = self.frame
     if not frame then
@@ -697,10 +828,10 @@ function UI:BuildModulePanel(module)
         toolbarWidth = switcherWidth > 0 and switcherWidth or nil,
     })
     module._header = panel
+    local toolbarControls = {}
     if switcherWidth > 0 and panel.toolbar then
         local buttons = {}
-        for index = #groupModules, 1, -1 do
-            local sibling = groupModules[index]
+        for index, sibling in ipairs(groupModules) do
             local siblingId = sibling.id
             local button = UI:CreateTabButton(panel.toolbar, {
                 label = sibling.title or siblingId,
@@ -710,12 +841,72 @@ function UI:BuildModulePanel(module)
                 end,
             })
             button:SetSize(switcherWidths[index], 22)
-            panel.toolbar:AddControl(button, 4)
+            button:Show()
             buttons[siblingId] = button
+            toolbarControls[#toolbarControls + 1] = button
         end
         module._groupSwitchButtons = buttons
         UI:RefreshGroupSwitcher(module)
     end
+    if panel.toolbar then
+        local globalReset = module.id == "suitesettings"
+        local resetLabel = globalReset
+            and ns.T("Reset All Defaults", "恢复全部默认")
+            or ns.T("Reset to Defaults", "恢复默认")
+        local resetButton = UI:CreateButton(panel.toolbar, {
+            text = resetLabel,
+            width = MeasureHeaderAction(resetLabel),
+            height = 22,
+            variant = "default",
+            onClick = function()
+                OpenResetConfirmDialog(module)
+            end,
+        })
+        resetButton:Hide()
+        UI:AttachTooltip(resetButton, function()
+            if globalReset then
+                return {
+                    title = ns.T("Reset All Defaults", "恢复全部默认"),
+                    description = ns.T("Restore every WarbandMate setting on all pages to its default value.",
+                        "将 WarbandMate 所有页面的设置项恢复为默认值。"),
+                }
+            end
+            return {
+                title = ns.T("Reset to Defaults", "恢复默认"),
+                description = ns.T("Restore all settings on this page to their default values.",
+                    "将此页面的所有设置恢复为默认值。"),
+            }
+        end)
+        module._headerResetButton = resetButton
+        toolbarControls[#toolbarControls + 1] = resetButton
+
+        local reloadLabel = ns.T("Reload UI", "重载界面")
+        local reloadButton = UI:CreateButton(panel.toolbar, {
+            text = reloadLabel,
+            width = MeasureHeaderAction(reloadLabel),
+            height = 22,
+            variant = "primary",
+            onClick = function()
+                if ns.Reload and type(ns.Reload.OpenConfirmDialog) == "function" then
+                    ns.Reload:OpenConfirmDialog()
+                end
+            end,
+        })
+        reloadButton:Hide()
+        UI:AttachTooltip(reloadButton, function()
+            local count = ns.Reload and ns.Reload:GetChangedCount() or 0
+            return {
+                title = ns.T("Reload Interface", "重载界面"),
+                description = string.format(
+                    ns.T("%d setting(s) changed and require a UI reload to take effect.",
+                        "有 %d 项设置已更改，需要重载界面后生效。"),
+                    count),
+            }
+        end)
+        module._headerReloadButton = reloadButton
+        toolbarControls[#toolbarControls + 1] = reloadButton
+    end
+    module._headerToolbarControls = toolbarControls
 
     local views = module.views or {}
     local subEntries = {}
@@ -798,6 +989,7 @@ function UI:BuildModulePanel(module)
         end
     end
     module._lastSubtab = module._lastSubtab or module._subtabKeys[1]
+    self:UpdateModuleHeaderActions(module)
     return panel
 end
 
@@ -861,6 +1053,7 @@ function UI:RefreshModuleSubtab(module, key)
             end
         end
     end
+    self:UpdateModuleHeaderActions(module)
 end
 
 function UI:SelectCategory(category)

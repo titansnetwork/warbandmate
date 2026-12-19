@@ -6507,8 +6507,9 @@ function UI:CreatePopupWindow(opts)
     local frame = CreateFrame("Frame", opts.name, UIParent, "BasicFrameTemplateWithInset")
     frame:SetSize(opts.width or 680, opts.height or 460)
     frame:SetPoint(opts.point or "CENTER", UIParent, opts.point or "CENTER", opts.x or 0, opts.y or 0)
-    if frame.SetFrameStrata then frame:SetFrameStrata("DIALOG") end
+    if frame.SetFrameStrata then frame:SetFrameStrata("FULLSCREEN_DIALOG") end
     if frame.SetToplevel then frame:SetToplevel(true) end
+    if frame.SetFrameLevel then frame:SetFrameLevel(100) end
     if frame.SetClampedToScreen then frame:SetClampedToScreen(true) end
     if frame.SetMovable then frame:SetMovable(true) end
     if frame.EnableMouse then frame:EnableMouse(true) end
@@ -6590,6 +6591,9 @@ function UI:ShowConfirmDialog(opts)
     frame.confirm = confirm
     self.confirmDialog = frame
     frame:Show()
+    if frame.Raise then
+        pcall(frame.Raise, frame)
+    end
     return frame
 end
 

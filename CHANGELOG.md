@@ -2,6 +2,45 @@
 
 ## Unreleased - 2026-12-19
 
+### Conditional settings header actions, global reset and top-layer confirm dialogs
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
+  before edits; SavedVariables was `2026-12-19 13:11:52` and only showed the
+  previously triaged historical `blocked` entries, with no new Lua errors.
+- **Header actions**: moved reload/reset out of the settings scroll footer onto
+  the active module page header's right toolbar, alongside any group sibling
+  switcher. `重载界面` (`Reload UI`) appears only when `ns.Reload:IsPending()`;
+  `恢复默认` (`Reset to Defaults`) appears only when effective module/suite
+  settings differ from defaults. Header description width reserves the visible
+  toolbar controls and restores space as buttons hide. On views + settings
+  modules, these actions are shown only on the `设置` subtab.
+- **Default-state detection**: added `Storage:GetControlCurrentValue`,
+  `IsPersistentControl`, `IsControlAtDefault`, `IsModuleDefault`,
+  `HasNonDefaultModuleSettings` and `HasAnyNonDefaultSettings` covering feature
+  toggles, feature options and custom `get`/`set` controls (including Profiles
+  and Suite Settings external storage) with numeric tolerance.
+- **Reset engine**: added `Settings:ResetModuleToDefaults(module)` (clears
+  settings slice/defaults, resets custom get/set controls, re-applies feature
+  lifecycle, calls `OnSettingsChanged`, evaluates reload and syncs controller)
+  and `Settings:ResetAllToDefaults()` for the main `WarbandMate 设置` page's
+  `恢复全部默认` button to restore every module and suite setting item while
+  preserving collected data. Removed the old footer reset button from
+  `Settings/Renderer.lua`.
+- **Dialog layering (`WOW-026`)**: `UI:CreatePopupWindow` now creates top-level
+  `FULLSCREEN_DIALOG` frames at frame level 100, and `ShowConfirmDialog` calls
+  `Raise()` after showing, so reset/reload/copy/search popups stay above the
+  `DIALOG` main window instead of sliding behind it.
+- **Docs/tests**: documented conditional header actions, global reset and popup
+  layering in `UI_STANDARD.md`, `CONTRACT.md`, `ARCHITECTURE.md`,
+  `COMPONENTS.md` and `WOW_API_NOTES.md` (`WOW-026`); expanded regressions for
+  conditional button visibility, header layout, module reset confirmation,
+  views+settings subtab behavior, global reset of module + suite + custom
+  external settings and popup strata/level. `python scripts\check_v2.py` passes
+  (64 Lua files) and `lua tests\v2\run.lua` reports 62/62 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-134137.zip`. Use `/reload` and verify header
+  buttons, global reset and confirm dialog stacking.
+
 ### Semantic grouped navigation for Interface and Gameplay
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`

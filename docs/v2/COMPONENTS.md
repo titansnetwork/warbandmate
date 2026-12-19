@@ -33,6 +33,13 @@ handles square minimaps and display/scale changes. Do not hard-code colors/fonts
 sizes or create raw `CreateFrame`/`CreateFontString` in module or companion code.
 Rounded mask assets live under `addons/WarbandMate/media/ui_round_*.tga`.
 
+- **Popups**: `UI:CreatePopupWindow` (confirm dialogs, copy/viewer, search)
+  creates a top-level `FULLSCREEN_DIALOG` frame at frame level 100; confirmation
+  dialogs also call `Raise()` after `Show()`. This keeps reset/reload
+  confirmations above the `DIALOG`-strata main window instead of letting them
+  drop behind it. Reset actions use `Settings:ResetModuleToDefaults` for a single
+  page or `Settings:ResetAllToDefaults` from the main suite-settings page.
+
 Every factory uses an options table: `UI:CreateX(parent, opts)` and returns a
 native frame/handle with consistent methods. The library never embeds
 user-visible strings (except neutral symbols such as `×`), localization belongs

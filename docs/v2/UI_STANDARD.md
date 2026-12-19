@@ -134,7 +134,8 @@ frames on every refresh when `SetText`/`SetData` suffices.
   padding inside the header. **Descriptions are never
   rendered inline**; hovering the label area or the control shows a structured
   tooltip with the setting title + description (`title` + `description`). Info
-  controls remain inline text; the reset button sits at the footer.
+  controls remain inline text; page-level reset/reload actions live in the page
+  header toolbar instead of the settings scroll body.
 - Toggle placement is contextual: top-level features and standalone custom
   booleans put the checkbox **before** the title (leading edge); nested boolean
   options put it **after** the title, right-aligned to the control column.
@@ -149,9 +150,18 @@ frames on every refresh when `SetText`/`SetData` suffices.
   never sync from the control's default.
 - Values: features persist to `settings.enabled[feature.id]`, options to
   `settings.options[feature.id][key]`, custom controls to
-  `settings.values[key]` unless `get`/`set` are supplied. The renderer adds a
-  `恢复默认` button that calls `Storage:ResetModuleSettings` and re-applies
-  enabled feature states.
+  `settings.values[key]` unless `get`/`set` are supplied. Page-header actions on
+  the right of the module title/description are conditional: `恢复默认` appears
+  only when that page's settings differ from defaults (`Storage:IsModuleDefault`
+  / `HasNonDefaultModuleSettings`), and `重载界面` appears only when
+  `ns.Reload:IsPending()`. On modules with views + settings these actions show
+  only on the `设置` subtab. `Settings:ResetModuleToDefaults(module)` restores
+  defaults, custom setters and feature lifecycle state. The main
+  `WarbandMate 设置` page uses `恢复全部默认` (`ResetAllToDefaults`) to restore
+  every module and suite setting item while preserving collected data.
+- **Popups** (`CreatePopupWindow`: confirm, viewer, search) use top-level
+  `FULLSCREEN_DIALOG` strata with a high frame level and raise on show, so they
+  always stay above the `DIALOG` main window and its content panels.
 - Platform/Blizzard frames are hooked read-only. Never store custom fields on
   Blizzard-created frames or regions; keep module state in weak-key tables and
   clean up hooks/events on deactivate.

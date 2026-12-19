@@ -94,7 +94,11 @@ part of a v2 build.
 - A module with `savedVariable` (companions) gets its own global SavedVariables
   table with `settings` and `data`; `Storage:EnsureModuleDB` initializes it.
 - `InitDefaults` seeds feature enabled flags, option defaults and custom control
-  values. `ResetModuleSettings` restores defaults; `ExportModuleSettings` /
+  values. `ResetModuleSettings` restores storage defaults; `IsModuleDefault` /
+  `HasNonDefaultModuleSettings` / `HasAnyNonDefaultSettings` compare effective
+  values (including custom `get` controls) against defaults;
+  `Settings:ResetModuleToDefaults` / `ResetAllToDefaults` reapply custom setters,
+  feature lifecycle and notifications. `ExportModuleSettings` /
   `ImportModuleSettings` round-trip settings. `OnSettingsChanged` / `OnEnable` /
   `OnDisable` hooks are optional module callbacks.
 - `ErrorLog` stores up to 50 entries in `WarbandMateDB.errors` (label, message,

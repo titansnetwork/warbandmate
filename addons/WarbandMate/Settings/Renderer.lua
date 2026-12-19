@@ -3,6 +3,12 @@ local addonName, ns = ...
 local Renderer = {}
 ns.Settings = Renderer
 
+local function RefreshHeaderActions(module)
+    if module and ns.UI and type(ns.UI.UpdateModuleHeaderActions) == "function" then
+        pcall(ns.UI.UpdateModuleHeaderActions, ns.UI, module)
+    end
+end
+
 local function GetFeatureSetting(module, feature)
     module.settings.enabled = module.settings.enabled or {}
     return module.settings.enabled[feature.id] and true or false
@@ -12,6 +18,7 @@ local function SetFeatureSetting(module, feature, value)
     value = value and true or false
     module.settings.enabled[feature.id] = value
     ns.Lifecycle:SetFeatureEnabled(module.id, feature.id, value)
+    RefreshHeaderActions(module)
 end
 
 local function GetOptionSetting(module, feature, option)
@@ -28,6 +35,7 @@ end
 
 local function SetOptionSetting(module, feature, option, value)
     ns.Lifecycle:SetFeatureOption(module, feature, option.key, value)
+    RefreshHeaderActions(module)
 end
 
 local function GetCustomValue(module, control)
@@ -57,6 +65,7 @@ local function SetCustomValue(module, control, value)
     if ns.UI and ns.UI.RequestRefresh then
         ns.UI:RequestRefresh()
     end
+    RefreshHeaderActions(module)
 end
 
 local function IsParentEnabled(controller, entry)
@@ -90,6 +99,76 @@ local function IsControlDisabled(module, control)
         return ok and value and true or false
     end
     return control.disabled and true or false
+end
+
+local function ResetModuleToDefaults(module)
+    if not module then
+        return false
+    end
+    ns.Storage:ResetModuleSettings(module)
+    for _, control in ipairs(module.controls or {}) do
+        if control.key and type(control.set) == "function" and control.default ~= nil
+            and ns.Storage:IsPersistentControl(control) then
+            if not ns.Storage:IsControlAtDefault(module, control) then
+                ns:SafeCall("settings:reset-control:" .. module.id .. ":" .. tostring(control.key),
+                    control.set, module, control.default)
+            end
+        end
+    end
+    if module._enabled and ns.Lifecycle then
+        local features = module.features or {}
+        for _, feature in ipairs(features) do
+            ns.Lifecycle:DisableFeature(module, feature)
+        end
+        for _, feature in ipairs(features) do
+            if module.settings.enabled[feature.id] then
+                ns.Lifecycle:EnableFeature(module, feature)
+            end
+        end
+    end
+    if module.OnSettingsChanged then
+        ns:SafeCall("module:reset:" .. module.id, module.OnSettingsChanged, module)
+    end
+    if ns.Reload then
+        ns.Reload:Evaluate()
+    end
+    if module._settingsController and module._settingsController.Sync then
+        module._settingsController:Sync()
+    end
+    RefreshHeaderActions(module)
+    return true
+end
+
+function Renderer:ResetModuleToDefaults(module)
+    return ResetModuleToDefaults(module)
+end
+
+function Renderer:ResetAllToDefaults()
+    local modules = {}
+    for _, module in ipairs(ns.Registry and ns.Registry:GetModules() or {}) do
+        modules[#modules + 1] = module
+    end
+    for _, module in ipairs(modules) do
+        ResetModuleToDefaults(module)
+    end
+    if ns.Reload then
+        ns.Reload:Evaluate()
+    end
+    if ns.UI then
+        if type(ns.UI.UpdateReloadButton) == "function" then
+            pcall(ns.UI.UpdateReloadButton, ns.UI)
+        end
+        if ns.UI.activeTab and ns.Registry then
+            local active = ns.Registry:GetModule(ns.UI.activeTab)
+            if active then
+                RefreshHeaderActions(active)
+            end
+        end
+        if type(ns.UI.RequestRefresh) == "function" then
+            ns.UI:RequestRefresh()
+        end
+    end
+    return true
 end
 
 function Renderer:RenderModule(container, module)
@@ -666,49 +745,6 @@ function Renderer:RenderModule(container, module)
     end
 
     y = y - 14
-    local resetButton = UI:CreateButton(content, {
-        text = ns.T("Reset to Defaults", "恢复默认"),
-        variant = "ghost",
-        width = 130,
-        height = 22,
-        x = leftPad,
-        y = y,
-        onClick = function()
-            if UI.ShowConfirmDialog then
-                UI:ShowConfirmDialog({
-                    title = ns.T("Reset to Defaults", "恢复默认"),
-                    message = ns.T("Reset all settings on this page to their defaults?",
-                        "要把此页面的所有设置恢复为默认值吗？"),
-                    confirmText = ns.T("Reset", "重置"),
-                    danger = true,
-                    onConfirm = function()
-                        module.settings.enabled = {}
-                        module.settings.options = {}
-                        module.settings.values = {}
-                        ns.Storage:ResetModuleSettings(module)
-                        if module._enabled then
-                            for _, feature in ipairs(module.features or {}) do
-                                ns.Lifecycle:DisableFeature(module, feature)
-                                if module.settings.enabled[feature.id] then
-                                    ns.Lifecycle:EnableFeature(module, feature)
-                                end
-                            end
-                        end
-                        if module.OnSettingsChanged then
-                            ns:SafeCall("module:reset:" .. module.id, module.OnSettingsChanged, module)
-                        end
-                        if ns.Reload then
-                            ns.Reload:Evaluate()
-                        end
-                        controller:Sync()
-                    end,
-                })
-            end
-        end,
-    })
-    resetButton:SetPoint("TOPLEFT", leftPad, y)
-    y = y - 34
-
     content:SetSize(width, math.max(200, -y + 10))
     if scroll.UpdateScrollBar then
         scroll.UpdateScrollBar(true)
@@ -803,6 +839,7 @@ function Renderer:RenderModule(container, module)
                 self.scroll:UpdateScrollBar()
             end
         end
+        RefreshHeaderActions(module)
     end
 
     function controller:Highlight(controlId)

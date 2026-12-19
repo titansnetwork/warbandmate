@@ -229,6 +229,127 @@ function ns.Storage:ResetModuleSettings(module)
     self:InitDefaults(module)
 end
 
+local PERSISTENT_CONTROL_TYPES = {
+    boolean = true,
+    slider = true,
+    select = true,
+    input = true,
+}
+
+local function SettingValuesEqual(left, right)
+    if left == right then
+        return true
+    end
+    local leftType, rightType = type(left), type(right)
+    if leftType ~= rightType then
+        return false
+    end
+    if leftType == "number" then
+        return math.abs(left - right) <= 1e-6
+    end
+    if leftType ~= "table" then
+        return false
+    end
+    for key, value in pairs(left) do
+        if not SettingValuesEqual(value, right[key]) then
+            return false
+        end
+    end
+    for key in pairs(right) do
+        if left[key] == nil then
+            return false
+        end
+    end
+    return true
+end
+
+function ns.Storage:IsPersistentControl(control)
+    if type(control) ~= "table" then
+        return false
+    end
+    local ctype = control.type or "boolean"
+    return PERSISTENT_CONTROL_TYPES[ctype] == true
+end
+
+function ns.Storage:GetControlCurrentValue(module, control)
+    if type(control.get) == "function" then
+        local ok, value = pcall(control.get, module)
+        if ok then
+            return value, true
+        end
+        return nil, false
+    end
+    local settings = module and module.settings or {}
+    local values = settings.values or {}
+    if control.key ~= nil and values[control.key] ~= nil then
+        return values[control.key], true
+    end
+    return control.default, true
+end
+
+function ns.Storage:IsControlAtDefault(module, control)
+    local current, ok = self:GetControlCurrentValue(module, control)
+    if not ok then
+        return false
+    end
+    return SettingValuesEqual(current, control.default)
+end
+
+function ns.Storage:IsModuleDefault(module)
+    if type(module) ~= "table" then
+        return true
+    end
+    local settings = self:GetModuleSettings(module)
+    local enabled = settings.enabled or {}
+    local optionsByFeature = settings.options or {}
+    for _, feature in ipairs(module.features or {}) do
+        local defaultEnabled = feature.default and true or false
+        local currentEnabled = enabled[feature.id]
+        if currentEnabled == nil then
+            currentEnabled = defaultEnabled
+        else
+            currentEnabled = currentEnabled and true or false
+        end
+        if currentEnabled ~= defaultEnabled then
+            return false
+        end
+        local options = optionsByFeature[feature.id] or {}
+        for _, option in ipairs(feature.options or {}) do
+            local current = options[option.key]
+            if current == nil then
+                current = option.default
+            end
+            if not SettingValuesEqual(current, option.default) then
+                return false
+            end
+        end
+    end
+    for _, control in ipairs(module.controls or {}) do
+        if control.key and self:IsPersistentControl(control) then
+            if not self:IsControlAtDefault(module, control) then
+                return false
+            end
+        end
+    end
+    return true
+end
+
+function ns.Storage:HasNonDefaultModuleSettings(module)
+    return not self:IsModuleDefault(module)
+end
+
+function ns.Storage:HasAnyNonDefaultSettings()
+    if not ns.Registry or type(ns.Registry.GetModules) ~= "function" then
+        return false
+    end
+    for _, module in ipairs(ns.Registry:GetModules()) do
+        if not self:IsModuleDefault(module) then
+            return true
+        end
+    end
+    return false
+end
+
 -- Registry --------------------------------------------------------------------
 local CATEGORY_ORDER = {
     "character", "profession", "interface", "gameplay", "social", "quests", "other", "settings",
@@ -1020,6 +1141,9 @@ function Lifecycle:SetFeatureEnabled(moduleId, featureId, enabled)
             self:DisableFeature(module, feature)
         end
     end
+    if ns.UI and type(ns.UI.UpdateModuleHeaderActions) == "function" then
+        pcall(ns.UI.UpdateModuleHeaderActions, ns.UI, module)
+    end
     if ns.Reload then
         ns.Reload:Evaluate()
     end
@@ -1045,6 +1169,9 @@ function Lifecycle:SetFeatureOption(module, feature, key, value)
     end
     if module.OnSettingsChanged then
         ns:SafeCall("module:settings:" .. module.id, module.OnSettingsChanged, module, feature, key, value)
+    end
+    if ns.UI and type(ns.UI.UpdateModuleHeaderActions) == "function" then
+        pcall(ns.UI.UpdateModuleHeaderActions, ns.UI, module)
     end
     if ns.Reload then
         ns.Reload:Evaluate()

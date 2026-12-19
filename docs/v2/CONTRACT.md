@@ -128,7 +128,11 @@ All code must be Lua 5.1 compatible (Retail WoW) and also parse under Lua 5.4.
   any watched value differs (or a manual `ns.Reload:MarkPending(key, name)`
   action is pending), and opens a confirmation dialog before invoking
   `C_UI.Reload()` / `ReloadUI()`. Reverting a setting clears pending; idempotent
-  one-shot actions use manual pending keys.
+  one-shot actions use manual pending keys. Settings pages mirror the pending
+  state with a header-right `重载界面` button; `恢复默认` appears only when the
+  page differs from defaults. The main settings page's reset button restores all
+  module/suite default settings items through `Storage:IsModuleDefault` /
+  `HasAnyNonDefaultSettings` and `Settings:ResetAllToDefaults`.
 - A module with savedVariable gets `module.db = _G[savedVariable]` with `settings` and `data` tables.
   Built-in host modules share `ns.db` (`WarbandMateDB`) and their slice is in `module.slice`
   (`WarbandMateDB.modules[id]`); `module.settings` is `module.slice.settings`. For persistent data

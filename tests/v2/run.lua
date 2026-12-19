@@ -1887,6 +1887,10 @@ test("standard GUI components and business components work", function()
         onConfirm = function() confirmAccepted = true end,
     })
     check(dialog ~= nil and dialog:IsShown(), "confirm dialog not shown")
+    checkEqual(dialog:GetFrameStrata(), "FULLSCREEN_DIALOG",
+        "confirm dialog should sit above the main window strata")
+    check(dialog:GetFrameLevel() >= 100, "confirm dialog should use a high frame level")
+    checkEqual(dialog.toplevel, true, "confirm dialog should be top-level")
     dialog.confirm:GetScript("OnClick")(dialog.confirm)
     check(confirmAccepted == true, "confirm dialog callback failed")
 
@@ -7189,6 +7193,138 @@ test("prices service caches providers, scans auction houses and feeds tooltip ma
     _G.C_AuctionHouse = oldAH
     _G.GameTooltip:ClearLines()
     stub.FlushTimers()
+end)
+
+test("settings page header actions conditionally reload or reset defaults", function()
+    local ns = hostNS
+    local UI = ns.UI
+    local registry = ns.Registry
+    local lifecycle = ns.Lifecycle
+    local storage = ns.Storage
+    local uie = registry:GetModule("uielements")
+    check(uie ~= nil, "uielements module missing")
+    check(type(ns.Settings.ResetModuleToDefaults) == "function", "ResetModuleToDefaults missing")
+    check(type(ns.Settings.ResetAllToDefaults) == "function", "ResetAllToDefaults missing")
+
+    ns.Settings:ResetModuleToDefaults(uie)
+    stub.FlushTimers()
+    check(UI:OpenTab("uielements") == true, "open uielements page failed")
+    check(uie._headerResetButton ~= nil, "settings header reset button missing")
+    check(uie._headerReloadButton ~= nil, "settings header reload button missing")
+    check(not uie._headerResetButton:IsShown(), "reset button should hide when page settings are default")
+    check(not uie._headerReloadButton:IsShown(), "reload button should hide when reload is not pending")
+    local defaultDescWidth = uie._header.descriptionText:GetWidth()
+    check(storage:IsModuleDefault(uie) == true, "uielements should report default settings")
+
+    check(lifecycle:SetFeatureEnabled("uielements", "uielements.zoneText", true) == true,
+        "enable zoneText failed")
+    check(uie._headerResetButton:IsShown(), "reset button should appear when settings are non-default")
+    check(not uie._headerResetButton._disabled, "reset button should be enabled when non-default")
+    check(uie._headerReloadButton:IsShown(), "reload button should appear when reload is pending")
+    check(not uie._headerReloadButton._disabled, "reload button should be enabled when pending")
+    check(uie._header.descriptionText:GetWidth() < defaultDescWidth,
+        "header description width should reserve the visible action buttons")
+    checkEqual(uie._headerResetButton:GetLabel(), "恢复默认", "module reset button label")
+    checkEqual(uie._headerReloadButton:GetLabel(), "重载界面", "reload button label")
+
+    local resetButton = uie._headerResetButton
+    resetButton:GetScript("OnClick")(resetButton)
+    local dialog = UI.confirmDialog
+    check(dialog ~= nil and dialog:IsShown(), "module reset should open confirmation")
+    checkEqual(dialog:GetFrameStrata(), "FULLSCREEN_DIALOG", "confirm dialog stratum above main window")
+    check(dialog:GetFrameLevel() > UI.frame:GetFrameLevel(), "confirm dialog should be above main window")
+    check(dialog.message:GetText():find("此页面", 1, true) ~= nil, "module reset confirmation message")
+    dialog.cancel:GetScript("OnClick")(dialog.cancel)
+    check(not dialog:IsShown(), "module reset cancel should close dialog")
+    check(uie.settings.enabled["uielements.zoneText"] == true, "cancel must keep changed setting")
+
+    uie._headerReloadButton:GetScript("OnClick")(uie._headerReloadButton)
+    check(UI.confirmDialog:IsShown(), "header reload button should open reload confirmation")
+    check(UI.confirmDialog.message:GetText():find("隐藏区域文字", 1, true) ~= nil,
+        "reload confirmation should list the changed setting")
+    stub.FireScript(UI.confirmDialog.cancel, "OnClick", "LeftButton")
+    check(not UI.confirmDialog:IsShown(), "reload cancel should close dialog")
+
+    resetButton:GetScript("OnClick")(resetButton)
+    check(UI.confirmDialog:IsShown(), "reset confirmation should reopen")
+    UI.confirmDialog.confirm:GetScript("OnClick")(UI.confirmDialog.confirm)
+    checkEqual(uie.settings.enabled["uielements.zoneText"], false, "module reset should restore feature default")
+    check(not uie._headerResetButton:IsShown(), "reset button should hide after reset")
+    check(not uie._headerReloadButton:IsShown(), "reload button should hide after reset clears pending reload")
+    check(uie._header.descriptionText:GetWidth() >= defaultDescWidth,
+        "header description should regain width after actions hide")
+    check(storage:IsModuleDefault(uie) == true, "uielements should return to default state")
+
+    -- Views + settings pages only show reset/reload on their Settings subtab.
+    local vendor = registry:GetModule("vendor")
+    check(vendor ~= nil, "vendor module missing")
+    ns.Settings:ResetModuleToDefaults(vendor)
+    UI:OpenTab("vendor")
+    local vendorViewKey = vendor.views and vendor.views[1] and vendor.views[1].id
+    check(vendorViewKey ~= nil, "vendor view missing")
+    UI:ShowModuleSubtab(vendor, vendorViewKey)
+    check(not vendor._headerResetButton:IsShown() and not vendor._headerReloadButton:IsShown(),
+        "settings actions should hide on non-settings view subtabs")
+    UI:ShowModuleSubtab(vendor, vendor.id .. ".settings")
+    check(not vendor._headerResetButton:IsShown(), "default vendor settings hide reset")
+    lifecycle:SetFeatureEnabled("vendor", "vendor.repair", true)
+    check(vendor._headerResetButton:IsShown(), "changing vendor setting should show reset on settings subtab")
+    UI:ShowModuleSubtab(vendor, vendorViewKey)
+    check(not vendor._headerResetButton:IsShown(), "leaving settings subtab should hide reset action")
+    ns.Settings:ResetModuleToDefaults(vendor)
+
+    -- Main suite settings page resets every module/settings item to defaults.
+    ns.Settings:ResetAllToDefaults()
+    stub.FlushTimers()
+    UI:OpenTab("suitesettings")
+    local suite = registry:GetModule("suitesettings")
+    local profiles = registry:GetModule("profiles")
+    check(suite ~= nil and profiles ~= nil, "suite or profiles module missing")
+    check(not suite._headerResetButton:IsShown(), "global reset hides when all settings default")
+    checkEqual(suite._headerResetButton:GetLabel(), "恢复全部默认", "suite reset label")
+    check(not storage:HasAnyNonDefaultSettings(), "fresh reset should leave all settings default")
+
+    local defaults = {
+        windowAlpha = tonumber(ns.db.settings.windowAlpha),
+        minimapAngle = tonumber(ns.db.settings.minimapAngle),
+        autoBackup = ns.db.profiles.settings.autoBackup,
+        maxBackups = tonumber(ns.db.profiles.settings.maxBackups),
+    }
+    check(defaults.autoBackup ~= nil and defaults.maxBackups ~= nil, "profiles settings defaults missing")
+    check(math.abs(defaults.windowAlpha - 0.94) < 0.001, "suite windowAlpha default")
+    checkEqual(defaults.maxBackups, 20, "profiles maxBackups default")
+
+    ns.db.settings.windowAlpha = 0.5
+    ns.db.settings.minimapAngle = 180
+    ns.db.profiles.settings.autoBackup = not defaults.autoBackup
+    ns.db.profiles.settings.maxBackups = defaults.maxBackups + 10
+    check(lifecycle:SetFeatureEnabled("uielements", "uielements.zoneText", true) == true,
+        "modify uielements before global reset")
+    suite._settingsController:Sync()
+    check(suite._headerResetButton:IsShown(), "global reset should show when any page differs from defaults")
+    check(storage:HasAnyNonDefaultSettings() == true, "modified settings should be detected")
+
+    suite._headerResetButton:GetScript("OnClick")(suite._headerResetButton)
+    dialog = UI.confirmDialog
+    check(dialog ~= nil and dialog:IsShown(), "global reset should open confirmation")
+    check(dialog.message:GetText():find("所有页面", 1, true) ~= nil,
+        "global reset confirmation should mention all pages")
+    dialog.confirm:GetScript("OnClick")(dialog.confirm)
+    stub.FlushTimers()
+
+    check(math.abs(tonumber(ns.db.settings.windowAlpha) - defaults.windowAlpha) < 0.001,
+        "global reset should restore suite windowAlpha")
+    checkEqual(tonumber(ns.db.settings.minimapAngle), defaults.minimapAngle,
+        "global reset should restore suite minimapAngle")
+    checkEqual(ns.db.profiles.settings.autoBackup, defaults.autoBackup,
+        "global reset should restore custom profile control")
+    checkEqual(tonumber(ns.db.profiles.settings.maxBackups), defaults.maxBackups,
+        "global reset should restore profiles backup limit")
+    checkEqual(uie.settings.enabled["uielements.zoneText"], false,
+        "global reset should restore module feature defaults")
+    check(not storage:HasAnyNonDefaultSettings(), "global reset should clear all non-default settings")
+    check(not suite._headerResetButton:IsShown(), "global reset button should hide after reset")
+    UI:OpenTab("overview")
 end)
 
 test("no runtime errors recorded during load, login or UI actions", function()
