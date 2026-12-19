@@ -869,6 +869,7 @@ test("waypoint world marker follows navigation frame and settings", function()
     local oldHasValidScreenPosition = _G.C_Navigation.HasValidScreenPosition
     local oldGetSuperTrackedQuestID = rawget(_G.C_SuperTrack, "GetSuperTrackedQuestID")
     local oldGetHighestPrioritySuperTrackingType = rawget(_G.C_SuperTrack, "GetHighestPrioritySuperTrackingType")
+    local oldGetSuperTrackedItemName = rawget(_G.C_SuperTrack, "GetSuperTrackedItemName")
     local oldGetQuestClassification = rawget(_G.C_QuestInfoSystem, "GetQuestClassification")
     local oldIsOnQuest = rawget(_G.C_QuestLog, "IsOnQuest")
     local oldReadyForTurnIn = rawget(_G.C_QuestLog, "ReadyForTurnIn")
@@ -1001,8 +1002,11 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(marker.icon:GetFrameLevel() > marker.beam:GetFrameLevel(),
             "custom icon should render above the beam")
 
+        local savedTrackedId = testDB.data.trackedId
+        testDB.data.trackedId = nil
         _G.__superTrackedSystem = true
         _G.C_SuperTrack.GetSuperTrackedQuestID = function() return 4242 end
+        _G.C_SuperTrack.GetSuperTrackedItemName = function() return "World Quest Target", nil end
         _G.C_QuestInfoSystem.GetQuestClassification = function()
             return _G.Enum.QuestClassification.Important
         end
@@ -1012,12 +1016,17 @@ test("waypoint world marker follows navigation frame and settings", function()
         _G.C_QuestLog.GetQuestType = function() return 0 end
         _G.C_QuestLog.IsWorldQuest = function() return false end
         stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker:IsShown() == true,
+            "supertracked world quest should show the custom marker without a saved waypoint")
+        checkEqual(marker.title:GetText(), "World Quest Target",
+            "supertracked quest should use the native tracked target name")
         checkEqual(marker.iconImage.texture,
             "Interface\\AddOns\\WarbandMate\\media\\waypoint_context\\IncompleteImportantQuest",
             "quest path icon should follow quest classification and active state")
         check(marker.iconImage.desaturated == false,
             "quest path icon should keep its native colors")
         _G.C_SuperTrack.GetSuperTrackedQuestID = oldGetSuperTrackedQuestID
+        _G.C_SuperTrack.GetSuperTrackedItemName = oldGetSuperTrackedItemName
         _G.C_SuperTrack.GetHighestPrioritySuperTrackingType = function()
             return _G.Enum.SuperTrackingType.Corpse
         end
@@ -1034,6 +1043,7 @@ test("waypoint world marker follows navigation frame and settings", function()
         _G.C_QuestLog.IsRepeatableQuest = oldIsRepeatableQuest
         _G.C_QuestLog.GetQuestType = oldGetQuestType
         _G.C_QuestLog.IsWorldQuest = oldIsWorldQuest
+        testDB.data.trackedId = savedTrackedId
         stub.FireEvent("SUPER_TRACKING_CHANGED")
         checkEqual(marker.iconImage.texture,
             "Interface\\AddOns\\WarbandMate\\media\\waypoint_context\\MapPin",
@@ -1083,6 +1093,7 @@ test("waypoint world marker follows navigation frame and settings", function()
     _G.C_Navigation.HasValidScreenPosition = oldHasValidScreenPosition
     rawset(_G.C_SuperTrack, "GetSuperTrackedQuestID", oldGetSuperTrackedQuestID)
     rawset(_G.C_SuperTrack, "GetHighestPrioritySuperTrackingType", oldGetHighestPrioritySuperTrackingType)
+    rawset(_G.C_SuperTrack, "GetSuperTrackedItemName", oldGetSuperTrackedItemName)
     rawset(_G.C_QuestInfoSystem, "GetQuestClassification", oldGetQuestClassification)
     rawset(_G.C_QuestLog, "IsOnQuest", oldIsOnQuest)
     rawset(_G.C_QuestLog, "ReadyForTurnIn", oldReadyForTurnIn)

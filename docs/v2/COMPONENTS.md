@@ -130,7 +130,9 @@ style token where applicable.
   name/distance width; name and distance use 12 px host text with a 1,-1 black
   shadow and waypoint tint (no panel background). The footer and labels call
   `SetIgnoreParentScale(true)` so the `markerScale` option never shrinks or
-  enlarges the text.
+  enlarges the text. The waypoint companion drives this marker both for saved
+  waypoints (native user waypoint mode) and for externally supertracked quests,
+  world quests and map pins via `C_SuperTrack`/`C_Navigation` (`WOW-021`).
 - **Methods**: `SetTitle(text)`, `SetDistance(text)` (both skip unchanged text
   and re-measure footer width), `SetContextIcon({ kind = "texture"|"atlas",
   path = ..., recolor = bool })` (caches the last spec; quest/POI icons keep

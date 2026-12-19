@@ -2,6 +2,35 @@
 
 ## Unreleased - 2026-12-18
 
+### Show world marker for supertracked quests, world quests and map pins
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 40 -Full`
+  before edits; SavedVariables was `2026-12-19 12:22:00`, newest stored entries
+  are historical `blocked` logs from `2026-12-18 23:43`, and no Lua errors were
+  recorded for the latest build.
+- **Root cause**: `RefreshWorldMarker` required this addon's own tracked saved
+  waypoint (`data.trackedId`) plus a matching native user waypoint; clicking a
+  world quest on the map or a quest icon in the quest tracker supertracks a
+  native quest/content target instead, so the custom world marker never ran.
+- **Fix (`WOW-021`)**: the world marker now supports native supertracking
+  independently of saved waypoints. Saved waypoint mode is used only when the
+  native priority is `UserWaypoint` and the saved waypoint matches the native
+  user waypoint; otherwise any active `C_SuperTrack` target with a
+  `C_Navigation.GetFrame()` drives the marker. Target titles resolve from
+  `GetSuperTrackedItemName`, quest title, or area-POI name; path-type icons
+  resolve through the `WOW-020` context resolver. Feature/option descriptions
+  updated in en/zh.
+- **Tests**: extended `waypoint world marker follows navigation frame and
+  settings` to clear `trackedId`, simulate a supertracked world quest, and
+  assert the marker appears with title `World Quest Target` and the
+  `IncompleteImportantQuest` icon without any saved waypoint; existing
+  save-waypoint, icon, clamped and footer assertions still pass.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-123714.zip`. For the previously added context-icon
+  BLP resources, fully restart the client if `/reload` still shows missing
+  textures, since new files added while WoW is running may not be mapped until
+  restart. Then click a world quest or quest tracker icon in game.
+
 ### Resolve remaining waypoint marker and item level badge issues
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 30 -Full`

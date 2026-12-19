@@ -1007,6 +1007,41 @@ local function ResolveContextIconSpec()
     return { kind = "texture", path = CONTEXT_ICON_PATH .. "MapPin", recolor = true }
 end
 
+local function GetSuperTrackedTitle()
+    if C_SuperTrack and type(C_SuperTrack.GetSuperTrackedItemName) == "function" then
+        local ok, name, description = pcall(C_SuperTrack.GetSuperTrackedItemName)
+        if ok and type(name) == "string" and name ~= "" and not IsSecret(name) then
+            return name
+        elseif ok and type(description) == "string" and description ~= "" and not IsSecret(description) then
+            return description
+        end
+    end
+    local questID = CallNamespaceNumber(C_SuperTrack, "GetSuperTrackedQuestID")
+    if questID and C_QuestLog and type(C_QuestLog.GetTitleForQuestID) == "function" then
+        local ok, title = pcall(C_QuestLog.GetTitleForQuestID, math.floor(questID))
+        if ok and type(title) == "string" and title ~= "" and not IsSecret(title) then
+            return title
+        end
+    end
+    local _, poiID = nil, nil
+    if C_SuperTrack and type(C_SuperTrack.GetSuperTrackedMapPin) == "function" then
+        local ok, _, second = pcall(C_SuperTrack.GetSuperTrackedMapPin)
+        if ok then
+            poiID = SafeNumber(second)
+        end
+    end
+    if poiID and C_AreaPoiInfo and type(C_AreaPoiInfo.GetAreaPOIInfo) == "function" then
+        local ok, info = pcall(C_AreaPoiInfo.GetAreaPOIInfo, nil, poiID)
+        if ok and type(info) == "table" and not IsSecret(info) then
+            local okName, name = pcall(function() return info.name end)
+            if okName and type(name) == "string" and name ~= "" and not IsSecret(name) then
+                return name
+            end
+        end
+    end
+    return L.WM_WP_NONE
+end
+
 local function ReadNavigationScreenState()
     local valid = true
     local clamped = false
@@ -1039,15 +1074,20 @@ local function RefreshWorldMarker(ctx)
         return false
     end
     local data = EnsureData(module)
-    local waypoint = data and data.trackedId ~= nil
+    local savedWaypoint = data and data.trackedId ~= nil
         and FindWaypoint(data, data.trackedId) or nil
     local navFrame = GetNavigationFrame()
-    if not waypoint or not navFrame or not IsNativePinShown(waypoint)
-        or not IsWaypointSuperTracked()
-    then
+    local superTracked = IsAnySuperTracked()
+    local savedValid = savedWaypoint ~= nil and IsNativePinShown(savedWaypoint)
+        and IsWaypointSuperTracked()
+    if not navFrame or (not superTracked and not savedValid) then
         HideWorldMarker()
         return false
     end
+    local priorityType = CallNamespaceNumber(C_SuperTrack, "GetHighestPrioritySuperTrackingType")
+    local userWaypointType = EnumMember("SuperTrackingType", "UserWaypoint")
+    local useSaved = savedValid and (priorityType == nil or priorityType == userWaypointType)
+    local title = useSaved and (savedWaypoint.title or L.WM_WP_NONE) or GetSuperTrackedTitle()
     local validScreen, clamped = ReadNavigationScreenState()
     if not validScreen or clamped then
         -- Mirrors WaypointUI's hidden/edge modes: hide the custom marker when
@@ -1125,7 +1165,7 @@ local function RefreshWorldMarker(ctx)
         applied.anchor = anchor
     end
     frame:SetContextIcon(ResolveContextIconSpec())
-    frame:SetTitle(waypoint.title or L.WM_WP_NONE)
+    frame:SetTitle(title)
     local distance = ReadNavigationDistance()
     if distance and distance >= 0 then
         frame:SetDistance(string.format(L.WM_WP_DISTANCE_FMT, math.floor(distance + 0.5)))

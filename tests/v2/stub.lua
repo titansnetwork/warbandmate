@@ -1520,6 +1520,7 @@ _G.C_SuperTrack = PermissiveNamespace({
     GetSuperTrackedMapPin = function() return nil, nil end,
     GetSuperTrackedVignette = function() return nil end,
     GetSuperTrackedContent = function() return nil, nil end,
+    GetSuperTrackedItemName = function() return nil, nil end,
 })
 _G.__navState = _G.__navState or 0
 _G.__navStateAlphas = _G.__navStateAlphas or {}
