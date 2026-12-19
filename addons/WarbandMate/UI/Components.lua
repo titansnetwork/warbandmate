@@ -1862,13 +1862,20 @@ function UI:CreateWorldMarker(parent, opts)
 
     -- Footer: 12 px text with 1,-1 shadow, 3 px vertical spacing, no panel.
     -- WaypointUI's 8 px footer reads as shrunken next to host UI fonts, so the
-    -- host marker keeps readable 12 px name and distance lines.
+    -- host marker keeps readable 12 px name and distance lines. Like
+    -- WaypointUI, the footer ignores parent scale so markerScale does not
+    -- shrink the text, and its width follows the longest measured line.
+    local FOOTER_MIN_WIDTH = 100
+    local FOOTER_MAX_WIDTH = 360
     local footer = CreateFrame("Frame", nil, animation)
-    footer:SetSize(100, 40)
+    footer:SetSize(FOOTER_MIN_WIDTH, 40)
     footer:SetPoint("TOP", icon, "BOTTOM", 0, 0)
     SetLevel(footer, baseLevel + 4)
     if footer.SetAlpha then
         pcall(footer.SetAlpha, footer, 0.9)
+    end
+    if footer.SetIgnoreParentScale then
+        pcall(footer.SetIgnoreParentScale, footer, true)
     end
     local title = self:CreateLabel(footer, {
         kind = "value",
@@ -1877,7 +1884,7 @@ function UI:CreateWorldMarker(parent, opts)
         relativePoint = "TOP",
         x = 0,
         y = 0,
-        width = 100,
+        width = FOOTER_MIN_WIDTH,
         align = "center",
         wrap = false,
     })
@@ -1888,10 +1895,15 @@ function UI:CreateWorldMarker(parent, opts)
         relativePoint = "TOP",
         x = 0,
         y = -15,
-        width = 100,
+        width = FOOTER_MIN_WIDTH,
         align = "center",
         wrap = false,
     })
+    for _, label in ipairs({ title, distance }) do
+        if label and label.SetIgnoreParentScale then
+            pcall(label.SetIgnoreParentScale, label, true)
+        end
+    end
     local function StyleFooterText(fontString)
         if not fontString then
             return
@@ -1914,6 +1926,41 @@ function UI:CreateWorldMarker(parent, opts)
     end
     StyleFooterText(title)
     StyleFooterText(distance)
+    local function MeasureLabelWidth(label)
+        if not label then
+            return 0
+        end
+        if type(label.GetStringWidth) == "function" then
+            local ok, width = pcall(label.GetStringWidth, label)
+            if ok and type(width) == "number" and width == width and width > 0 then
+                return width
+            end
+        end
+        local text = type(label.GetText) == "function" and label:GetText() or ""
+        return #tostring(text or "") * 12 * 0.6
+    end
+    local function UpdateFooterWidth()
+        local width = FOOTER_MIN_WIDTH
+        for _, label in ipairs({ title, distance }) do
+            local measured = MeasureLabelWidth(label)
+            if measured > FOOTER_MIN_WIDTH then
+                width = math.max(width, measured + 16)
+            end
+        end
+        if width > FOOTER_MAX_WIDTH then
+            width = FOOTER_MAX_WIDTH
+        end
+        width = math.ceil(width)
+        if footer.SetWidth then
+            pcall(footer.SetWidth, footer, width)
+        end
+        for _, label in ipairs({ title, distance }) do
+            if label and label.SetWidth then
+                pcall(label.SetWidth, label, width)
+            end
+        end
+    end
+    UpdateFooterWidth()
 
     frame.container = container
     frame.animation = animation
@@ -1934,6 +1981,8 @@ function UI:CreateWorldMarker(parent, opts)
     frame.beamVisible = opts.showBeam ~= false
     frame.iconVisible = opts.showIcon ~= false
     frame.nativeArrowMode = false
+    frame._titleText = tostring(opts.title or "")
+    frame._distanceText = ""
 
     local normalLevelFrames = {
         { frame, baseLevel },
@@ -2016,12 +2065,57 @@ function UI:CreateWorldMarker(parent, opts)
         end)
     end
 
+    function frame:SetContextIcon(spec)
+        spec = spec or {}
+        local kind = spec.kind == "atlas" and "atlas" or "texture"
+        local path = type(spec.path) == "string" and spec.path ~= "" and spec.path or MAP_PIN
+        local recolor = spec.recolor and true or false
+        local key = kind .. "|" .. path .. "|" .. (recolor and "1" or "0")
+        if self.contextIconKey == key then
+            return self
+        end
+        self.contextIconKey = key
+        self.contextIcon = { kind = kind, path = path, recolor = recolor }
+        local texture = self.iconImage
+        if texture then
+            if kind == "atlas" then
+                if texture.SetAtlas then
+                    pcall(texture.SetAtlas, texture, path, false)
+                end
+            elseif texture.SetTexture then
+                pcall(texture.SetTexture, texture, path)
+            end
+            if texture.SetDesaturated then
+                pcall(texture.SetDesaturated, texture, recolor)
+            end
+            if texture.SetVertexColor then
+                if recolor then
+                    pcall(texture.SetVertexColor, texture, color[1], color[2], color[3], 1)
+                else
+                    pcall(texture.SetVertexColor, texture, 1, 1, 1, 1)
+                end
+            end
+        end
+        return self
+    end
     function frame:SetTitle(text)
-        self.title:SetText(tostring(text or ""))
+        local value = tostring(text or "")
+        if self._titleText == value then
+            return self
+        end
+        self._titleText = value
+        self.title:SetText(value)
+        UpdateFooterWidth()
         return self
     end
     function frame:SetDistance(text)
-        self.distance:SetText(tostring(text or ""))
+        local value = tostring(text or "")
+        if self._distanceText == value then
+            return self
+        end
+        self._distanceText = value
+        self.distance:SetText(value)
+        UpdateFooterWidth()
         return self
     end
     function frame:SetBeamShown(shown)
@@ -2125,6 +2219,7 @@ function UI:CreateWorldMarker(parent, opts)
         return self
     end
 
+    frame:SetContextIcon({ kind = "texture", path = MAP_PIN, recolor = true })
     frame:SetBeamShown(opts.showBeam ~= false)
     frame:SetIconShown(opts.showIcon ~= false)
     frame:SetInfoShown(opts.showInfo ~= false)

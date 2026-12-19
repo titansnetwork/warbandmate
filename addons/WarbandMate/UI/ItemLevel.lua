@@ -645,21 +645,26 @@ local function UpdateCustomButton(button)
         end
         return
     end
+    local width = 0
+    if button.GetWidth then
+        local ok, value = pcall(button.GetWidth, button)
+        width = ok and ToNumber(value) or 0
+    end
+    state.compact = width > 0 and width < 24 or false
+    state.tiny = width > 0 and width < 18 or false
     if not label then
-        local width = 0
-        if button.GetWidth then
-            local ok, value = pcall(button.GetWidth, button)
-            width = ok and ToNumber(value) or 0
-        end
-        state.compact = width > 0 and width < 24 or false
-        state.tiny = width > 0 and width < 18 or false
-        label = ItemLevel.CreateBadge(button, { compact = state.compact, tiny = state.tiny })
+        label = ItemLevel.CreateBadge(button, {
+            compact = state.compact,
+            tiny = state.tiny,
+            fontSize = customState.fontSize,
+        })
         state.label = label
     end
     if label then
         ItemLevel.UpdateBadge(label, button, resolved.level, resolved.link, resolved.quality, {
             position = customState.position,
             compact = state.compact,
+            tiny = state.tiny,
             fontSize = customState.fontSize,
         })
     end

@@ -107,34 +107,46 @@ features.
 
 Host-owned world-space marker frame used by the waypoint companion, ported from
 the authorized WaypointUI waypoint frame: a 46 px root with a 32 px additive
-diamond atlas background + 13 px map-pin image, a 50×500 additive light pillar
-(background atlas texture masked by a scaled beam mask plus a 50×250 FX mask
-sweeping vertically through the beam), and a 100×40 px footer with 12 px text
-and 1,-1 black shadow (no panel background). Uses the WaypointUI-derived assets
-copied into `addons/WarbandMate/media/waypoint_atlas.blp`,
-`waypoint_mask_beam.blp`, `waypoint_mask_beamfx.blp` and `waypoint_mappin.blp`,
-tinted with the `waypoint` style token.
+diamond atlas background + 13 px context icon (quest/area-POI/taxi/fallback map
+pin), a 50?500 additive light pillar (background atlas texture masked by a
+scaled beam mask plus a 50?250 FX mask sweeping vertically through the beam),
+and a 100?360?40 px footer with 12 px text and 1,-1 black shadow (no panel
+background). Uses the WaypointUI-derived assets copied into
+`addons/WarbandMate/media/waypoint_atlas.blp`,
+`waypoint_mask_beam.blp`, `waypoint_mask_beamfx.blp`, `waypoint_mappin.blp`, and
+the context icon set under `addons/WarbandMate/media/waypoint_context/`
+(`MapPin`, `Navigation`, `Redirect`, `VignetteElite`, and the
+Available/Incomplete/Complete quest-type icons), tinted with the `waypoint`
+style token where applicable.
 
 - **Options**: `name`, `point`/`relativeTo`/`relativePoint`/`x`/`y`, `strata`,
   `title`, `showBeam`, `showIcon`, `showInfo`.
 - **Fields**: `frame.icon` (icon frame), `frame.iconBackground`,
-  `frame.iconImage`, `frame.beam`, `frame.beamMask`, `frame.beamBackground`,
-  `frame.beamFX`, `frame.beamFXMask`, `frame.pulse` (beam FX alias),
-  `frame.info` (footer), `frame.title`, `frame.distance`.
-- **Footer**: 100 x 40 px frame below the icon; name and distance use 12 px
-  host text with a 1,-1 black shadow and waypoint tint (no panel background).
-- **Methods**: `SetTitle(text)`, `SetDistance(text)`, `SetBeamShown(shown)`,
-  `SetIconShown(shown)`, `SetInfoShown(shown)`, `AnchorTo(region)` (re-anchors
-  center to a navigation region or hides when nil), `SetMarkerScale(0.5..2)`,
-  `SetMarkerAlpha(0.2..1)`, `SetNativeArrowMode(enabled, nativeFrame)`. The beam
-  always keeps WaypointUI's 50 x 500 size and `-25` bottom offset in both modes.
-  When the native `SuperTrackedFrame` arrow is visible, the caller hides the
-  custom icon/info and enables native arrow mode: the marker and beam frames drop
-  below the native frame level so the beam renders behind the native path-type
-  icon without changing its height. Disabling native arrow mode restores the
-  normal frame levels for the full custom marker. `OnShow` replays the
-  WaypointUI intro fade/mask scale/icon pop animation; `OnUpdate` moves the beam
-  FX mask from -250 to 500 over 5 s.
+  `frame.iconImage`, `frame.contextIcon`/`frame.contextIconKey`, `frame.beam`,
+  `frame.beamMask`, `frame.beamBackground`, `frame.beamFX`, `frame.beamFXMask`,
+  `frame.pulse` (beam FX alias), `frame.info` (footer), `frame.title`,
+  `frame.distance`.
+- **Footer**: dynamically expands from 100 px up to 360 px based on measured
+  name/distance width; name and distance use 12 px host text with a 1,-1 black
+  shadow and waypoint tint (no panel background). The footer and labels call
+  `SetIgnoreParentScale(true)` so the `markerScale` option never shrinks or
+  enlarges the text.
+- **Methods**: `SetTitle(text)`, `SetDistance(text)` (both skip unchanged text
+  and re-measure footer width), `SetContextIcon({ kind = "texture"|"atlas",
+  path = ..., recolor = bool })` (caches the last spec; quest/POI icons keep
+  their own colors while map-pin/navigation/vignette masks desaturate and tint
+  with the `waypoint` color), `SetBeamShown(shown)`, `SetIconShown(shown)`,
+  `SetInfoShown(shown)`, `AnchorTo(region)` (re-anchors center to a navigation
+  region or hides when nil), `SetMarkerScale(0.5..2)`, `SetMarkerAlpha(0.2..1)`,
+  `SetNativeArrowMode(enabled, nativeFrame)`. The beam always keeps WaypointUI's
+  50 x 500 size and `-25` bottom offset in both modes. When the native
+  `SuperTrackedFrame` arrow is visible, the caller hides the custom icon/info
+  and enables native arrow mode: the marker and beam frames drop below the
+  native frame level so the beam renders behind the native path-type icon
+  without changing its height. Disabling native arrow mode restores the normal
+  frame levels for the full custom marker. `OnShow` replays the WaypointUI intro
+  fade/mask scale/icon pop animation; `OnUpdate` moves the beam FX mask from -250
+  to 500 over 5 s.
 
 ## Content component: `UI:CreateColorCell(parent, opts)`
 

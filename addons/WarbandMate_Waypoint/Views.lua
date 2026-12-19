@@ -590,6 +590,7 @@ local function HideWorldMarker()
     if worldMarker.frame and type(worldMarker.frame.Hide) == "function" then
         pcall(worldMarker.frame.Hide, worldMarker.frame)
     end
+    worldMarker.applied = nil
     SetNativeArrowHidden(false)
 end
 
@@ -849,6 +850,183 @@ local function IsNativeArrowVisible()
     return true
 end
 
+local function EnumMember(enumName, key)
+    local enum = type(Enum) == "table" and Enum[enumName] or nil
+    if type(enum) ~= "table" then
+        return nil
+    end
+    local value = enum[key]
+    if IsSecret(value) then
+        return nil
+    end
+    return SafeNumber(value)
+end
+
+local function CallNamespaceNumber(namespace, methodName, ...)
+    if not namespace or type(namespace) ~= "table" and type(namespace) ~= "userdata" then
+        return nil
+    end
+    local method = namespace[methodName]
+    if type(method) ~= "function" then
+        return nil
+    end
+    local ok, value = pcall(method, ...)
+    if not ok then
+        return nil
+    end
+    return SafeNumber(value)
+end
+
+local CONTEXT_ICON_PATH = "Interface\\AddOns\\WarbandMate\\media\\waypoint_context\\"
+local QUEST_ICON_SUFFIX = {
+    Important = "Important",
+    Campaign = "Campaign",
+    Legendary = "Legendary",
+    Calling = "Calling",
+    Meta = "Meta",
+    Recurring = "Recurring",
+    Repeatable = "Repeatable",
+    Weekly = "Weekly",
+}
+
+local function GetQuestContextIconPath(questID)
+    questID = SafeNumber(questID)
+    if not questID then
+        return nil
+    end
+    local id = math.floor(questID)
+    local classification = CallNamespaceNumber(C_QuestInfoSystem, "GetQuestClassification", id)
+    local questType = CallNamespaceNumber(C_QuestLog, "GetQuestType", id)
+    local isCompleted, isActive, isRepeatable = false, false, false
+    if C_QuestLog and type(C_QuestLog.ReadyForTurnIn) == "function" then
+        local ok, value = pcall(C_QuestLog.ReadyForTurnIn, id)
+        isCompleted = ok and not IsSecret(value) and value == true
+    end
+    if C_QuestLog and type(C_QuestLog.IsOnQuest) == "function" then
+        local ok, value = pcall(C_QuestLog.IsOnQuest, id)
+        isActive = ok and not IsSecret(value) and value == true
+    end
+    if C_QuestLog and type(C_QuestLog.IsRepeatableQuest) == "function" then
+        local ok, value = pcall(C_QuestLog.IsRepeatableQuest, id)
+        isRepeatable = ok and not IsSecret(value) and value == true
+    end
+
+    local typeKey
+    if classification ~= nil then
+        if classification == EnumMember("QuestClassification", "Normal") then
+            typeKey = "Default"
+        elseif classification == EnumMember("QuestClassification", "Important") then
+            typeKey = "Important"
+        elseif classification == EnumMember("QuestClassification", "Campaign") then
+            typeKey = "Campaign"
+        elseif classification == EnumMember("QuestClassification", "Legendary") then
+            typeKey = "Legendary"
+        elseif classification == EnumMember("QuestClassification", "Calling") then
+            typeKey = "Calling"
+        elseif classification == EnumMember("QuestClassification", "Meta") then
+            typeKey = "Meta"
+        elseif classification == EnumMember("QuestClassification", "Recurring") then
+            typeKey = "Recurring"
+        elseif classification == EnumMember("QuestClassification", "Weekly") then
+            typeKey = "Weekly"
+        end
+    end
+    if not typeKey and questType ~= nil
+        and questType == EnumMember("QuestTag", "Legendary") then
+        typeKey = "Legendary"
+    elseif not typeKey and questType ~= nil and questType == 107 then
+        typeKey = "Artifact"
+    elseif not typeKey and isRepeatable then
+        typeKey = "Repeatable"
+    end
+
+    local suffix
+    if typeKey == "Default" or typeKey == "Artifact" then
+        suffix = nil
+    elseif typeKey then
+        suffix = QUEST_ICON_SUFFIX[typeKey]
+        if not suffix then
+            return nil
+        end
+    end
+    local statusPrefix = isCompleted and "Complete" or (isActive and "Incomplete" or "Available")
+    return CONTEXT_ICON_PATH .. statusPrefix .. (suffix or "") .. "Quest"
+end
+
+local function ResolveContextIconSpec()
+    local superTrack = type(C_SuperTrack) == "table" and C_SuperTrack or nil
+    local pinType = CallNamespaceNumber(superTrack, "GetHighestPrioritySuperTrackingType")
+    local poiType, poiID = nil, nil
+    if superTrack and type(superTrack.GetSuperTrackedMapPin) == "function" then
+        local ok, first, second = pcall(superTrack.GetSuperTrackedMapPin)
+        if ok then
+            poiType = SafeNumber(first)
+            poiID = SafeNumber(second)
+        end
+    end
+    local questID = CallNamespaceNumber(superTrack, "GetSuperTrackedQuestID")
+    local vignetteID = CallNamespaceNumber(superTrack, "GetSuperTrackedVignette")
+    local poiInfo = nil
+    if poiID and C_AreaPoiInfo and type(C_AreaPoiInfo.GetAreaPOIInfo) == "function" then
+        local ok, info = pcall(C_AreaPoiInfo.GetAreaPOIInfo, nil, poiID)
+        if ok and type(info) == "table" and not IsSecret(info) then
+            poiInfo = info
+        end
+    end
+
+    if pinType ~= nil and pinType == EnumMember("SuperTrackingType", "Quest") and questID then
+        local worldQuest = false
+        if C_QuestLog and type(C_QuestLog.IsWorldQuest) == "function" then
+            local ok, value = pcall(C_QuestLog.IsWorldQuest, questID)
+            worldQuest = ok and not IsSecret(value) and value == true
+        end
+        if not worldQuest then
+            local questPath = GetQuestContextIconPath(questID)
+            if questPath then
+                return { kind = "texture", path = questPath, recolor = false }
+            end
+        end
+    end
+
+    if pinType ~= nil and pinType == EnumMember("SuperTrackingType", "Corpse") then
+        return { kind = "atlas", path = "poi-torghast", recolor = false }
+    elseif poiType ~= nil and poiType == EnumMember("SuperTrackingMapPinType", "TaxiNode") then
+        return { kind = "atlas", path = "Crosshair_Taxi_128", recolor = false }
+    elseif poiInfo and type(poiInfo.atlasName) == "string" and poiInfo.atlasName ~= "" then
+        return { kind = "atlas", path = poiInfo.atlasName, recolor = false }
+    elseif pinType ~= nil and (pinType == EnumMember("SuperTrackingType", "UserWaypoint")
+        or pinType == EnumMember("SuperTrackingType", "Content")) then
+        return { kind = "texture", path = CONTEXT_ICON_PATH .. "MapPin", recolor = true }
+    elseif poiType ~= nil and poiType == EnumMember("SuperTrackingMapPinType", "DigSite") then
+        return { kind = "atlas", path = "ArchBlob", recolor = false }
+    elseif poiType ~= nil and poiType == EnumMember("SuperTrackingMapPinType", "QuestOffer") then
+        return { kind = "texture", path = CONTEXT_ICON_PATH .. "AvailableQuest", recolor = false }
+    elseif vignetteID ~= nil then
+        return { kind = "texture", path = CONTEXT_ICON_PATH .. "VignetteElite", recolor = true }
+    end
+    return { kind = "texture", path = CONTEXT_ICON_PATH .. "MapPin", recolor = true }
+end
+
+local function ReadNavigationScreenState()
+    local valid = true
+    local clamped = false
+    if C_Navigation then
+        if type(C_Navigation.HasValidScreenPosition) == "function" then
+            local ok, value = pcall(C_Navigation.HasValidScreenPosition)
+            if ok and not IsSecret(value) and value == false then
+                valid = false
+            end
+        end
+        if type(C_Navigation.WasClampedToScreen) == "function" then
+            local ok, value = pcall(C_Navigation.WasClampedToScreen)
+            if ok and not IsSecret(value) and value == true then
+                clamped = true
+            end
+        end
+    end
+    return valid, clamped
+end
+
 local function RefreshWorldMarker(ctx)
     local module = ctx and ctx.module
     local frame = worldMarker.frame
@@ -870,6 +1048,15 @@ local function RefreshWorldMarker(ctx)
         HideWorldMarker()
         return false
     end
+    local validScreen, clamped = ReadNavigationScreenState()
+    if not validScreen or clamped then
+        -- Mirrors WaypointUI's hidden/edge modes: hide the custom marker when
+        -- there is no valid screen position or the target is clamped off-screen.
+        -- HideWorldMarker restores Blizzard's native clamped edge arrow, so an
+        -- off-screen target still gives direction even when hideNativeArrow is on.
+        HideWorldMarker()
+        return false
+    end
     if not frame then
         if not UI or type(UI.CreateWorldMarker) ~= "function" then
             return false
@@ -882,9 +1069,23 @@ local function RefreshWorldMarker(ctx)
         end
         frame = created
         worldMarker.frame = frame
+        worldMarker.applied = nil
     end
-    frame:SetMarkerScale(SafeNumber(GetOption(ctx, "markerScale", 1)) or 1)
-    frame:SetMarkerAlpha(SafeNumber(GetOption(ctx, "markerAlpha", 1)) or 1)
+    local applied = worldMarker.applied
+    if not applied then
+        applied = {}
+        worldMarker.applied = applied
+    end
+    local scale = SafeNumber(GetOption(ctx, "markerScale", 1)) or 1
+    if applied.scale ~= scale then
+        frame:SetMarkerScale(scale)
+        applied.scale = scale
+    end
+    local alpha = SafeNumber(GetOption(ctx, "markerAlpha", 1)) or 1
+    if applied.alpha ~= alpha then
+        frame:SetMarkerAlpha(alpha)
+        applied.alpha = alpha
+    end
     local hideNative = OptionEnabled(ctx, "hideNativeArrow", true)
     if hideNative then
         SetNativeArrowHidden(true)
@@ -893,15 +1094,37 @@ local function RefreshWorldMarker(ctx)
     end
     local nativeVisible = (not hideNative) and IsNativeArrowVisible()
     local nativeFrame = nativeVisible and GetSuperTrackedFrame() or nil
+    if applied.nativeMode ~= nativeVisible
+        or (nativeVisible and applied.nativeFrame ~= nativeFrame) then
+        frame:SetNativeArrowMode(nativeVisible, nativeFrame)
+        applied.nativeMode = nativeVisible
+        applied.nativeFrame = nativeFrame
+    end
     -- Keep the beam geometry identical in both modes (WaypointUI's -25 bottom
     -- offset and 500 px height). When the native arrow is visible, hide the
     -- duplicate custom icon/info and push the beam under the native arrow so
     -- its path-type icon always renders in front.
-    frame:SetNativeArrowMode(nativeVisible, nativeFrame)
-    frame:SetBeamShown(OptionEnabled(ctx, "showBeam", true))
-    frame:SetIconShown(not nativeVisible)
-    frame:SetInfoShown((not nativeVisible) and OptionEnabled(ctx, "showInfo", true))
-    frame:AnchorTo(nativeFrame or navFrame)
+    local showBeam = OptionEnabled(ctx, "showBeam", true)
+    if applied.showBeam ~= showBeam then
+        frame:SetBeamShown(showBeam)
+        applied.showBeam = showBeam
+    end
+    local showIcon = not nativeVisible
+    if applied.showIcon ~= showIcon then
+        frame:SetIconShown(showIcon)
+        applied.showIcon = showIcon
+    end
+    local showInfo = (not nativeVisible) and OptionEnabled(ctx, "showInfo", true)
+    if applied.showInfo ~= showInfo then
+        frame:SetInfoShown(showInfo)
+        applied.showInfo = showInfo
+    end
+    local anchor = nativeFrame or navFrame
+    if applied.anchor ~= anchor then
+        frame:AnchorTo(anchor)
+        applied.anchor = anchor
+    end
+    frame:SetContextIcon(ResolveContextIconSpec())
     frame:SetTitle(waypoint.title or L.WM_WP_NONE)
     local distance = ReadNavigationDistance()
     if distance and distance >= 0 then
@@ -909,7 +1132,12 @@ local function RefreshWorldMarker(ctx)
     else
         frame:SetDistance("")
     end
-    if type(frame.Show) == "function" then
+    if type(frame.IsShown) == "function" then
+        local okShown, shown = pcall(frame.IsShown, frame)
+        if (not okShown or not shown) and type(frame.Show) == "function" then
+            pcall(frame.Show, frame)
+        end
+    elseif type(frame.Show) == "function" then
         pcall(frame.Show, frame)
     end
     worldMarker.navFrame = navFrame

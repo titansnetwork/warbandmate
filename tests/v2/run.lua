@@ -864,6 +864,17 @@ test("waypoint world marker follows navigation frame and settings", function()
     local oldShown = oldSuperTracked.shown
     local oldAlpha = oldSuperTracked.alpha
     local oldNav = oldSuperTracked.navFrame
+    local oldSuperTrackedSystem = rawget(_G, "__superTrackedSystem")
+    local oldWasClampedToScreen = _G.C_Navigation.WasClampedToScreen
+    local oldHasValidScreenPosition = _G.C_Navigation.HasValidScreenPosition
+    local oldGetSuperTrackedQuestID = rawget(_G.C_SuperTrack, "GetSuperTrackedQuestID")
+    local oldGetHighestPrioritySuperTrackingType = rawget(_G.C_SuperTrack, "GetHighestPrioritySuperTrackingType")
+    local oldGetQuestClassification = rawget(_G.C_QuestInfoSystem, "GetQuestClassification")
+    local oldIsOnQuest = rawget(_G.C_QuestLog, "IsOnQuest")
+    local oldReadyForTurnIn = rawget(_G.C_QuestLog, "ReadyForTurnIn")
+    local oldIsRepeatableQuest = rawget(_G.C_QuestLog, "IsRepeatableQuest")
+    local oldGetQuestType = rawget(_G.C_QuestLog, "GetQuestType")
+    local oldIsWorldQuest = rawget(_G.C_QuestLog, "IsWorldQuest")
     local wasEnabled = mod.settings and mod.settings.enabled and mod.settings.enabled["waypoint.nativePin"]
 
     lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", false)
@@ -906,6 +917,20 @@ test("waypoint world marker follows navigation frame and settings", function()
         checkEqual(titleFontSize, 12, "marker title font size")
         local _, distanceFontSize = marker.distance:GetFont()
         checkEqual(distanceFontSize, 12, "marker distance font size")
+        check(marker.info.ignoreParentScale == true,
+            "marker footer should ignore parent scale so markerScale cannot shrink text")
+        check(marker.title.ignoreParentScale == true and marker.distance.ignoreParentScale == true,
+            "marker text labels should ignore parent scale")
+        marker:SetTitle("Waypoint With A Long Target Name 1234567890")
+        check(marker.title:GetWidth() > 100, "long marker title should expand footer width")
+        checkEqual(marker.info:GetWidth(), marker.title:GetWidth(), "footer width should match expanded label")
+        marker:SetTitle("Marker Target")
+        checkEqual(marker.title:GetWidth(), 100, "short marker title should keep minimum footer width")
+        checkEqual(marker.iconImage.texture,
+            "Interface\\AddOns\\WarbandMate\\media\\waypoint_context\\MapPin",
+            "default custom marker icon should use the context MapPin asset")
+        check(marker.iconImage.desaturated == true,
+            "recolorable context icon should be desaturated before tinting")
         check(_G.SuperTrackedFrame.shown == false, "native navigation arrow should be hidden by default")
         local current = _G.C_Map.GetUserWaypoint()
         check(type(current) == "table" and current.uiMapID == 1519,
@@ -976,6 +1001,62 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(marker.icon:GetFrameLevel() > marker.beam:GetFrameLevel(),
             "custom icon should render above the beam")
 
+        _G.__superTrackedSystem = true
+        _G.C_SuperTrack.GetSuperTrackedQuestID = function() return 4242 end
+        _G.C_QuestInfoSystem.GetQuestClassification = function()
+            return _G.Enum.QuestClassification.Important
+        end
+        _G.C_QuestLog.IsOnQuest = function() return true end
+        _G.C_QuestLog.ReadyForTurnIn = function() return false end
+        _G.C_QuestLog.IsRepeatableQuest = function() return false end
+        _G.C_QuestLog.GetQuestType = function() return 0 end
+        _G.C_QuestLog.IsWorldQuest = function() return false end
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        checkEqual(marker.iconImage.texture,
+            "Interface\\AddOns\\WarbandMate\\media\\waypoint_context\\IncompleteImportantQuest",
+            "quest path icon should follow quest classification and active state")
+        check(marker.iconImage.desaturated == false,
+            "quest path icon should keep its native colors")
+        _G.C_SuperTrack.GetSuperTrackedQuestID = oldGetSuperTrackedQuestID
+        _G.C_SuperTrack.GetHighestPrioritySuperTrackingType = function()
+            return _G.Enum.SuperTrackingType.Corpse
+        end
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        checkEqual(marker.iconImage.atlas, "poi-torghast",
+            "corpse tracking should use the built-in path-type atlas")
+        check(marker.iconImage.desaturated == false,
+            "built-in path-type atlas should keep its native colors")
+        _G.__superTrackedSystem = oldSuperTrackedSystem
+        _G.C_SuperTrack.GetHighestPrioritySuperTrackingType = oldGetHighestPrioritySuperTrackingType
+        _G.C_QuestInfoSystem.GetQuestClassification = oldGetQuestClassification
+        _G.C_QuestLog.IsOnQuest = oldIsOnQuest
+        _G.C_QuestLog.ReadyForTurnIn = oldReadyForTurnIn
+        _G.C_QuestLog.IsRepeatableQuest = oldIsRepeatableQuest
+        _G.C_QuestLog.GetQuestType = oldGetQuestType
+        _G.C_QuestLog.IsWorldQuest = oldIsWorldQuest
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        checkEqual(marker.iconImage.texture,
+            "Interface\\AddOns\\WarbandMate\\media\\waypoint_context\\MapPin",
+            "context icon should return to MapPin for a user waypoint")
+
+        _G.C_Navigation.WasClampedToScreen = function() return true end
+        lifecycle:SetFeatureOption(mod, feature, "showBeam", true)
+        check(marker:IsShown() == false, "clamped off-screen target should hide the custom marker")
+        check(_G.SuperTrackedFrame.shown == true,
+            "clamped off-screen target should fall back to the native edge arrow")
+        _G.C_Navigation.WasClampedToScreen = oldWasClampedToScreen
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker:IsShown() == true, "on-screen target should restore the custom marker")
+        check(_G.SuperTrackedFrame.shown == false,
+            "on-screen target should hide the native arrow again when option is on")
+
+        _G.C_Navigation.HasValidScreenPosition = function() return false end
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker:IsShown() == false, "invalid screen position should hide the custom marker")
+        _G.C_Navigation.HasValidScreenPosition = oldHasValidScreenPosition
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker:IsShown() == true, "valid screen position should restore the custom marker")
+
         lifecycle:SetFeatureOption(mod, feature, "showWorldMarker", false)
         check(marker:IsShown() == false, "showWorldMarker off should hide custom marker")
         lifecycle:SetFeatureOption(mod, feature, "showWorldMarker", true)
@@ -997,6 +1078,17 @@ test("waypoint world marker follows navigation frame and settings", function()
     oldSuperTracked.alpha = oldAlpha
     oldSuperTracked.navFrame = oldNav
     _G.SuperTrackedFrame = oldSuperTracked
+    rawset(_G, "__superTrackedSystem", oldSuperTrackedSystem)
+    _G.C_Navigation.WasClampedToScreen = oldWasClampedToScreen
+    _G.C_Navigation.HasValidScreenPosition = oldHasValidScreenPosition
+    rawset(_G.C_SuperTrack, "GetSuperTrackedQuestID", oldGetSuperTrackedQuestID)
+    rawset(_G.C_SuperTrack, "GetHighestPrioritySuperTrackingType", oldGetHighestPrioritySuperTrackingType)
+    rawset(_G.C_QuestInfoSystem, "GetQuestClassification", oldGetQuestClassification)
+    rawset(_G.C_QuestLog, "IsOnQuest", oldIsOnQuest)
+    rawset(_G.C_QuestLog, "ReadyForTurnIn", oldReadyForTurnIn)
+    rawset(_G.C_QuestLog, "IsRepeatableQuest", oldIsRepeatableQuest)
+    rawset(_G.C_QuestLog, "GetQuestType", oldGetQuestType)
+    rawset(_G.C_QuestLog, "IsWorldQuest", oldIsWorldQuest)
     if markerBefore == nil then
         rawset(_G, "WarbandMateWaypointMarker", nil)
     end
@@ -5283,6 +5375,26 @@ test("item level badges cover character slots, native item buttons and host item
         checkEqual(resizedCompactSize, 14, "compact host badge font size scales with option")
         check(lifecycle:SetFeatureOption(module, itemFeature, "fontSize", 13) == true,
             "item badge font size restore failed")
+        check(lifecycle:SetFeatureOption(module, itemFeature, "fontSize", 8) == true,
+            "item badge low font size update failed")
+        customLabel = ItemLevel.GetCustomLabel(customButton)
+        local _, lowCompactSize = customLabel:GetFont()
+        checkEqual(lowCompactSize, 6,
+            "compact host badge should still scale below the base option at low font sizes")
+        check(lifecycle:SetFeatureOption(module, itemFeature, "fontSize", 13) == true,
+            "item badge low font size restore failed")
+        customButton:SetSize(16, 16)
+        ItemLevel.RefreshCustomButtons()
+        customLabel = ItemLevel.GetCustomLabel(customButton)
+        local _, tinyRecalculated = customLabel:GetFont()
+        checkEqual(tinyRecalculated, 10,
+            "compact/tiny badge tier should recalculate when host button width changes")
+        customButton:SetSize(20, 20)
+        ItemLevel.RefreshCustomButtons()
+        customLabel = ItemLevel.GetCustomLabel(customButton)
+        local _, compactRestored = customLabel:GetFont()
+        checkEqual(compactRestored, 11,
+            "compact host badge should restore when button width returns")
 
         check(lifecycle:SetFeatureOption(module, itemFeature, "position", "topRight") == true,
             "item overlay position update failed")

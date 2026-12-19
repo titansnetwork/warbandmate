@@ -385,6 +385,10 @@ function FrameMethods:GetFont()
     return self.font or self.fontObject or "Fonts\\FRIZQT__.TTF", self.fontSize or 12, self.fontFlags
 end
 function FrameMethods:SetFont(font, size, flags) self.font = font; self.fontSize = size; self.fontFlags = flags end
+function FrameMethods:SetIgnoreParentScale(value)
+    self.ignoreParentScale = value and true or false
+    return self
+end
 function FrameMethods:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
 function FrameMethods:SetJustifyH(justify) self.justifyH = justify end
 function FrameMethods:GetJustifyH() return self.justifyH or "LEFT" end
@@ -407,7 +411,22 @@ function FrameMethods:RemoveMaskTexture(mask)
     end
     return false
 end
-function FrameMethods:SetTexture(texture) self.texture = texture end
+function FrameMethods:SetTexture(texture)
+    self.texture = texture
+    if texture ~= nil then
+        self.atlas = nil
+    end
+end
+function FrameMethods:SetAtlas(atlas)
+    self.atlas = atlas
+    if atlas ~= nil then
+        self.texture = nil
+    end
+end
+function FrameMethods:SetDesaturated(value)
+    self.desaturated = value and true or false
+    return self
+end
 function FrameMethods:SetNormalTexture(texture) self.NormalTexture = texture end
 function FrameMethods:GetNormalTexture() return self.NormalTexture end
 function FrameMethods:SetTexCoord(...) self.texCoord = { ... } end
@@ -1497,6 +1516,10 @@ _G.C_SuperTrack = PermissiveNamespace({
         end
         return nil
     end,
+    GetSuperTrackedQuestID = function() return nil end,
+    GetSuperTrackedMapPin = function() return nil, nil end,
+    GetSuperTrackedVignette = function() return nil end,
+    GetSuperTrackedContent = function() return nil, nil end,
 })
 _G.__navState = _G.__navState or 0
 _G.__navStateAlphas = _G.__navStateAlphas or {}
@@ -1643,8 +1666,19 @@ C_QuestLog = PermissiveNamespace({
     GetQuestIDForQuestLogIndex = function() return 0 end,
     GetZoneStoryInfo = function() return nil end,
     RequestQuestUpdate = noop,
+    GetQuestType = function() return nil end,
+    IsOnQuest = function() return false end,
+    ReadyForTurnIn = function() return false end,
+    IsRepeatableQuest = function() return false end,
+    IsWorldQuest = function() return false end,
 })
 _G.C_QuestLog = C_QuestLog
+_G.C_QuestInfoSystem = PermissiveNamespace({
+    GetQuestClassification = function() return nil end,
+})
+_G.C_AreaPoiInfo = PermissiveNamespace({
+    GetAreaPOIInfo = function() return nil end,
+})
 
 C_TradeSkillUI = PermissiveNamespace({
     GetAllRecipeIDs = function() return {} end,
@@ -2014,6 +2048,26 @@ _G.Enum.SuperTrackingType = {
     Content = 5,
     Corpse = 6,
     Vignette = 7,
+}
+_G.Enum.SuperTrackingMapPinType = {
+    AreaPOI = 1,
+    TaxiNode = 2,
+    DigSite = 3,
+    QuestOffer = 4,
+    HousingPlot = 5,
+}
+_G.Enum.QuestClassification = {
+    Normal = 1,
+    Important = 2,
+    Campaign = 3,
+    Legendary = 4,
+    Calling = 5,
+    Meta = 6,
+    Recurring = 7,
+    Weekly = 8,
+}
+_G.Enum.QuestTag = {
+    Legendary = 1,
 }
 _G.Enum.PlayerInteractionType = { Auctioneer = 1, VoidStorageBanker = 2, GuildBanker = 3 }
 function _G.CreateColor(r, g, b, a)

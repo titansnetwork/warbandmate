@@ -2,6 +2,52 @@
 
 ## Unreleased - 2026-12-18
 
+### Resolve remaining waypoint marker and item level badge issues
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 30 -Full`
+  before edits; SavedVariables was `2026-12-19 11:57:03` and only contained
+  historical `blocked` entries plus older `StatsPanel` secret errors whose
+  stacks do not match the current guarded source (latest stored timestamps are
+  from previous sessions; `StatsPanel.lua` already checks `issecretvalue`
+  before comparisons). No new errors were stored for build `0675ada`.
+  Re-check after `/reload` on this build.
+- **Waypoint path-type icons (`WOW-020`)**: copied the authorized WaypointUI
+  context-icon BLPs into `addons/WarbandMate/media/waypoint_context/` and added
+  context resolution using `C_SuperTrack`, `C_QuestInfoSystem`, `C_QuestLog`,
+  `C_AreaPOIInfo` and `Enum` (quest classification/active/ready/repeatable,
+  world-quest guard, corpse/taxi/POI/dig-site/quest-offer/vignette, MapPin
+  fallback). `UI:CreateWorldMarker:SetContextIcon` switches texture/atlas,
+  tints only recolorable map-pin/nav/vignette icons, keeps quest colors native,
+  and caches the last spec.
+- **Off-screen / clamped targets (`WOW-018`)**: `RefreshWorldMarker` now reads
+  `C_Navigation.HasValidScreenPosition()` and `WasClampedToScreen()`. Invalid
+  or clamped targets hide the custom marker and restore Blizzard's native edge
+  arrow (including when hide-native is enabled), so off-screen targets remain
+  visible; returning on-screen restores the custom marker.
+- **Footer scaling and long names (`WOW-019`)**: marker footer/labels call
+  `SetIgnoreParentScale(true)` so `markerScale` no longer shrinks the 12 px
+  text; footer width expands dynamically from 100 to 360 px based on measured
+  title/distance width, and `SetTitle`/`SetDistance` skip unchanged text.
+- **Refresh caching**: `RefreshWorldMarker` caches applied scale/alpha, native
+  mode/native frame, beam/icon/info visibility and anchor so the 0.25 s ticker
+  no longer repeatedly mutates frame levels or anchors; `HideWorldMarker`
+  clears the cache.
+- **Item level badges**: `UpdateCustomButton` recomputes compact/tiny tier on
+  every refresh when button width changes instead of only at first label
+  creation; `Style.itemLevelBadge.minFontSize` lowered from 8 to 6 so compact
+  badges still scale down at the 8 px base option while default sizes remain
+  13/11/10.
+- **Tests**: expanded waypoint regression with context icon (MapPin re-tint,
+  Important in-progress quest texture, corpse atlas), footer
+  ignore-parent-scale/dynamic width, clamped/invalid screen fallback and cache
+  behavior; expanded item badge regression with low-base compact scaling and
+  width-change tier recalculation. `python scripts\check_v2.py` passes (64 Lua
+  files) and `lua tests\v2\run.lua` reports 59/59 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-120729.zip`. Use `/reload` in game and verify path
+  icons, off-screen edge arrow, readable footer text at different marker scales,
+  and badge font size changes.
+
 ### Keep waypoint beam height consistent and restore readable marker text
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
