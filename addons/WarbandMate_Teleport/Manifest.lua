@@ -9,6 +9,7 @@ local manifest = {
     title = L.WM_TP_TITLE,
     description = L.WM_TP_DESC,
     category = "gameplay",
+    group = "navigation",
     order = 40,
     keywords = { "传送", "teleport", "portal", "hearthstone", "炉石", "可用", "收藏", "favorites" },
     savedVariable = "WarbandMate_TeleportDB",

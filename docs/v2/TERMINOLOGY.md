@@ -8,6 +8,7 @@ user-visible text.
 | Concept | Term (en / zh) | Meaning |
 |---|---|---|
 | Navigation group | category / 分类 | One of the categories below; drives bottom category strip and manifest `category`. |
+| Page group | group / 页面分组 | Optional manifest `group` key that bundles related module pages under one shared top tab in dense categories; the active module is selected by the page-header sibling switcher. |
 | Module page | page / module / 页面、模块 | A `DefineModule` manifest entry with an id used by `/wm <id>`. |
 | View sub-tab | view / 视图子页 | A manifest `views[]` entry with its own `create` (and optional `refresh`) rendered inside the module page. |
 | Settings sub-tab | settings / 设置 | Automatic last sub-tab rendered by `Settings/Renderer.lua` when `hasSettings` is true. |
@@ -33,6 +34,31 @@ user-visible text.
 
 The runtime maps an invalid or missing category to the internal `other` 其他
 fallback; manifest authors must use the keys above.
+
+## Page groups
+
+The bottom categories stay broad and official-aligned. Dense categories
+(`interface`, `gameplay`) keep the top strip readable by bundling related
+module pages into semantic groups:
+
+- each group is one top tab (short label, single row);
+- multi-module groups show a compact tab-style sibling switcher in the active
+  module's page header;
+- module ids, `/wm <id>` commands, settings storage, views/sub-tabs and search
+  deep links stay per module;
+- pages without a matching group entry keep one fallback top tab per module.
+
+| Category | Key | English | 中文 | Modules |
+|---|---|---|---|---|
+| `interface` | `tooltip` | Tooltips | 提示信息 | `tooltip` |
+| `interface` | `actionbars` | Action Bars | 动作条 | `actionbars` |
+| `interface` | `units` | Units & Panels | 单位与面板 | `unitframes`, `resourcebars`, `nameplates`, `statspanel` |
+| `interface` | `gear` | Bags & Gear | 背包与装备 | `inventory`, `gearlv` |
+| `interface` | `maps` | Maps | 地图 | `minimap`, `worldmap` |
+| `interface` | `visuals` | Display & UI | 画面与界面 | `cameradisplay`, `uielements`, `windowmove` |
+| `gameplay` | `lootvendor` | Loot & Vendors | 拾取与商人 | `loot`, `vendor` |
+| `gameplay` | `autointeraction` | Auto Interaction | 自动交互 | `autointeraction` |
+| `gameplay` | `navigation` | Navigation | 导航 | `teleport`, `waypoint` |
 
 ## Approved page titles and ids
 

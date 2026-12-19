@@ -7,10 +7,17 @@ style choices in code tokens (`UI.Style`), not ad-hoc values in pages.
 
 - One main window (`WarbandMateFrame`), default size 1020 × 698, opening
   centered; it is the only surface for pages and settings.
-- Top: page tab strip for the active category (`navHolder`, height 32, top
-  `54`, left aligned with the content column at `36`, width **948**). Module
-  tabs are self-drawn downward tabs on the top edge of the page panel with three
-  visible states (idle `tabIdleTop/Bottom`, hover `tabHoverTop/Bottom`, active
+- Top: page-group tab strip for the active category (`navHolder`, height 32, top
+  `54`, left aligned with the content column at `36`, width **948**). In dense
+  categories (`interface`, `gameplay`) top tabs are short semantic page groups
+  (界面: 提示信息 · 动作条 · 单位与面板 · 背包与装备 · 地图 · 画面与界面;
+  游戏: 拾取与商人 · 自动交互 · 导航) rather than every sparse config module;
+  ungrouped categories keep one tab per module. A group with multiple modules
+  exposes compact tab-style sibling switcher buttons (22 px, same three-state
+  surfaces) in the active module page header's right toolbar, with the
+  description width reserving the switcher. Group/module tabs are self-drawn
+  downward tabs on the top edge of the page panel with three visible states
+  (idle `tabIdleTop/Bottom`, hover `tabHoverTop/Bottom`, active
   `tabActiveTop/Bottom`); no state is fully transparent. Every state ends at
   the same opaque `windowSurface` color and extends 1 px below the tab row
   (`windowTabOverlap=1`) to cover and replace the panel's top border pixel, so
@@ -244,7 +251,7 @@ frames on every refresh when `SetText`/`SetData` suffices.
 - **Window & tabs**: the main window persists its position in
   `WandbandMateDB.settings.windowPosition` (clamped to `UIParent`, saved with
   `custom = true`), restores it on creation and saves on drag stop; missing or
-  legacy bare `{0, 0}` values open centered. Category/module/sub-tab widths are measured
+  legacy bare `{0, 0}` values open centered. Category/group/module/sub-tab widths are measured
   via `UI:MeasureText` and auto-fitted to a single row instead of byte-length
   estimates or upward-wrapping rows.
 - **Settings schema predicates**: controls may set `hidden = true|function`,

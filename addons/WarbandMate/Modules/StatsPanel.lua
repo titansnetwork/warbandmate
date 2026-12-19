@@ -689,6 +689,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
         description = ns.T("Shows a compact movable panel focused on item level, primary attributes and secondary attributes.",
             "显示紧凑可移动的角色属性面板，集中展示物品等级、属性与强化属性。"),
         category = "interface",
+        group = "units",
         order = 80,
         keywords = { "stats", "panel", "hud", "attributes", "属性", "面板", "力量", "敏捷", "智力", "耐力", "护甲", "爆击", "急速", "精通", "全能", "移速", "item level", "物品等级" },
         features = {

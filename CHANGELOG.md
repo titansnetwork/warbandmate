@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased - 2026-12-19
+
+### Semantic grouped navigation for Interface and Gameplay
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
+  before edits; SavedVariables was `2026-12-19 13:11:52` and only showed the
+  previously triaged historical `blocked` entries, with no new Lua errors.
+- **Design**: kept the official-aligned bottom categories as broad domains,
+  but stopped promoting every sparse config module to a primary tab in dense
+  categories. `Interface` now presents six short semantic groups (`提示信息`,
+  `动作条`, `单位与面板`, `背包与装备`, `地图`, `画面与界面`) instead of 13
+  crowded tabs; `Gameplay` presents three (`拾取与商人`, `自动交互`, `导航`)
+  instead of five. No module, feature, setting, view, command or saved slice
+  was removed.
+- **Grouped router**: added host `CATEGORY_GROUPS` metadata and normalized
+  manifest `group`; `Registry:GetModuleGroup`, `GetCategoryGroups` and
+  `GetCategoryGroup` build group order and keep a one-module-per-tab fallback
+  for ungrouped categories (`profession`, `character`, etc.). Search page and
+  control paths now include group context (e.g. `界面 › 地图`).
+- **Navigation UI**: top strip tabs are semantic groups; clicking a group
+  restores its last visited module (or first module). Multi-module groups show
+  compact 22 px tab-style sibling switcher buttons (same three-state surfaces)
+  in the active module header's right toolbar, with description width reserved
+  so text never collides; switcher buttons stay in sync with `/wm <module-id>`
+  and search deep links. Group labels are measured and fitted on a single row
+  (interface group row occupies about 446 px of 948 px).
+- **Manifest/docs**: assigned `group` to Interface/Gameplay host modules and
+  Inventory/Teleport/Waypoint companions; updated `TERMINOLOGY.md`,
+  `CONTRACT.md`, `ARCHITECTURE.md`, `UI_STANDARD.md` and `AGENTS.md` with the
+  approved group table and navigation rules.
+- **Tests**: added regression coverage for the 6/3 group tables, fallback
+  groups, label-fit tab widths, no grouped module promotion to top tabs,
+  header sibling switching, per-group last-page memory and grouped search
+  paths. `python scripts\check_v2.py` passes (64 Lua files) and
+  `lua tests\v2\run.lua` reports 61/61 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-133117.zip`. Use `/reload` and inspect the Interface
+  and Gameplay top strips plus page-header sibling switchers.
+
 ## Unreleased - 2026-12-18
 
 ### Smooth soft-glow spire, moving light point and compact dark diamond

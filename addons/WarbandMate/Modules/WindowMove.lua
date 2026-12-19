@@ -1015,6 +1015,7 @@ WarbandMateAPI:DefineModule({
     description = T("Move Blizzard panels and dialogs by dragging, scale windows with Ctrl+wheel, and remember their positions and scales.",
         "拖动移动暴雪面板与对话框，按住 Ctrl 滚轮缩放窗口，并记住窗口位置与缩放。"),
     category = "interface",
+    group = "visuals",
     order = 105,
     keywords = { "windowmove", "window movement", "move", "movable", "drag", "blizzmove", "window", "position", "scale", "窗口移动", "窗体移动", "窗口", "拖动", "位置", "缩放" },
     owns = { "CharacterFrame", "SpellBookFrame", "MerchantFrame", "MailFrame", "ContainerFrame1", "WorldMapFrame" },

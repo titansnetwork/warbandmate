@@ -58,10 +58,14 @@ part of a v2 build.
   module manifests automatically register `/wm <module-id>` plus extra
   `commands` entries. `HandleSlash` resolves aliases and calls handlers safely.
 - **Registry**: stores modules in definition order, normalizes defaults,
-  rejects duplicate module/feature ids, computes `configOnly` / `hasSettings`,
+  optional manifest `group` keys and category group lookups
+  (`GetCategoryGroups` / `GetCategoryGroup` / `GetModuleGroup`; modules without
+  a matching group definition fall back to their own one-page group), rejects
+  duplicate module/feature ids, computes `configOnly` / `hasSettings`,
   builds per-module control lists from custom `controls` and generated
   `feature`/`option` controls, prepares settings storage (`Prepare`) and builds
-  a searchable index (`Search`).
+  a searchable index (`Search`, with grouped page paths such as
+  `界面 › 地图 › 小地图`).
 - **Lifecycle**: creates per-feature contexts (`CreateContext`) and enables /
   disables modules and features. `ctx` provides event registration, timers,
   `HookGlobal`, `HookScript`, cleanup callbacks, option access, DB/settings,
@@ -118,9 +122,12 @@ part of a v2 build.
   the host-owned `CreateLevelingBar` floating XP panel) and data resolvers.
 - `UI/Window.lua` owns the single `WarbandMateFrame` window:
   - bottom category strip (from `ns.CATEGORY_ORDER`),
-  - top page strip for the active category,
-  - fixed-height content viewport; each module panel has a page header and a
-    sub-tab bar when it has multiple views/settings.
+  - top page-group strip for the active category: dense `interface`/`gameplay`
+    categories show semantic groups (6 interface, 3 gameplay) instead of every
+    tiny config module; ungrouped categories fall back to one tab per module,
+  - fixed-height content viewport; each module panel has a page header (with a
+    compact sibling-page switcher in its toolbar when its group has multiple
+    modules) and a sub-tab bar when it has multiple views/settings.
 - `BuildModulePanel` creates:
   - one sub-tab per manifest `view` (`kind = "view"`, calls `view.create`
     with a view context), and

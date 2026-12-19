@@ -61,6 +61,7 @@ All code must be Lua 5.1 compatible (Retail WoW) and also parse under Lua 5.4.
   api = 1,
   title = "背包与物品", description = "…",
   category = "interface",               -- character|profession|interface|gameplay|social|quests|settings
+  group = "gear",                       -- optional semantic page group (see TERMINOLOGY.md)
   order = 10,
   keywords = { "背包", "inventory", "items" },
   savedVariable = "WarbandMate_InventoryDB",  -- optional for companions
@@ -111,6 +112,12 @@ All code must be Lua 5.1 compatible (Retail WoW) and also parse under Lua 5.4.
 
 - Module with `views`: view subtabs + automatic last `设置` subtab when `hasSettings`.
 - Module without `views`: config-only page; settings auto-rendered full width.
+- Optional `group` selects a host-defined semantic page group in dense categories
+  (`interface`, `gameplay`): related modules share one top tab and the active
+  module's page header exposes a compact sibling switcher. Module ids,
+  `/wm <id>` commands, settings slices, views/sub-tabs and search deep links stay
+  unchanged. Categories without matching group definitions keep one top tab per
+  module; group definitions live in `TERMINOLOGY.md`.
 - Custom control default storage: `module.settings.values[key]`.
 - Feature state storage: `module.settings.enabled[feature.id]`; option storage:
   `module.settings.options[feature.id][option.key]`.
@@ -180,7 +187,7 @@ The full standard component catalog and signatures are in
   `Mount`, `Pet`, `Transmog`, `ClassInfo`, `QualityColor`, `Recipe`, `Currency`)
   and `UI:FormatMoney`, `UI:FormatNumber`, `UI:FormatDuration`,
   `UI:FormatPercent`, `UI:FormatDateTime`.
-- `UI:AddPageHeader` is host-owned per module tab; do not call it inside a view.
+- `UI:AddPageHeader` is host-owned per module page; do not call it inside a view.
 - Layout: view content host width 948; 1:1 columns 468/456 with 24px gutter (right x=492).
 - All user-facing strings must be localized (built-in: `ns.T(en, zh)`; companion: `ns.L` tables).
 

@@ -309,6 +309,7 @@ local manifest = {
     title = L.TITLE,
     description = L.DESC,
     category = "interface",
+    group = "gear",
     order = 20,
     keywords = { "背包", "物品", "库存", "银行", "bags", "inventory", "items", "bank", "warband" },
     savedVariable = "WarbandMate_InventoryDB",

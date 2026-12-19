@@ -10,8 +10,13 @@ local WINDOW_HEIGHT = 698
 UI.frame = nil
 UI.activeTab = nil
 UI.activeCategory = nil
+UI.groupLastTab = {}
 UI.tabPanels = {}
 UI.refreshQueued = false
+
+local function GroupMemoryKey(category, groupKey)
+    return tostring(category or "") .. ":" .. tostring(groupKey or "")
+end
 
 local function IsInCombat()
     return type(InCombatLockdown) == "function" and InCombatLockdown() and true or false
@@ -527,6 +532,39 @@ local function FitTabWidths(items, available, minWidth, maxWidth, gap)
     end
 end
 
+local function GetGroupModules(module)
+    local groupInfo = ns.Registry:GetModuleGroup(module)
+    local group = groupInfo and ns.Registry:GetCategoryGroup(module.category, groupInfo.key)
+    return group and group.modules or { module }, groupInfo
+end
+
+local function MeasureGroupSwitcher(modules)
+    if not modules or #modules <= 1 then
+        return nil, 0
+    end
+    local widths = {}
+    local total = 0
+    for index, sibling in ipairs(modules) do
+        local label = sibling.title or sibling.id
+        local width = math.max(52, math.min(190, math.ceil(UI:MeasureText(label, "tab") + 22)))
+        widths[index] = width
+        total = total + width
+    end
+    total = total + math.max(0, #modules - 1) * 4
+    return widths, total
+end
+
+function UI:RefreshGroupSwitcher(module)
+    if not module or not module._groupSwitchButtons then
+        return
+    end
+    for siblingId, button in pairs(module._groupSwitchButtons) do
+        if button.SetActive then
+            button:SetActive(siblingId == module.id)
+        end
+    end
+end
+
 function UI:RebuildNav()
     local frame = self.frame
     if not frame then
@@ -577,28 +615,28 @@ function UI:RebuildNav()
     end
 
     local activeCategory = self.activeCategory
-    local modules = activeCategory and ns.Registry:GetCategoryModules(activeCategory) or {}
-    local moduleItems = {}
+    local groups = activeCategory and ns.Registry:GetCategoryGroups(activeCategory) or {}
+    local navItems = {}
     local used = {}
-    for _, module in ipairs(modules) do
-        local moduleId = module.id
-        used[moduleId] = true
-        moduleItems[#moduleItems + 1] = {
-            module = module,
-            moduleId = moduleId,
-            label = module.title or moduleId,
+    for _, group in ipairs(groups) do
+        local groupKey = group.key
+        used[groupKey] = true
+        navItems[#navItems + 1] = {
+            key = groupKey,
+            group = group,
+            label = group.label or groupKey,
         }
     end
     local spacing = UI.Style.spacing
     local tabHeight = UI.Style.sizes.tabHeight or 32
-    FitTabWidths(moduleItems, spacing.contentWidth or 948, 52, 190, 4)
+    FitTabWidths(navItems, spacing.contentWidth or 948, 52, 190, 4)
     local mx = 0
     local navLevel = (self.navHolder and self.navHolder.GetFrameLevel and tonumber(self.navHolder:GetFrameLevel())) or 1
-    for _, item in ipairs(moduleItems) do
-        local moduleId = item.moduleId
+    for _, item in ipairs(navItems) do
+        local groupKey = item.key
         local label = item.label
         local width = item.width
-        local button = self.moduleButtons[moduleId]
+        local button = self.moduleButtons[groupKey]
         if not button then
             button = UI:CreateTabButton(self.navHolder, {
                 label = "",
@@ -606,13 +644,14 @@ function UI:RebuildNav()
                 overlap = spacing.windowTabOverlap or 1,
                 attached = true,
                 onClick = function()
-                    UI:SelectTab(moduleId)
+                    UI:SelectGroup(groupKey)
                 end,
             })
             if button.SetFrameLevel then
                 button:SetFrameLevel(navLevel + 1)
             end
-            self.moduleButtons[moduleId] = button
+            button.groupKey = groupKey
+            self.moduleButtons[groupKey] = button
         end
         LayoutTabButton(button, label, mx, 0, width, tabHeight)
         if button.SetLabel then
@@ -626,11 +665,17 @@ function UI:RebuildNav()
             button:Hide()
         end
     end
+    local activeGroupKey = nil
+    local activeModule = self.activeTab and ns.Registry:GetModule(self.activeTab) or nil
+    if activeModule then
+        local groupInfo = ns.Registry:GetModuleGroup(activeModule)
+        activeGroupKey = groupInfo and groupInfo.key
+    end
     for id, button in pairs(self.categoryButtons) do
         self:HighlightButton(button, id == activeCategory)
     end
     for id, button in pairs(self.moduleButtons) do
-        self:HighlightButton(button, id == self.activeTab)
+        self:HighlightButton(button, id == activeGroupKey)
     end
 end
 
@@ -644,11 +689,33 @@ function UI:BuildModulePanel(module)
     self.tabPanels[module.id] = panel
     module._panel = panel
 
+    local groupModules = GetGroupModules(module)
+    local switcherWidths, switcherWidth = MeasureGroupSwitcher(groupModules)
     UI:AddPageHeader(panel, {
         title = module.title or module.id,
         description = module.description or "",
+        toolbarWidth = switcherWidth > 0 and switcherWidth or nil,
     })
     module._header = panel
+    if switcherWidth > 0 and panel.toolbar then
+        local buttons = {}
+        for index = #groupModules, 1, -1 do
+            local sibling = groupModules[index]
+            local siblingId = sibling.id
+            local button = UI:CreateTabButton(panel.toolbar, {
+                label = sibling.title or siblingId,
+                height = 22,
+                onClick = function()
+                    UI:SelectTab(siblingId)
+                end,
+            })
+            button:SetSize(switcherWidths[index], 22)
+            panel.toolbar:AddControl(button, 4)
+            buttons[siblingId] = button
+        end
+        module._groupSwitchButtons = buttons
+        UI:RefreshGroupSwitcher(module)
+    end
 
     local views = module.views or {}
     local subEntries = {}
@@ -797,8 +864,8 @@ function UI:RefreshModuleSubtab(module, key)
 end
 
 function UI:SelectCategory(category)
-    local modules = ns.Registry:GetCategoryModules(category)
-    if #modules == 0 then
+    local groups = ns.Registry:GetCategoryGroups(category)
+    if #groups == 0 then
         return
     end
     self.activeCategory = category
@@ -807,8 +874,41 @@ function UI:SelectCategory(category)
         self:RebuildNav()
         self:Refresh()
     else
-        self:SelectTab(modules[1].id)
+        local firstGroup = groups[1]
+        local target = firstGroup.modules[1]
+        local preferred = self.groupLastTab[GroupMemoryKey(category, firstGroup.key)]
+        if preferred then
+            for _, module in ipairs(firstGroup.modules) do
+                if module.id == preferred then
+                    target = module
+                    break
+                end
+            end
+        end
+        self:SelectTab(target.id)
     end
+end
+
+function UI:SelectGroup(groupKey)
+    local category = self.activeCategory
+    if not category then
+        return false
+    end
+    local group = ns.Registry:GetCategoryGroup(category, groupKey)
+    if not group or #(group.modules or {}) == 0 then
+        return false
+    end
+    local target = group.modules[1]
+    local preferred = self.groupLastTab[GroupMemoryKey(category, groupKey)]
+    if preferred then
+        for _, module in ipairs(group.modules) do
+            if module.id == preferred then
+                target = module
+                break
+            end
+        end
+    end
+    return self:SelectTab(target.id)
 end
 
 function UI:SelectTab(id)
@@ -826,6 +926,10 @@ function UI:SelectTab(id)
     UI:ClearFocus()
     self.activeCategory = module.category
     self.activeTab = id
+    local groupInfo = ns.Registry:GetModuleGroup(module)
+    if groupInfo then
+        self.groupLastTab[GroupMemoryKey(module.category, groupInfo.key)] = id
+    end
     for otherID, panel in pairs(self.tabPanels) do
         if otherID ~= id then
             panel:Hide()
@@ -834,6 +938,7 @@ function UI:SelectTab(id)
     local panel = self:BuildModulePanel(module)
     self:RebuildNav()
     panel:Show()
+    self:RefreshGroupSwitcher(module)
     if module._lastSubtab then
         self:ShowModuleSubtab(module, module._lastSubtab)
     end

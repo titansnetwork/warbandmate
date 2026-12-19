@@ -6,6 +6,7 @@ WarbandMateAPI:DefineModule({
     title = ns.T("Auto Interaction", "自动交互"),
     description = ns.T("Automatic confirmations for summons, resurrections, PvP release and party invites.", "召唤、复活、PvP 释放与队伍邀请的自动确认设置。"),
     category = "gameplay",
+    group = "autointeraction",
     order = 30,
     keywords = { "auto", "interaction", "summon", "resurrect", "invite", "release", "confirm", "自动", "交互", "召唤", "复活", "邀请", "释放", "确认" },
     owns = {},

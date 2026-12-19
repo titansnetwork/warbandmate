@@ -504,6 +504,7 @@ WarbandMateAPI:DefineModule({
     title = ns.T("Loot", "拾取"),
     description = ns.T("Auto loot, loot notifications and recent loot history.", "自动拾取、拾取提示与最近拾取记录。"),
     category = "gameplay",
+    group = "lootvendor",
     order = 10,
     keywords = { "loot", "pickup", "recent", "拾取", "自动拾取", "最近拾取" },
     owns = {},

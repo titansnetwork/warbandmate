@@ -64,7 +64,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy.ps1
   (companions too, with `addon = addonName` and `savedVariable`). Do not add legacy APIs
   (`RegisterPlugin`, `CreateFeatureModule`, `RegisterSettingsOptions`, `EmbedSettings`,
   `DataHub`, `TAB_META_BY_ID`).
-- Every top-level tab is one module. Modules have `category` (`character`, `profession`,
+- Every top-level tab is one module, except dense categories (`interface`, `gameplay`)
+  whose manifests use `group` to bundle related module pages under a semantic group
+  tab with a compact page-header sibling switcher; module ids, commands, storage and
+  views remain single-module pages. Modules have `category` (`character`, `profession`,
   `interface`, `gameplay`, `social`, `quests`, `settings`), `title`, `description`,
   `keywords`, and either:
   - `views` (kind `view`, data/operation pages) with an automatic final `设置 / Settings`

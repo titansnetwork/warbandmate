@@ -321,6 +321,63 @@ test("module manifests have valid shape", function()
     end
 end)
 
+test("interface and gameplay group dense pages into semantic tabs", function()
+    local registry = hostNS.Registry
+    local interfaceGroups = registry:GetCategoryGroups("interface")
+    checkEqual(#interfaceGroups, 6, "interface should have six semantic page groups")
+    local expectedInterface = {
+        { key = "tooltip", label = "提示信息", modules = { "tooltip" } },
+        { key = "actionbars", label = "动作条", modules = { "actionbars" } },
+        { key = "units", label = "单位与面板", modules = { "unitframes", "resourcebars", "nameplates", "statspanel" } },
+        { key = "gear", label = "背包与装备", modules = { "inventory", "gearlv" } },
+        { key = "maps", label = "地图", modules = { "minimap", "worldmap" } },
+        { key = "visuals", label = "画面与界面", modules = { "cameradisplay", "uielements", "windowmove" } },
+    }
+    for index, expected in ipairs(expectedInterface) do
+        local group = interfaceGroups[index]
+        check(group ~= nil, "missing interface group #" .. index)
+        checkEqual(group.key, expected.key, "interface group key #" .. index)
+        checkEqual(group.label, expected.label, "interface group label #" .. index)
+        checkEqual(group.defined, true, "interface group should be defined: " .. expected.key)
+        checkEqual(#group.modules, #expected.modules, "interface group module count: " .. expected.key)
+        for moduleIndex, moduleId in ipairs(expected.modules) do
+            checkEqual(group.modules[moduleIndex].id, moduleId,
+                "interface group module order: " .. expected.key .. " #" .. moduleIndex)
+        end
+    end
+
+    local gameplayGroups = registry:GetCategoryGroups("gameplay")
+    checkEqual(#gameplayGroups, 3, "gameplay should have three semantic page groups")
+    local expectedGameplay = {
+        { key = "lootvendor", label = "拾取与商人", modules = { "loot", "vendor" } },
+        { key = "autointeraction", label = "自动交互", modules = { "autointeraction" } },
+        { key = "navigation", label = "导航", modules = { "teleport", "waypoint" } },
+    }
+    for index, expected in ipairs(expectedGameplay) do
+        local group = gameplayGroups[index]
+        check(group ~= nil, "missing gameplay group #" .. index)
+        checkEqual(group.key, expected.key, "gameplay group key #" .. index)
+        checkEqual(group.label, expected.label, "gameplay group label #" .. index)
+        checkEqual(#group.modules, #expected.modules, "gameplay group module count: " .. expected.key)
+        for moduleIndex, moduleId in ipairs(expected.modules) do
+            checkEqual(group.modules[moduleIndex].id, moduleId,
+                "gameplay group module order: " .. expected.key .. " #" .. moduleIndex)
+        end
+    end
+
+    local minimapGroup = registry:GetModuleGroup(registry:GetModule("minimap"))
+    check(minimapGroup ~= nil and minimapGroup.key == "maps" and minimapGroup.defined == true,
+        "minimap should resolve to defined maps group")
+    checkEqual(registry:GetModuleGroup(registry:GetModule("waypoint")).key, "navigation",
+        "waypoint should resolve to navigation group")
+    local professionGroups = registry:GetCategoryGroups("profession")
+    checkEqual(#professionGroups, #registry:GetCategoryModules("profession"),
+        "ungrouped categories should keep one fallback group per module")
+    checkEqual(professionGroups[1].defined, false, "profession first group should be fallback")
+    checkEqual(professionGroups[1].label, registry:GetModule("fishing").title,
+        "fallback group label should be module title")
+end)
+
 test("registry search returns page entries for Chinese and English queries", function()
     local registry = hostNS.Registry
     local zhResults = registry:Search("提示")
@@ -4209,6 +4266,101 @@ test("window position persistence and measured tab layout", function()
             checkEqual(point, "TOPLEFT", "bottom category tab anchored to shared top edge: " .. tostring(id))
         end
     end
+end)
+
+test("grouped navigation uses short top tabs and header page switchers", function()
+    local UI = hostNS.UI
+    local registry = hostNS.Registry
+    check(UI:OpenTab("minimap") == true, "OpenTab(minimap) failed")
+    checkEqual(UI.activeTab, "minimap", "minimap page active")
+    checkEqual(UI.activeCategory, "interface", "interface category active")
+
+    local interfaceVisible = {}
+    local interfaceCount = 0
+    for id, button in pairs(UI.moduleButtons or {}) do
+        if button:IsShown() then
+            interfaceCount = interfaceCount + 1
+            interfaceVisible[id] = true
+            local label = button.Text and button.Text:GetText() or ""
+            check(label ~= "", "top group tab missing label: " .. tostring(id))
+            check(button:GetWidth() >= UI:MeasureText(label, "tab") + 12,
+                "top group tab should fit its label without clipping: " .. tostring(id))
+            checkEqual(button.groupKey, id, "top tab should expose its group key")
+        end
+    end
+    checkEqual(interfaceCount, 6, "interface top strip should show six group tabs, not 13 module tabs")
+    check(interfaceVisible.tooltip and interfaceVisible.actionbars and interfaceVisible.units
+        and interfaceVisible.gear and interfaceVisible.maps and interfaceVisible.visuals,
+        "expected semantic interface group tabs missing")
+    check(not interfaceVisible.minimap and not interfaceVisible.unitframes,
+        "grouped module pages must not be promoted to top tabs")
+    check(UI.moduleButtons["maps"]._active == true, "active interface group tab should be highlighted")
+
+    local minimap = registry:GetModule("minimap")
+    check(minimap._groupSwitchButtons ~= nil, "grouped page header should expose sibling switcher")
+    check(minimap._groupSwitchButtons["minimap"] ~= nil and minimap._groupSwitchButtons["worldmap"] ~= nil,
+        "map switcher should contain sibling pages")
+    check(minimap._groupSwitchButtons["minimap"]._active == true, "active module switcher state")
+    checkEqual(minimap._groupSwitchButtons["worldmap"].Text:GetText(), "世界地图",
+        "module switcher label should use approved page title")
+    local switchWorld = minimap._groupSwitchButtons["worldmap"]
+    switchWorld:GetScript("OnClick")(switchWorld)
+    checkEqual(UI.activeTab, "worldmap", "header switcher should select sibling page")
+    checkEqual(UI.activeCategory, "interface", "header switcher should stay in interface category")
+    check(UI.moduleButtons["maps"]._active == true, "top group tab should stay selected after module switch")
+    local worldmap = registry:GetModule("worldmap")
+    check(worldmap._groupSwitchButtons["worldmap"]._active == true, "worldmap switcher active state")
+
+    UI:OpenTab("gearlv")
+    checkEqual(UI.activeTab, "gearlv", "gearlv tab active")
+    check(UI.moduleButtons["gear"]._active == true, "gear group active for gearlv")
+    check(registry:GetModule("gearlv")._groupSwitchButtons["inventory"] ~= nil,
+        "gear group should expose inventory sibling")
+    UI:SelectGroup("maps")
+    checkEqual(UI.activeTab, "worldmap", "returning to a group should restore its last page")
+    UI:SelectGroup("gear")
+    checkEqual(UI.activeTab, "gearlv", "gear group should remember gearlv")
+
+    UI.groupLastTab = {}
+    UI:SelectCategory("gameplay")
+    local gameplayVisible = {}
+    local gameplayCount = 0
+    for id, button in pairs(UI.moduleButtons or {}) do
+        if button:IsShown() then
+            gameplayCount = gameplayCount + 1
+            gameplayVisible[id] = true
+            local label = button.Text and button.Text:GetText() or ""
+            check(button:GetWidth() >= UI:MeasureText(label, "tab") + 12,
+                "gameplay group tab should fit its label: " .. tostring(id))
+        end
+    end
+    checkEqual(gameplayCount, 3, "gameplay top strip should show three group tabs")
+    check(gameplayVisible.lootvendor and gameplayVisible.autointeraction and gameplayVisible.navigation,
+        "expected gameplay semantic group tabs missing")
+    checkEqual(UI.activeTab, "loot", "gameplay category should open first module of first group")
+    local loot = registry:GetModule("loot")
+    check(loot._groupSwitchButtons ~= nil and loot._groupSwitchButtons["loot"] ~= nil
+        and loot._groupSwitchButtons["vendor"] ~= nil,
+        "loot group should expose loot/vendor switcher")
+    check(UI:OpenTab("waypoint") == true, "OpenTab(waypoint) failed")
+    checkEqual(UI.activeCategory, "gameplay", "waypoint category active")
+    check(UI.moduleButtons["navigation"]._active == true, "navigation group active for waypoint")
+    local waypoint = registry:GetModule("waypoint")
+    check(waypoint._groupSwitchButtons ~= nil and waypoint._groupSwitchButtons["teleport"] ~= nil
+        and waypoint._groupSwitchButtons["waypoint"] ~= nil,
+        "navigation group should expose teleport/waypoint switcher")
+    check(waypoint._groupSwitchButtons["waypoint"]._active == true, "waypoint switcher active state")
+
+    local foundMapPage = false
+    for _, entry in ipairs(registry:Search("小地图")) do
+        if entry.kind == "page" and entry.moduleId == "minimap" then
+            checkEqual(entry.path, "界面 › 地图", "grouped search page path should include group name")
+            foundMapPage = true
+            break
+        end
+    end
+    check(foundMapPage, "search did not return minimap page")
+    UI:OpenTab("overview")
 end)
 
 test("profile hooks, copy, export format and import callbacks", function()

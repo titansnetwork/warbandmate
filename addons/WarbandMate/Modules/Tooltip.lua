@@ -1723,6 +1723,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
         description = ns.T("Adds item and spell details, market prices, warband inventory totals, unit targets, cursor anchoring and instant hiding to game tooltips.",
             "在游戏鼠标提示中显示物品与法术详情、市场行情、战团背包总数、单位目标，并提供光标定位与立即隐藏。"),
         category = "interface",
+        group = "tooltip",
         order = 10,
         keywords = {
             "tooltip", "提示信息", "item", "spell", "id", "物品", "法术", "背包", "inventory",

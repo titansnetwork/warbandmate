@@ -1271,6 +1271,7 @@ ns.API:DefineModule({
     description = ns.T("Auto repair, selling poor items, restock list and container alerts.",
         "自动修理、出售粗糙品质物品、补货清单与背包提醒。"),
     category = "gameplay",
+    group = "lootvendor",
     order = 20,
     keywords = { "vendor", "merchant", "repair", "sell", "restock", "junk", "商人", "修理", "出售", "补货", "垃圾" },
     owns = {},

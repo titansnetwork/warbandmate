@@ -9,6 +9,7 @@ local manifest = {
     title = L.WM_WP_TITLE,
     description = L.WM_WP_DESC,
     category = "gameplay",
+    group = "navigation",
     order = 50,
     keywords = { "路径点", "waypoint", "waypoints", "navigation", "map pin", "导航" },
     savedVariable = "WarbandMate_WaypointDB",

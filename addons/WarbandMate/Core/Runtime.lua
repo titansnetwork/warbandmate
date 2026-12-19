@@ -250,6 +250,51 @@ end
 ns.CATEGORY_ORDER = CATEGORY_ORDER
 ns.CATEGORY_LABELS = CATEGORY_LABELS
 
+-- Semantic page groups for dense categories. Categories with few or large
+-- pages keep the fallback one-module-per-tab behavior; modules without a
+-- matching group entry fall back to their own id/title.
+local CATEGORY_GROUPS = {
+    interface = {
+        { key = "tooltip", en = "Tooltips", zh = "提示信息", order = 10 },
+        { key = "actionbars", en = "Action Bars", zh = "动作条", order = 20 },
+        { key = "units", en = "Units & Panels", zh = "单位与面板", order = 30 },
+        { key = "gear", en = "Bags & Gear", zh = "背包与装备", order = 40 },
+        { key = "maps", en = "Maps", zh = "地图", order = 50 },
+        { key = "visuals", en = "Display & UI", zh = "画面与界面", order = 60 },
+    },
+    gameplay = {
+        { key = "lootvendor", en = "Loot & Vendors", zh = "拾取与商人", order = 10 },
+        { key = "autointeraction", en = "Auto Interaction", zh = "自动交互", order = 20 },
+        { key = "navigation", en = "Navigation", zh = "导航", order = 30 },
+    },
+}
+
+local function FindGroupSpec(category, groupKey)
+    if type(groupKey) ~= "string" or groupKey == "" then
+        return nil
+    end
+    local specs = CATEGORY_GROUPS[category]
+    if not specs then
+        return nil
+    end
+    for _, spec in ipairs(specs) do
+        if spec.key == groupKey then
+            return spec
+        end
+    end
+    return nil
+end
+
+local function GroupLabel(spec)
+    if not spec then
+        return nil
+    end
+    if ns.T then
+        return ns.T(spec.en or spec.zh or spec.key, spec.zh or spec.en or spec.key)
+    end
+    return spec.en or spec.zh or spec.key
+end
+
 local Registry = {}
 ns.Registry = Registry
 Registry.modules = {}
@@ -299,6 +344,7 @@ function Registry:DefineModule(manifest)
     module.addon = manifest.addon or addonName
     module.category = category
     module.order = tonumber(manifest.order) or 100
+    module.group = type(manifest.group) == "string" and manifest.group ~= "" and manifest.group or nil
     module.title = manifest.title or id
     module.description = manifest.description or ""
     module.keywords = manifest.keywords or {}
@@ -384,6 +430,27 @@ function Registry:GetModule(id)
     return self.modules[id]
 end
 
+function Registry:GetModuleGroup(module)
+    if not module then
+        return nil
+    end
+    local spec = FindGroupSpec(module.category, module.group)
+    if spec then
+        return {
+            key = spec.key,
+            label = GroupLabel(spec),
+            order = tonumber(spec.order) or 100,
+            defined = true,
+        }
+    end
+    return {
+        key = module.id,
+        label = module.title or module.id,
+        order = tonumber(module.order) or 100,
+        defined = false,
+    }
+end
+
 function Registry:GetModules()
     local sorted = {}
     for _, module in ipairs(self.order) do
@@ -394,8 +461,17 @@ function Registry:GetModules()
         if rankA ~= rankB then
             return rankA < rankB
         end
-        if (tonumber(a.order) or 100) ~= (tonumber(b.order) or 100) then
-            return (tonumber(a.order) or 100) < (tonumber(b.order) or 100)
+        local groupA = self:GetModuleGroup(a)
+        local groupB = self:GetModuleGroup(b)
+        local groupOrderA = groupA and groupA.order or 100
+        local groupOrderB = groupB and groupB.order or 100
+        if groupOrderA ~= groupOrderB then
+            return groupOrderA < groupOrderB
+        end
+        local orderA = tonumber(a.order) or 100
+        local orderB = tonumber(b.order) or 100
+        if orderA ~= orderB then
+            return orderA < orderB
         end
         return (a.seq or 0) < (b.seq or 0)
     end)
@@ -410,6 +486,42 @@ function Registry:GetCategoryModules(category)
         end
     end
     return list
+end
+
+function Registry:GetCategoryGroups(category)
+    local groups = {}
+    local byKey = {}
+    for _, module in ipairs(self:GetCategoryModules(category)) do
+        local info = self:GetModuleGroup(module)
+        local key = info and info.key or module.id
+        local group = byKey[key]
+        if not group then
+            group = {
+                key = key,
+                label = info and info.label or module.title or module.id,
+                order = info and info.order or 100,
+                defined = info and info.defined or false,
+                category = category,
+                modules = {},
+            }
+            byKey[key] = group
+            groups[#groups + 1] = group
+        end
+        group.modules[#group.modules + 1] = module
+    end
+    return groups
+end
+
+function Registry:GetCategoryGroup(category, groupKey)
+    if type(groupKey) ~= "string" or groupKey == "" then
+        return nil
+    end
+    for _, group in ipairs(self:GetCategoryGroups(category)) do
+        if group.key == groupKey then
+            return group
+        end
+    end
+    return nil
 end
 
 -- Build a normalized list of setting controls for a module.
@@ -579,13 +691,20 @@ function Registry:RebuildSearchIndex()
     for _, module in ipairs(self:GetModules()) do
         self:Prepare(module)
         local categoryLabel = CategoryLabel(module.category)
+        local groupInfo = self:GetModuleGroup(module)
+        local groupLabel = groupInfo and groupInfo.label
+        local pagePath = categoryLabel
         local basePath = categoryLabel .. " › " .. module.title
+        if groupInfo and groupInfo.defined and groupLabel and groupLabel ~= module.title then
+            pagePath = categoryLabel .. " › " .. groupLabel
+            basePath = categoryLabel .. " › " .. groupLabel .. " › " .. module.title
+        end
         entries[#entries + 1] = {
             kind = "page",
             name = module.title,
             description = module.description or "",
             keywords = table.concat(module.keywords or {}, " "),
-            path = categoryLabel,
+            path = pagePath,
             moduleId = module.id,
             tabId = module.id,
             openSettings = module.configOnly or module.hasSettings,
