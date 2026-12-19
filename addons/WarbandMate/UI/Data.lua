@@ -243,17 +243,23 @@ function Data.Item(itemID, extra)
                 name, link, quality, texture = rName, rLink, rQuality, rTexture
             end
         end
-        if type(texture) ~= "string" and C_Item then
+        if type(texture) ~= "string" and type(texture) ~= "number" and C_Item then
             if type(C_Item.GetItemIconByID) == "function" then
                 local ok, icon = pcall(C_Item.GetItemIconByID, itemID)
-                if ok and type(icon) == "string" then
+                if ok and (type(icon) == "string" or type(icon) == "number") then
                     texture = icon
                 end
             elseif type(C_Item.GetItemIcon) == "function" then
                 local ok, icon = pcall(C_Item.GetItemIcon, itemID)
-                if ok and type(icon) == "string" then
+                if ok and (type(icon) == "string" or type(icon) == "number") then
                     texture = icon
                 end
+            end
+        end
+        if (type(name) ~= "string" or name == "") and C_Item and type(C_Item.GetItemNameByID) == "function" then
+            local ok, itemName = pcall(C_Item.GetItemNameByID, itemID)
+            if ok and type(itemName) == "string" and itemName ~= "" then
+                name = itemName
             end
         end
         if quality == nil and C_Item and type(C_Item.GetItemQualityByID) == "function" then
@@ -267,7 +273,9 @@ function Data.Item(itemID, extra)
         cached.name = (type(name) == "string" and name ~= "") and name or (ns.isZh and ("物品 #" .. itemID) or ("Item #" .. itemID))
         cached.link = link
         cached.quality = tonumber(quality) or 0
-        cached.icon = (type(texture) == "string" and texture ~= "") and texture or "Interface\\Icons\\INV_Misc_QuestionMark"
+        local validTexture = type(texture) == "string" and texture ~= ""
+            or type(texture) == "number" and texture > 0
+        cached.icon = validTexture and texture or "Interface\\Icons\\INV_Misc_QuestionMark"
         cached._resolved = type(name) == "string"
         itemCache[itemID] = cached
     end
@@ -347,32 +355,50 @@ function Data.Toy(itemID, extra)
     itemID = tonumber(itemID) or 0
     local cached = toyCache[itemID]
     if not cached then
-        local collected = false
-        local name, icon
+        local name, icon, quality
         if C_ToyBox and type(C_ToyBox.GetToyInfo) == "function" then
-            local ok, rItemID, rName, rIcon, _, rCollected = pcall(C_ToyBox.GetToyInfo, itemID)
-            if ok then
-                name = rName or name
-                icon = rIcon or icon
-                if type(rCollected) == "boolean" then
-                    collected = rCollected
-                elseif type(rItemID) == "number" and rItemID > 0 then
-                    collected = true
+            local results = { pcall(C_ToyBox.GetToyInfo, itemID) }
+            if results[1] then
+                local first = results[2]
+                if type(first) == "table" then
+                    name = first.name or first.toyName
+                    icon = first.icon or first.iconTexture
+                    quality = tonumber(first.quality or first.itemQuality)
+                else
+                    -- C_ToyBox.GetToyInfo(itemID) returns:
+                    -- itemID, toyName, icon, isFavorite, hasFanfare, itemQuality
+                    if type(results[3]) == "string" and results[3] ~= "" then
+                        name = results[3]
+                    end
+                    if type(results[4]) == "string" or type(results[4]) == "number" then
+                        icon = results[4]
+                    end
+                    if type(results[7]) == "number" then
+                        quality = results[7]
+                    end
                 end
             end
         end
+        local collected = false
+        if C_ToyBox and type(C_ToyBox.IsToyOwned) == "function" then
+            local ok, owned = pcall(C_ToyBox.IsToyOwned, itemID)
+            collected = ok and owned == true
+        elseif type(PlayerHasToy) == "function" then
+            local ok, owned = pcall(PlayerHasToy, itemID)
+            collected = ok and owned == true
+        end
         local item = Data.Item(itemID, extra)
+        if quality == nil then
+            quality = item.quality
+        end
         cached = {
             id = itemID,
             item = item,
             name = (type(name) == "string" and name ~= "") and name or item.name,
-            icon = (type(icon) == "string" and icon ~= "") and icon or item.icon,
-            quality = item.quality,
-            qualityColor = item.qualityColor,
-            collected = collected or (C_ToyBox and type(C_ToyBox.IsToyOwned) == "function" and (function()
-                local ok, owned = pcall(C_ToyBox.IsToyOwned, itemID)
-                return ok and owned and true or false
-            end)()) or false,
+            icon = icon or item.icon,
+            quality = quality,
+            qualityColor = Data.QualityColor(quality),
+            collected = collected and true or false,
         }
         toyCache[itemID] = cached
     end
@@ -481,7 +507,7 @@ function Data.Mount(mountID, extra)
     end
     local cached = mountCache[mountID]
     if not cached then
-        local name, icon, collected, spellID
+        local name, icon, collected, spellID, sourceType, mountIDValue
         if C_MountJournal and type(C_MountJournal.GetMountInfoByID) == "function" then
             local results = PackCall(C_MountJournal.GetMountInfoByID, mountID)
             if results then
@@ -492,19 +518,31 @@ function Data.Mount(mountID, extra)
                     collected = type(first.isCollected) == "boolean" and first.isCollected
                         or (type(first.collected) == "boolean" and first.collected) or collected
                     spellID = tonumber(first.spellID) or spellID
+                    sourceType = tonumber(first.sourceType) or sourceType
+                    mountIDValue = tonumber(first.mountID) or mountIDValue
                 else
+                    -- Retail signature: name, spellID, icon, isActive, isUsable,
+                    -- sourceType, isFavorite, isFactionSpecific, faction,
+                    -- shouldHideOnChar, isCollected, mountID, isSteadyFlight.
                     name = type(first) == "string" and first or name
-                    spellID = tonumber(results[3])
+                    spellID = tonumber(results[3]) or spellID
                     icon = results[4]
-                    collected = LastBoolean(results)
+                    sourceType = tonumber(results[7]) or sourceType
+                    if type(results[12]) == "boolean" then
+                        collected = results[12]
+                    else
+                        collected = LastBoolean(results)
+                    end
+                    mountIDValue = tonumber(results[13]) or mountIDValue
                 end
             end
         end
         cached = {
             id = mountID,
-            mountID = mountID,
+            mountID = mountIDValue or mountID,
             itemID = itemID,
             spellID = spellID,
+            sourceType = sourceType,
             name = (type(name) == "string" and name ~= "") and name
                 or (extra and extra.name)
                 or ns.T("Mount #%d", "坐骑 #%d"):format(mountID),
@@ -594,14 +632,18 @@ function Data.Transmog(itemID, extra)
     itemID = tonumber(itemID) or 0
     local item = Data.Item(itemID, extra)
     if itemID <= 0 then
+        local fallbackName = (extra and type(extra.name) == "string" and extra.name ~= "" and extra.name)
+            or item.name
+        local fallbackIcon = (extra and extra.icon) or item.icon
+        local fallbackQuality = (extra and tonumber(extra.quality)) or item.quality or 0
         return {
             id = 0,
             itemID = 0,
             item = item,
-            name = item.name,
-            icon = item.icon,
-            quality = item.quality,
-            qualityColor = item.qualityColor,
+            name = fallbackName,
+            icon = fallbackIcon,
+            quality = fallbackQuality,
+            qualityColor = Data.QualityColor(fallbackQuality),
             collected = false,
         }
     end

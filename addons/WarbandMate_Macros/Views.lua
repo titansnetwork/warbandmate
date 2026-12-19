@@ -261,8 +261,10 @@ function Views.CreateMacroList(page, ctx)
         },
     })
 
+    local listRowHeight = (UI.Style and UI.Style.sizes and UI.Style.sizes.rowPitchDouble) or 46
     local listView = UI:CreateList(listHolder, {
-        rowHeight = 32,
+        name = "macros.list",
+        rowHeight = listRowHeight,
         rowWidth = 880,
         emptyText = L.WM_MAC_EMPTY,
         onSelect = function(entry, index, row)
@@ -291,29 +293,38 @@ function Views.CreateMacroList(page, ctx)
         onBind = function(row, entry, index)
             if not row.sourceText then
                 row.sourceText = UI:CreateLabel(row, {
-                    kind = "muted",
+                    kind = "secondary",
+                    color = "muted",
                     x = 8,
-                    y = -9,
+                    y = -16,
                     width = 72,
+                    wrap = false,
                 })
                 row.nameText = UI:CreateLabel(row, {
                     kind = "bodyStrong",
                     color = "value",
                     x = 84,
-                    y = -3,
+                    y = -7,
                     width = 760,
+                    wrap = false,
                 })
                 row.bodyText = UI:CreateLabel(row, {
-                    kind = "muted",
+                    kind = "secondary",
+                    color = "muted",
                     x = 84,
-                    y = -18,
+                    y = -25,
                     width = 760,
+                    wrap = false,
                 })
             end
             if entry then
-                row.sourceText:SetText(entry.sourceLabel or "")
-                row.nameText:SetText(entry.name or L.WM_MAC_UNNAMED)
+                row.sourceText:SetText(tostring(entry.sourceLabel or ""))
+                row.nameText:SetText(tostring(entry.name or L.WM_MAC_UNNAMED))
                 row.bodyText:SetText(PreviewBody(entry.body))
+            else
+                row.sourceText:SetText("")
+                row.nameText:SetText("")
+                row.bodyText:SetText("")
             end
         end,
     })

@@ -131,11 +131,16 @@ function Runtime:DispatchEvent(event, ...)
     for index = 1, #handlers do
         snapshot[index] = handlers[index]
     end
+    local diagnostics = ns.Diagnostics
     for index = 1, #snapshot do
         local entry = snapshot[index]
         if entry and entry.callback then
             local label = entry.owner and ("event:" .. event .. ":" .. tostring(entry.owner)) or ("event:" .. event)
+            local started = diagnostics and diagnostics:Now() or nil
             ns:SafeCall(label, entry.callback, event, ...)
+            if diagnostics and started then
+                diagnostics:AfterEvent(event, entry.owner, diagnostics:Now() - started)
+            end
         end
     end
 end
@@ -947,9 +952,16 @@ function Lifecycle:CreateContext(module, feature)
 
     function ctx:NewTimer(delay, callback)
         if C_Timer and C_Timer.After then
+            local featureLabel = tostring(module.id) .. ":" .. tostring(feature and feature.id or "module")
             return C_Timer.After(delay, function()
                 if self.active then
+                    local diagnostics = ns.Diagnostics
+                    local started = diagnostics and diagnostics:Now() or nil
                     ns:SafeCall("timer:" .. module.id, callback)
+                    if diagnostics and started then
+                        diagnostics:AfterTimer(featureLabel .. ":timer(" .. tostring(delay) .. "s)",
+                            diagnostics:Now() - started)
+                    end
                 end
             end)
         end
@@ -958,9 +970,16 @@ function Lifecycle:CreateContext(module, feature)
 
     function ctx:NewTicker(interval, callback)
         if C_Timer and C_Timer.NewTicker then
+            local featureLabel = tostring(module.id) .. ":" .. tostring(feature and feature.id or "module")
             local ticker = C_Timer.NewTicker(interval, function()
                 if self.active then
+                    local diagnostics = ns.Diagnostics
+                    local started = diagnostics and diagnostics:Now() or nil
                     ns:SafeCall("ticker:" .. module.id, callback)
+                    if diagnostics and started then
+                        diagnostics:AfterTimer(featureLabel .. ":ticker(" .. tostring(interval) .. "s)",
+                            diagnostics:Now() - started)
+                    end
                 end
             end)
             self.tickers[#self.tickers + 1] = ticker

@@ -425,6 +425,9 @@ function Views.Search(panel, ctx)
     end
 
     listView = UI:CreateList(listHolder, {
+        name = "inventory.search",
+        virtual = true,
+        overscan = 4,
         rowHeight = 26,
         rowWidth = 440,
         emptyText = L.EMPTY_INVENTORY or L.WM_INV_SEARCH_EMPTY,

@@ -108,6 +108,16 @@ local function hostFileExists(relative)
     return FileExists(RepoPath("addons/WarbandMate/" .. relative))
 end
 
+local function hostFileBytes(relative)
+    local handle = io.open(RepoPath("addons/WarbandMate/" .. relative), "rb")
+    if not handle then
+        return nil
+    end
+    local data = handle:read("*a")
+    handle:close()
+    return data
+end
+
 -- Tests -----------------------------------------------------------------------
 
 test("host core initialized and registry finalized", function()
@@ -904,7 +914,6 @@ test("waypoint world marker follows navigation frame and settings", function()
         showPinpoint = true,
         pinpointDistance = 325,
         hideDistance = 25,
-        pinpointStyle = "frame",
         beamColor = "#FFF1B4",
         hideNativeArrow = true,
         markerScale = 1.0,
@@ -1002,34 +1011,69 @@ test("waypoint world marker follows navigation frame and settings", function()
         checkEqual(marker.info:GetWidth(), marker.title:GetWidth(), "footer width should match expanded label")
         marker:SetTitle("Marker Target")
         checkEqual(marker.title:GetWidth(), 100, "short marker title should keep minimum footer width")
-        checkEqual(marker.iconImage.atlas, "Waypoint-MapPin-Tracked",
-            "default custom marker icon should use the built-in tracked map pin atlas")
+        checkEqual(marker.iconImage.texture, "Interface\\Icons\\INV_Misc_Map_01",
+            "default custom marker icon should use the built-in map texture fallback")
+        check(marker.iconImage.atlas == nil, "default marker icon should not rely on an atlas")
         check(marker.iconImage.desaturated == false,
             "built-in context icon should keep its native colors")
         local beamTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_beam.tga"
+        local coreTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_core.tga"
+        local flareTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_flare.tga"
+        local plateTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_plate.tga"
         local glowTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_glow.tga"
         check(hostFileExists("media/waypoint_beam.tga"), "generated beam texture missing")
+        check(hostFileExists("media/waypoint_core.tga"), "generated beam core texture missing")
+        check(hostFileExists("media/waypoint_flare.tga"), "generated flare texture missing")
+        check(hostFileExists("media/waypoint_plate.tga"), "generated diamond plate texture missing")
         check(hostFileExists("media/waypoint_glow.tga"), "generated radial glow texture missing")
+        local flareBytes = hostFileBytes("media/waypoint_flare.tga")
+        check(type(flareBytes) == "string" and #flareBytes == 18 + 128 * 128 * 4,
+            "flare texture should be a 128x128 uncompressed 32-bit TGA")
+        local function flareAlpha(x, y)
+            return string.byte(flareBytes, 18 + (y * 128 + x) * 4 + 4)
+        end
+        local maxEdgeAlpha = 0
+        for index = 0, 127 do
+            local edge = math.max(
+                flareAlpha(index, 0), flareAlpha(index, 127),
+                flareAlpha(0, index), flareAlpha(127, index))
+            if edge > maxEdgeAlpha then
+                maxEdgeAlpha = edge
+            end
+        end
+        checkEqual(maxEdgeAlpha, 0, "flare texture edges must fade to zero alpha")
+        check(flareAlpha(63, 63) > 150 and flareAlpha(63, 63) > flareAlpha(31, 63) * 1.5,
+            "flare texture should have a smooth bright center falloff")
         checkEqual(marker.beamGlow.texture, beamTexture,
-            "beam glow layer should use the generated soft tapered spire texture")
+            "beam glow layer should use the generated feathered pillar texture")
         checkEqual(marker.beamOuter.texture, beamTexture,
-            "beam outer layer should use the generated soft tapered spire texture")
-        checkEqual(marker.beamCore.texture, beamTexture,
-            "beam core layer should use the generated soft tapered spire texture")
+            "beam outer layer should use the generated feathered pillar texture")
+        checkEqual(marker.beamCore.texture, coreTexture,
+            "beam core layer should use the generated narrow core texture")
         check(marker.beamOuter.texCoord == nil,
-            "beam spire should sample the full texture rather than a half crop")
+            "beam pillar should sample the full texture rather than a half crop")
         check(marker.beamCore:GetWidth() < marker.beamOuter:GetWidth()
             and marker.beamOuter:GetWidth() < marker.beamGlow:GetWidth(),
             "beam layers should stay nested glow/outer/core widths")
-        checkEqual(marker.beamGlow:GetWidth(), 120, "beam outer glow should be wider")
-        checkEqual(marker.beamOuter:GetWidth(), 72, "beam outer layer width")
-        checkEqual(marker.beamCore:GetWidth(), 28, "beam bright core width")
-        check(math.abs(marker.beamGlow.vertexColor[4] - 0.18) < 0.001,
-            "beam outer glow alpha should be boosted")
-        check(math.abs(marker.beamOuter.vertexColor[4] - 0.38) < 0.001,
-            "beam outer layer alpha should be boosted")
-        check(math.abs(marker.beamCore.vertexColor[4] - 0.68) < 0.001,
-            "beam core alpha should be boosted")
+        checkEqual(marker.beamGlow:GetWidth(), 160, "beam outer glow width")
+        checkEqual(marker.beamOuter:GetWidth(), 96, "beam outer layer width")
+        checkEqual(marker.beamCore:GetWidth(), 40, "beam bright core width")
+        check(math.abs(marker.beamGlow.vertexColor[4] - 0.22) < 0.001,
+            "beam outer glow alpha should stay subtle")
+        check(math.abs(marker.beamOuter.vertexColor[4] - 0.26) < 0.001,
+            "beam outer layer alpha should stay subtle")
+        check(math.abs(marker.beamCore.vertexColor[4] - 0.36) < 0.001,
+            "beam core alpha should stay translucent")
+        check(marker.beamWave == nil, "marker should not create a full-height non-fading wave layer")
+        checkEqual(marker.beamFlare.texture, flareTexture, "beam base bloom should use generated flare texture")
+        checkEqual(marker.beamFlare:GetWidth(), 104, "beam flare width")
+        checkEqual(marker.beamFlare:GetHeight(), 56, "beam flare height")
+        check(math.abs(marker.beamFlare.vertexColor[4] - 0.26) < 0.001, "beam flare alpha")
+        local _, flareRelative, flareRelativePoint, flareX, flareY = marker.beamFlare:GetPoint(1)
+        checkEqual(flareRelative, marker.beamBackground, "beam flare should anchor to the beam base")
+        checkEqual(flareRelativePoint, "BOTTOM", "beam flare vertical reference")
+        checkEqual(flareX, 0, "beam flare should stay horizontally centered")
+        checkEqual(flareY, 21, "beam flare should center just below the diamond, not below its footer")
         checkEqual(marker.beamPulse:GetWidth(), 24, "beam pulse glow size")
         checkEqual(marker.beamSpark:GetWidth(), 12, "beam spark glow size")
         checkEqual(marker.beamPulse.texture, glowTexture,
@@ -1042,25 +1086,29 @@ test("waypoint world marker follows navigation frame and settings", function()
         onUpdate(marker, 0.5)
         local _, _, _, _, pulseYAfter = marker.beamPulse:GetPoint(1)
         check(pulseYAfter ~= pulseYBefore, "moving light point should travel upward over time")
-        checkEqual(marker.iconImage:GetWidth(), 32,
-            "default atlas target icon should keep native 32px size")
+        checkEqual(marker.iconImage:GetWidth(), 20,
+            "default target icon should keep compact 20px size")
         check(marker.iconBackground.rotation ~= nil, "diamond fill should be a rotated self-drawn square")
         check(marker.iconBorder.rotation ~= nil, "diamond border should be a rotated 1px self-drawn square")
+        checkEqual(marker.iconBorder:GetWidth(), 26, "diamond border compact width")
+        checkEqual(marker.iconBackground:GetWidth(), 24, "diamond fill compact width")
         check(type(marker.iconGlowLayers) == "table" and #marker.iconGlowLayers >= 2
-            and marker.iconGlowLayers[1].texture == glowTexture,
-            "diamond should have smooth radial soft-glow layers blending with the beam")
-        checkEqual(marker.iconGlowLayers[1]:GetWidth(), 76, "icon halo outer glow size")
-        checkEqual(marker.iconGlowLayers[2]:GetWidth(), 58, "icon halo inner glow size")
+            and marker.iconGlowLayers[1].texture == flareTexture,
+            "diamond should have soft flare-glow layers blending with the beam")
+        checkEqual(marker.iconGlowLayers[1]:GetWidth(), 88, "icon halo outer glow size")
+        checkEqual(marker.iconGlowLayers[2]:GetWidth(), 64, "icon halo inner glow size")
+        check(math.abs(marker.iconGlowLayers[1].vertexColor[4] - 0.18) < 0.001
+            and math.abs(marker.iconGlowLayers[2].vertexColor[4] - 0.23) < 0.001,
+            "icon halo alphas stay soft")
+        checkEqual(marker.iconPlate.texture, plateTexture, "diamond bevel rim should use generated plate texture")
+        checkEqual(marker.iconPlate:GetWidth(), 34, "diamond plate glow size")
         local borderColor = marker.iconBorder.vertexColor
         local fillColor = marker.iconBackground.vertexColor
         check(borderColor and fillColor
             and (borderColor[1] + borderColor[2] + borderColor[3]) < (fillColor[1] + fillColor[2] + fillColor[3]),
             "diamond border should be slightly darker than the fill/background")
-        check(marker.pinpoint ~= nil and marker.pinpoint:IsShown() == false,
-            "close-range target rectangle should hide at long range")
-        checkEqual(marker.pinpoint:GetWidth(), 60, "close-range pinpoint frame width")
-        checkEqual(marker.pinpoint:GetHeight(), 60, "close-range pinpoint frame height")
-        checkEqual(marker.pinpointEdges[1]:GetHeight(), 1, "close-range frame uses a crisp 1px edge")
+        check(marker.pinpoint == nil,
+            "marker should not create an extra square close-range frame")
         check(marker.detail ~= nil and marker.detail:IsShown() == false,
             "close-range detail line should hide at long range")
         checkEqual(marker.info:GetHeight(), 32, "two-line footer compact height")
@@ -1091,9 +1139,11 @@ test("waypoint world marker follows navigation frame and settings", function()
             and math.abs(customBeamColor[3] - 0xCC / 255) < 0.001,
             "custom beam color should apply to the beam glow")
         check(math.abs(marker.beamOuter.vertexColor[1] - 0x33 / 255) < 0.001
-            and math.abs(marker.beamPulse.vertexColor[1] - (0x33 / 255 + 0.25)) < 0.001
-            and math.abs(marker.iconGlowLayers[1].vertexColor[1] - (0x33 / 255 + 0.25)) < 0.001,
-            "custom glow color should apply to pulse and icon halo layers")
+            and math.abs(marker.beamFlare.vertexColor[1] - 0x33 / 255) < 0.001
+            and math.abs(marker.beamPulse.vertexColor[1] - (0x33 / 255 + 0.14)) < 0.002
+            and math.abs(marker.iconGlowLayers[1].vertexColor[1] - (0x33 / 255 + 0.14)) < 0.002
+            and math.abs(marker.iconPlate.vertexColor[1] - (0x33 / 255 + 0.14)) < 0.002,
+            "custom glow color should apply to flare, plate and halo layers")
         check(lifecycle:SetFeatureOption(mod, feature, "beamColor", "invalid") == true,
             "invalid beam color option should not error")
         check(math.abs(marker.beamGlow.vertexColor[1] - 0x33 / 255) < 0.001,
@@ -1211,8 +1261,8 @@ test("waypoint world marker follows navigation frame and settings", function()
         _G.C_QuestLog.IsWorldQuest = oldIsWorldQuest
         testDB.data.trackedId = savedTrackedId
         stub.FireEvent("SUPER_TRACKING_CHANGED")
-        checkEqual(marker.iconImage.atlas, "Waypoint-MapPin-Tracked",
-            "context icon should return to the built-in map pin for a user waypoint")
+        checkEqual(marker.iconImage.texture, "Interface\\Icons\\INV_Misc_Map_01",
+            "context icon should return to the built-in map texture for a user waypoint")
 
         _G.C_Navigation.WasClampedToScreen = function() return true end
         lifecycle:SetFeatureOption(mod, feature, "showBeam", true)
@@ -1239,8 +1289,7 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(marker.beam:IsShown() == true, "far target should show the beam in waypoint mode")
         check(marker.icon:IsShown() == true and marker.info:IsShown() == true,
             "far target should show the custom icon and footer")
-        check(marker.pinpoint:IsShown() == false,
-            "far target should hide the pinpoint target frame")
+        check(marker.pinpoint == nil, "far target should not have a square frame")
         check(marker.detail:IsShown() == false,
             "far target should hide the extra detail line")
         _G.C_Navigation.GetDistance = function() return 100 end
@@ -1249,8 +1298,8 @@ test("waypoint world marker follows navigation frame and settings", function()
             "mid-range pinpoint mode should replace the beam")
         check(marker.icon:IsShown() == true and marker.info:IsShown() == true,
             "mid-range pinpoint mode should keep the context icon and footer")
-        check(marker.pinpoint:IsShown() == true,
-            "mid-range target should show the self-drawn target frame")
+        check(marker.pinpoint == nil and marker.beam:IsShown() == false,
+            "mid-range pinpoint mode should show no beam or extra square frame")
         check(marker.detail:IsShown() == true
             and marker.detail:GetText():find("Cache spot", 1, true) ~= nil
             and marker.detail:GetText():find("0.25", 1, true) ~= nil,
@@ -1258,30 +1307,18 @@ test("waypoint world marker follows navigation frame and settings", function()
         checkEqual(marker.info:GetHeight(), 44, "three-line footer expanded height")
         local _, pinpointDetailFont = marker.detail:GetFont()
         checkEqual(pinpointDetailFont, 9, "pinpoint detail font size")
-        check(lifecycle:SetFeatureOption(mod, feature, "pinpointStyle", "corners") == true,
-            "pinpoint style option update failed")
-        check(marker.pinpointStyle == "corners", "pinpoint style should switch to corners")
-        check(marker.pinpointCornerEdges[1]:IsShown() == true and marker.pinpointEdges[1]:IsShown() == false,
-            "corner style should show corner brackets and hide full-frame edges")
-        lifecycle:SetFeatureOption(mod, feature, "pinpointStyle", "frame")
-        check(marker.pinpointStyle == "frame", "pinpoint style should switch back to frame")
-        check(marker.pinpointEdges[1]:IsShown() == true and marker.pinpointCornerEdges[1]:IsShown() == false,
-            "frame style should restore full-frame edges")
         check(lifecycle:SetFeatureOption(mod, feature, "pinpointDistance", 50) == true,
             "pinpoint distance option update failed")
-        check(marker.beam:IsShown() == true and marker.pinpoint:IsShown() == false
-            and marker.detail:IsShown() == false,
+        check(marker.beam:IsShown() == true and marker.detail:IsShown() == false,
             "distance below configured pinpoint threshold should restore waypoint beam mode")
         lifecycle:SetFeatureOption(mod, feature, "pinpointDistance", 325)
-        check(marker.beam:IsShown() == false and marker.pinpoint:IsShown() == true
-            and marker.detail:IsShown() == true,
+        check(marker.beam:IsShown() == false and marker.detail:IsShown() == true,
             "raising pinpoint threshold should restore pinpoint mode live")
         lifecycle:SetFeatureOption(mod, feature, "showPinpoint", false)
-        check(marker.beam:IsShown() == true and marker.pinpoint:IsShown() == false
-            and marker.detail:IsShown() == false,
+        check(marker.beam:IsShown() == true and marker.detail:IsShown() == false,
             "turning off pinpoint mode should keep the beam at mid range")
         lifecycle:SetFeatureOption(mod, feature, "showPinpoint", true)
-        check(marker.beam:IsShown() == false and marker.pinpoint:IsShown() == true,
+        check(marker.beam:IsShown() == false and marker.detail:IsShown() == true,
             "turning pinpoint mode back on should restore it at mid range")
         _G.C_Navigation.GetDistance = function() return 20 end
         stub.FireEvent("SUPER_TRACKING_CHANGED")
@@ -1293,7 +1330,7 @@ test("waypoint world marker follows navigation frame and settings", function()
             "hide distance option update failed")
         stub.FireEvent("SUPER_TRACKING_CHANGED")
         check(marker:IsShown() == true and marker.beam:IsShown() == false
-            and marker.pinpoint:IsShown() == true,
+            and marker.detail:IsShown() == true,
             "target above lowered hide distance should return pinpoint mode")
         check(_G.SuperTrackedFrame.shown == false,
             "custom pinpoint marker should hide the native arrow again")
@@ -1304,7 +1341,8 @@ test("waypoint world marker follows navigation frame and settings", function()
         lifecycle:SetFeatureOption(mod, feature, "hideDistance", 25)
         _G.C_Navigation.GetDistance = function() return 100 end
         stub.FireEvent("SUPER_TRACKING_CHANGED")
-        check(marker:IsShown() == true and marker.pinpoint:IsShown() == true,
+        check(marker:IsShown() == true and marker.beam:IsShown() == false
+            and marker.detail:IsShown() == true,
             "mid-range target should return the pinpoint marker after threshold changes")
         testDB.markerModesVersion = nil
         mod.settings.options["waypoint.nativePin"].pinpointDistance = 30
@@ -1738,6 +1776,19 @@ test("error log records entries and formats text", function()
         local text = hostNS.ErrorLog:GetText()
         check(text:find("test:errorlog", 1, true) ~= nil, "formatted log missing label")
         check(text:find("synthetic failure", 1, true) ~= nil, "formatted log missing message")
+        db.errors = {
+            { label = "perf:memory", message = "legacy perf entry", time = 1 },
+            { label = "test:keep", message = "real error", time = 2 },
+        }
+        db.perfLog = {
+            { label = "perf:memory", message = "old noisy perf entry", time = 3 },
+        }
+        db.diagnosticsLogVersion = nil
+        hostNS.Storage:Init()
+        checkEqual(#db.errors, 1, "legacy perf entries should be pruned from errors")
+        checkEqual(db.errors[1].label, "test:keep", "prune should keep real errors")
+        checkEqual(#db.perfLog, 0, "old diagnostics perfLog should migrate cleanly")
+        checkEqual(db.diagnosticsLogVersion, 2, "diagnostics log version should be bumped")
     end)
     db.errors = saved
     if not ok then
@@ -3134,6 +3185,10 @@ test("action bar declutter settings default on and apply live", function()
     button1.HotKey:SetText("Alt-1")
     stub.FireEvent("UPDATE_BINDINGS")
     checkEqual(button1.HotKey:GetText(), "A1", "shortHotkeys updates on UPDATE_BINDINGS")
+    button1.HotKey:SetText("Alt-1")
+    stub.FireEvent("ACTIONBAR_SLOT_CHANGED", 1)
+    stub.FlushTimers()
+    checkEqual(button1.HotKey:GetText(), "A1", "shortHotkeys updates on debounced slot change")
     Disable("actionbars.shortHotkeys")
     checkEqual(button1.HotKey:GetText(), "Alt-1", "shortHotkeys cleanup restores original text")
     checkEqual(multiButton.HotKey:GetText(), "Shift-Mouse Button 3", "shortHotkeys cleanup restores extra bar")
@@ -4450,6 +4505,10 @@ test("grouped navigation uses short top tabs and header page switchers", functio
 
     local minimap = registry:GetModule("minimap")
     check(minimap._groupSwitchButtons ~= nil, "grouped page header should expose sibling switcher")
+    check(minimap._panel and minimap._panel.toolbar
+        and minimap._panel.toolbar:GetWidth() == UI.Style.spacing.contentWidth
+        and minimap._panel.toolbar:GetHeight() == 22,
+        "page header toolbar needs a non-zero header-sized rect for anchored header controls")
     check(minimap._groupSwitchButtons["minimap"] ~= nil and minimap._groupSwitchButtons["worldmap"] ~= nil,
         "map switcher should contain sibling pages")
     check(minimap._groupSwitchButtons["minimap"]._active == true, "active module switcher state")
@@ -4501,6 +4560,11 @@ test("grouped navigation uses short top tabs and header page switchers", functio
     check(waypoint._groupSwitchButtons ~= nil and waypoint._groupSwitchButtons["teleport"] ~= nil
         and waypoint._groupSwitchButtons["waypoint"] ~= nil,
         "navigation group should expose teleport/waypoint switcher")
+    check(waypoint._panel and waypoint._panel.toolbar
+        and waypoint._panel.toolbar:GetWidth() == UI.Style.spacing.contentWidth
+        and waypoint._groupSwitchButtons["waypoint"]:IsShown()
+        and waypoint._groupSwitchButtons["teleport"]:IsShown(),
+        "navigation switcher buttons must be shown inside the header-sized toolbar")
     check(waypoint._groupSwitchButtons["waypoint"]._active == true, "waypoint switcher active state")
 
     local foundMapPage = false
@@ -5773,6 +5837,10 @@ test("item level badges cover character slots, native item buttons and host item
             "enable item level overlay failed")
         _G.SetItemButtonQuality(nativeButton, 4, 1001)
         stub.FlushTimers()
+        stub.FireEvent("ITEM_DATA_LOAD_RESULT", 1001, true)
+        stub.FlushTimers()
+        stub.FireEvent("BAG_UPDATE_DELAYED")
+        stub.FlushTimers()
         local label = ItemLevel.GetNativeLabel(nativeButton)
         check(label ~= nil, "native item badge missing")
         check(label:IsShown(), "native item badge should be visible")
@@ -6542,6 +6610,8 @@ test("inventory restores containers, offline scans, currency, guild and shopping
         invNS.Views.Search(searchFrame, viewCtx)
         check(type(searchFrame.searchResults) == "table" and #searchFrame.searchResults >= 4,
             "search view has no results")
+        check(searchFrame.searchList and searchFrame.searchList.virtual == true,
+            "inventory search list should use virtualized rows")
         check(searchFrame.searchDetail and #searchFrame.searchDetail.lines > 2,
             "search detail lines missing")
         local detailText = {}
@@ -7473,6 +7543,756 @@ test("settings page header actions conditionally reload or reset defaults", func
     check(not storage:HasAnyNonDefaultSettings(), "global reset should clear all non-default settings")
     check(not suite._headerResetButton:IsShown(), "global reset button should hide after reset")
     UI:OpenTab("overview")
+end)
+
+local function FinishCollectionBuild(ns, Collection)
+    for _ = 1, 40 do
+        if Collection:IsReady() then
+            return true
+        end
+        stub.FlushTimers()
+    end
+    return Collection:IsReady()
+end
+
+local function InstallCollectionFixtures()
+    local ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+    _G.__collectionFixtures.mounts = {
+        [11] = {
+            name = "Test Mount A",
+            collected = true,
+            sourceType = _G.Enum.MountSourceType.Raid,
+            source = "Drops from Test Boss",
+            spellID = 1011,
+            icon = ICON,
+        },
+        [12] = {
+            name = "Test Mount B",
+            collected = false,
+            sourceType = _G.Enum.MountSourceType.Vendor,
+            source = "Sold by Test Vendor",
+            spellID = 1012,
+            icon = ICON,
+        },
+    }
+    _G.__collectionFixtures.pets = {
+        [3] = {
+            name = "Test Pet A",
+            collected = false,
+            sourceText = "Quest: Test Quest",
+            description = "A test pet",
+            icon = ICON,
+        },
+        [4] = {
+            name = "Test Pet B",
+            collected = true,
+            sourceText = "Vendor: Test",
+            icon = ICON,
+        },
+    }
+    _G.__collectionFixtures.toys = {
+        [501] = {
+            name = "Test Toy A",
+            collected = true,
+            quality = 3,
+            icon = ICON,
+        },
+        [502] = {
+            name = "Test Toy B",
+            collected = false,
+            quality = 2,
+            icon = ICON,
+        },
+    }
+    _G.__collectionFixtures.transmog = {
+        categories = {
+            [1] = {
+                -- Retail-shaped category result: info objects with visualID/isCollected.
+                { visualID = 71, isCollected = true },
+                { visualID = 72, isCollected = false },
+            },
+        },
+        appearances = {
+            [71] = {
+                -- No direct source tables; fall back to itemModifiedAppearanceIDs.
+                modIDs = { 7101, 7102 },
+            },
+            [72] = {
+                sources = {
+                    {
+                        -- Retail-like minimal source: metadata must be hydrated
+                        -- through GetAppearanceSourceInfo(sourceID).
+                        sourceID = 7102,
+                        sourceType = _G.Enum.TransmogCollectionSource.Vendor,
+                        isCollected = false,
+                        isValidSourceForPlayer = true,
+                        playerCanCollect = true,
+                        meetsTransmogPlayerCondition = true,
+                    },
+                },
+            },
+        },
+        sourceInfos = {
+            [7101] = {
+                icon = 134400,
+                itemLink = "|cffa335ee|Hitem:601::::::::80:::::::|h[Test Source A]|h|r",
+                sourceType = _G.Enum.TransmogCollectionSource.Raid,
+                isCollected = true,
+                category = 1,
+            },
+            [7102] = {
+                icon = 134400,
+                itemLink = "|cffa335ee|Hitem:602::::::::80:::::::|h[Test Source A Alt]|h|r",
+                sourceType = _G.Enum.TransmogCollectionSource.Vendor,
+                isCollected = false,
+                category = 1,
+            },
+        },
+    }
+end
+
+local function ClearCollectionFixtures()
+    _G.__collectionFixtures.mounts = {}
+    _G.__collectionFixtures.pets = {}
+    _G.__collectionFixtures.toys = {}
+    _G.__collectionFixtures.transmog = { categories = {}, appearances = {}, sourceInfos = {} }
+end
+
+test("collection catalog builds from client APIs and filters", function()
+    local ns = hostNS
+    local Collection = ns.Collection
+    check(type(Collection) == "table", "collection service missing")
+    local service = ns.Services:Get("collection")
+    check(type(service) == "table" and type(service.Query) == "function", "collection service not registered")
+    check(ns.Registry:GetModule("collection") ~= nil, "collection module missing")
+
+    InstallCollectionFixtures()
+    local oldItemInfo = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(item)
+        local id = type(item) == "number" and item or tonumber(tostring(item):match("item:(%d+)")) or tonumber(item) or 1
+        local expansionID = id >= 600 and 9 or 10
+        return "Test Item " .. tostring(id),
+            string.format("|cff0070dd|Hitem:%d::::::::80:::::::|h[Test Item]|h|r", id),
+            3, 10, 1, "Armor", "Cloth", 1, "", 134400, 0, 4, 0, 1, expansionID, 0, false
+    end
+    local ok, err = xpcall(function()
+        ns.db.data.collection = nil
+        Collection:ResetForTest()
+        Collection:Configure({ history = true, includeTransmog = true, notify = false })
+        Collection:Rebuild()
+        check(FinishCollectionBuild(ns, Collection), "collection build should finish")
+
+        local summary = Collection:GetSummary()
+        checkEqual(summary.total, 8, "collection total count")
+        checkEqual(summary.collected, 4, "collection collected count")
+        checkEqual(summary.uncollected, 4, "collection uncollected count")
+        check(math.abs(summary.percent - 0.5) < 0.001, "collection overall percent")
+        checkEqual(summary.byKind.mount.total, 2, "mount total")
+        checkEqual(summary.byKind.pet.total, 2, "pet total")
+        checkEqual(summary.byKind.toy.total, 2, "toy total")
+        checkEqual(summary.byKind.transmog.total, 2, "transmog total")
+        checkEqual(summary.newTotal, 0, "first baseline should not mark patch additions")
+        checkEqual(#Collection:GetRecent(), 0, "first baseline should not fill recent history")
+
+        local store = ns.db.data.collection
+        check(type(store) == "table" and type(store.snapshot) == "table", "collection snapshot missing")
+        check(store.snapshot.initialized == true, "snapshot should be initialized")
+        check(type(store.snapshot.known.mount) == "string" and store.snapshot.known.mount ~= "",
+            "snapshot known mount IDs should be encoded")
+        local decoded = Collection._DecodeIDs(Collection._EncodeIDs({ 12, 3, 3, 7 }))
+        check(decoded[3] and decoded[7] and decoded[12] and not decoded[1],
+            "snapshot ID encoding should round-trip")
+        local legacyDecoded = Collection._DecodeIDs("12,3,4")
+        check(legacyDecoded[12] and legacyDecoded[15] and legacyDecoded[19],
+            "legacy delta snapshot strings should still decode")
+        check(Collection:GetEntry("mount:11").searchBlob == nil,
+            "collection entries should not retain per-entry search blobs")
+        local raidSearch = Collection:Query({ text = string.lower(Collection:GetSourceLabel("raid")) })
+        check(#raidSearch >= 1, "text search should match derived source labels")
+        check(Collection:GetEntry("mount:11").sourceKey == "raid", "mount source type should normalize to raid")
+        check(Collection:GetEntry("mount:12").sourceKey == "vendor", "mount source type should normalize to vendor")
+        local transmog71 = Collection:GetEntry("transmog:71")
+        check(transmog71 ~= nil and transmog71.collected == true,
+            "transmog appearance collection should aggregate sources")
+        checkEqual(transmog71.sourceCount, 2, "transmog source count")
+        check(transmog71.sourceKey == "raid", "transmog primary source should prefer raid")
+        checkEqual(transmog71.expansionKey, "9", "transmog expansion should come from source item")
+        checkEqual(transmog71.name, "Test Source A", "transmog entry name should come from source item link")
+        checkEqual(transmog71.itemID, 601, "transmog entry itemID should come from source item link")
+        checkEqual(transmog71.icon, 134400, "transmog entry icon should come from appearance source info")
+        local transmog72 = Collection:GetEntry("transmog:72")
+        check(transmog72 ~= nil, "second transmog entry missing")
+        checkEqual(transmog72.name, "Test Source A Alt",
+            "transmog metadata should hydrate from GetAppearanceSourceInfo")
+        checkEqual(transmog72.itemID, 602, "hydrated transmog itemID")
+        checkEqual(transmog72.icon, 134400, "hydrated transmog icon")
+
+        checkEqual(#Collection:Query({}), 8, "query all entries")
+        checkEqual(#Collection:Query({ kind = "mount" }), 2, "query mount kind")
+        local search = Collection:Query({ text = "Mount A" })
+        checkEqual(#search, 1, "query text search")
+        checkEqual(search[1].key, "mount:11", "query text result")
+        local missing = Collection:Query({ status = "uncollected" })
+        checkEqual(#missing, 4, "query uncollected status")
+        local raid = Collection:Query({ source = "raid" })
+        checkEqual(#raid, 2, "query source filter")
+        local expansion = Collection:Query({ expansion = "9" })
+        checkEqual(#expansion, 2, "query expansion filter")
+        local random = Collection:RandomUncollected()
+        check(random ~= nil and random.collected == false, "random uncollected should return a missing entry")
+
+        -- Data resolver regressions for retail API signatures.
+        local UI = ns.UI
+        local numericIconItem = UI.Data.Item(777777)
+        checkEqual(numericIconItem.icon, 134400,
+            "Data.Item should keep numeric itemTexture fileIDs")
+        local fallbackTransmog = UI.Data.Transmog(0, {
+            name = "Test Appearance Name",
+            icon = 134400,
+            quality = 4,
+        })
+        checkEqual(fallbackTransmog.name, "Test Appearance Name",
+            "zero-ID transmog fallback should keep provided name")
+        checkEqual(fallbackTransmog.icon, 134400,
+            "zero-ID transmog fallback should keep provided icon")
+        local toyOwned = UI.Data.Toy(501)
+        check(toyOwned.collected == true and toyOwned.quality == 3, "Data.Toy should use IsToyOwned and itemQuality")
+        local toyMissing = UI.Data.Toy(502)
+        check(toyMissing.collected == false, "Data.Toy unowned toy must not be marked collected")
+        local mountOwned = UI.Data.Mount(11)
+        check(mountOwned.collected == true and mountOwned.spellID == 1011, "Data.Mount collected signature")
+        local mountMissing = UI.Data.Mount(12)
+        check(mountMissing.collected == false, "Data.Mount uncollected signature")
+
+        -- Targets.
+        check(Collection:SetTarget("mount:12", true) == true, "set target")
+        check(Collection:IsTarget("mount:12") == true, "target lookup")
+        local targetResults = Collection:Query({ status = "targets" })
+        checkEqual(#targetResults, 1, "query targets")
+        checkEqual(targetResults[1].key, "mount:12", "query target key")
+        checkEqual(#Collection:GetTargets(), 1, "get targets")
+
+        -- Newly collected detection via snapshot diff.
+        local notified
+        Collection:SetNewCollectedHandler(function(entries)
+            notified = entries
+        end)
+        _G.__collectionFixtures.mounts[12].collected = true
+        Collection:Rebuild("mount")
+        check(Collection:IsReady(), "single kind rebuild should finish")
+        local recent = Collection:GetRecent()
+        checkEqual(#recent, 1, "newly collected entry should be added to recent")
+        checkEqual(recent[1].key, "mount:12", "recent entry key")
+        check(notified ~= nil and #notified == 1 and notified[1].key == "mount:12",
+            "new collected handler should receive entry")
+        checkEqual(Collection:GetSummary().collected, 5, "collected count after new entry")
+
+        -- Patch additions via snapshot interface diff.
+        store.snapshot.interface = 120106
+        store.snapshot.build = "12.1.6:70000"
+        _G.__collectionFixtures.toys[503] = {
+            name = "Test Toy C",
+            collected = false,
+            quality = 3,
+            icon = 134400,
+        }
+        Collection:Rebuild("toy")
+        check(Collection:IsReady(), "toy refresh should finish")
+        checkEqual(Collection:GetEntry("toy:503").isNew, true, "added toy should be flagged as new")
+        checkEqual(Collection:GetEntry("toy:501").isNew, false, "existing toy should not be flagged as new")
+        checkEqual(Collection:GetSummary().newTotal, 1, "new total after patch addition")
+        local newResults = Collection:Query({ status = "new" })
+        checkEqual(#newResults, 1, "query new status")
+        checkEqual(newResults[1].key, "toy:503", "query new result")
+        check(type(store.snapshot.newIDs.toy) == "string" and store.snapshot.newIDs.toy ~= "",
+            "patch new IDs should be persisted")
+
+        -- Clear recent history keeps targets and snapshots.
+        local removed = Collection:ClearRecent()
+        check(removed >= 1, "clear recent should report removed count")
+        checkEqual(#Collection:GetRecent(), 0, "recent cleared")
+        check(Collection:IsTarget("mount:12"), "clear recent keeps targets")
+        check(Collection:GetEntry("toy:503") ~= nil, "clear recent keeps catalog")
+
+        -- Toggle transmog inclusion.
+        Collection:Configure({ includeTransmog = false })
+        Collection:Rebuild()
+        check(FinishCollectionBuild(ns, Collection), "build without transmog should finish")
+        checkEqual(Collection:GetSummary().byKind.transmog.built, false, "transmog disabled in summary")
+        checkEqual(Collection:GetSummary().total, 7, "total without transmog")
+        checkEqual(#Collection:Query({ kind = "transmog" }), 0, "no transmog entries when disabled")
+        Collection:Configure({ includeTransmog = true })
+        Collection:Rebuild()
+        check(FinishCollectionBuild(ns, Collection), "build with transmog should finish")
+        checkEqual(Collection:GetSummary().total, 9, "total with transmog restored")
+        checkEqual(#Collection:Query({ kind = "transmog" }), 2, "transmog entries restored")
+    end, debug.traceback)
+    C_Item.GetItemInfo = oldItemInfo
+    if not ok then
+        ClearCollectionFixtures()
+        error(err, 0)
+    end
+end)
+
+test("virtual list only creates visible rows and rebinds on scroll", function()
+    local UI = hostNS.UI
+    local parent = CreateFrame("Frame", nil, _G.UIParent)
+    local list = UI:CreateList(parent, {
+        virtual = true,
+        overscan = 1,
+        rowHeight = 30,
+        rowWidth = 300,
+        rightInset = 10,
+        onBind = function(row, entry)
+            row.boundName = entry and entry.name or ""
+        end,
+    })
+    local entries = {}
+    for index = 1, 5000 do
+        entries[index] = { key = index, name = "Entry " .. tostring(index) }
+    end
+    list:SetData(entries)
+    check(list.virtual == true, "virtual list flag missing")
+    check(#list.rows <= 16, "virtual list should pool only visible rows, got " .. tostring(#list.rows))
+    checkEqual(list:GetEntryCount(), 5000, "virtual list entry count")
+    checkEqual(list.rows[1]._entry.key, 1, "virtual list first row")
+    checkEqual(list.rows[1].boundName, "Entry 1", "virtual list first bind")
+    list.scroll:SetVerticalScroll(30 * 100)
+    stub.FireScript(list.scroll, "OnVerticalScroll")
+    checkEqual(list.rows[1]._entry.key, 101, "virtual list should rebind rows on scroll")
+    checkEqual(list.rows[1].boundName, "Entry 101", "virtual list scrolled bind")
+    check(#list.rows <= 16, "virtual list should not grow rows after scroll")
+    list:SetData({ { key = 1, name = "Only" } })
+    checkEqual(list:GetEntryCount(), 1, "virtual list filtered count")
+    checkEqual(list.rows[1]._entry.key, 1, "virtual list filtered first row")
+    check(list.rows[2]:IsShown() == false, "virtual list stale pool rows should hide")
+    list:ResetScroll()
+    checkEqual(list.scroll:GetVerticalScroll(), 0, "virtual list reset scroll")
+end)
+
+test("collection overview and catalog views render and interact", function()
+    local ns = hostNS
+    local UI = ns.UI
+    local Collection = ns.Collection
+    local module = ns.Registry:GetModule("collection")
+    check(module ~= nil, "collection module missing")
+    local lifecycle = ns.Lifecycle
+    local ok, err = xpcall(function()
+        InstallCollectionFixtures()
+        ns.db.data.collection = nil
+        Collection:ResetForTest()
+        Collection:Configure({ history = true, includeTransmog = true, notify = false })
+        lifecycle:SetFeatureEnabled("collection", "collection.history", true)
+        Collection:Rebuild()
+        check(FinishCollectionBuild(ns, Collection), "collection build for views should finish")
+
+        local overviewView = module.views[1]
+        local catalogView = module.views[2]
+        check(overviewView ~= nil and catalogView ~= nil, "collection views missing")
+        local ctx = module._viewContext
+        check(ctx ~= nil, "collection view context missing")
+
+        local overview = CreateFrame("Frame", nil, _G.UIParent)
+        overviewView.create(overview, ctx)
+        overviewView.refresh(overview, ctx)
+        check(overview.percentText ~= nil and overview.progressBar ~= nil, "overview summary controls missing")
+        check(overview.percentText:GetText() ~= "—", "overview should show completion percent")
+        check(overview.countsText:GetText():find("/", 1, true) ~= nil, "overview counts text")
+        check(overview.recentList ~= nil and overview.targetList ~= nil, "overview lists missing")
+        check(overview.categoryRows.mount.countLabel:GetText():find("/", 1, true) ~= nil,
+            "overview mount category counts")
+        check(overview.categoryRows.transmog.countLabel:GetText() ~= "—",
+            "overview transmog category counts")
+        overview.randomButton:GetScript("OnClick")(overview.randomButton)
+        check(overview.randomLabel:GetText() ~= "" and overview.randomTargetButton:IsShown(),
+            "random missing should display a suggestion")
+        check(overview.recentList:GetEntryCount() == #Collection:GetRecent(), "overview recent list count")
+        check(overview.targetList:GetEntryCount() == #Collection:GetTargets(), "overview target list count")
+        check(overview.recentList.virtual == true, "overview recent list should use virtualized rows")
+        check(overview.targetList.virtual == true, "overview target list should use virtualized rows")
+        local _, _, _, targetCountX = overview.targetCount:GetPoint(1)
+        checkEqual(targetCountX, -128, "overview target count should clear the random button")
+        checkEqual(overview.randomButton:GetWidth(), 100, "overview random button width")
+        check(type(overview.recentList.scroll:GetScript("OnVerticalScroll")) == "function",
+            "virtual recent list should bind OnVerticalScroll")
+        check(overview.recentList.scroll:GetScript("OnScroll") == nil,
+            "virtual list must not use nonexistent OnScroll handler")
+
+        local catalog = CreateFrame("Frame", nil, _G.UIParent)
+        catalogView.create(catalog, ctx)
+        catalogView.refresh(catalog, ctx)
+        check(catalog.search ~= nil and catalog.list ~= nil, "catalog controls missing")
+        check(catalog.list.virtual == true, "catalog list should use virtualized rows")
+        check(type(catalog.list.scroll:GetScript("OnVerticalScroll")) == "function",
+            "virtual catalog list should bind OnVerticalScroll")
+        check(catalog.list.scroll:GetScript("OnScroll") == nil,
+            "catalog list must not use nonexistent OnScroll handler")
+        checkEqual(catalog.clearButton:GetWidth(), 30,
+            "catalog clear button should fit its × label")
+        local hasDataInfo=false
+        for _, control in ipairs(module.controls or {}) do
+            if control.type == "info" and tostring(control.name or control.description or ""):find("Collection data", 1, true) then
+                hasDataInfo=true
+            end
+        end
+        check(hasDataInfo == false, "collection settings should not show the data hint block")
+        check(catalog.list:GetEntryCount() == 8, "catalog should list all entries")
+        check(catalog.summaryLabel:GetText():find("8", 1, true) ~= nil, "catalog summary shows count")
+        local rowWidth = UI.Style.spacing.contentWidth or 948
+        checkEqual(catalog.list.rowWidth, rowWidth - 24, "catalog list should fill content width minus gutter")
+
+        catalog.search:SetText("Mount A")
+        stub.FlushTimers()
+        checkEqual(catalog.list:GetEntryCount(), 1, "catalog search should filter rows")
+        checkEqual(catalog.list.rows[1]._entry.key, "mount:11", "catalog search result row")
+        catalog.search:SetText("")
+        stub.FlushTimers()
+        checkEqual(catalog.list:GetEntryCount(), 8, "catalog search clear should restore rows")
+
+        local state = catalog._collectionState
+        state.status = "uncollected"
+        catalog._applyFilter()
+        checkEqual(catalog.list:GetEntryCount(), Collection:GetSummary().uncollected,
+            "catalog uncollected filter")
+        local row = catalog.list.rows[1]
+        local entry = row._entry
+        check(entry ~= nil, "catalog row entry missing")
+        local wasTarget = Collection:IsTarget(entry.key)
+        row.targetButton:GetScript("OnClick")(row.targetButton)
+        check(Collection:IsTarget(entry.key) ~= wasTarget, "catalog target toggle should update service")
+        row = catalog.list.rows[1]
+        if row and row._entry and row._entry.key == entry.key then
+            row.targetButton:GetScript("OnClick")(row.targetButton)
+            check(Collection:IsTarget(entry.key) == wasTarget, "catalog target toggle should toggle back")
+        end
+
+        catalog.clearButton:GetScript("OnClick")(catalog.clearButton)
+        checkEqual(catalog._collectionState.status, "all", "clear filters resets status")
+        checkEqual(catalog._collectionState.text, "", "clear filters resets search")
+        checkEqual(catalog.list:GetEntryCount(), 8, "clear filters restores rows")
+
+        -- Verify row binding populates badges and metadata.
+        local boundRow = catalog.list.rows[1]
+        check(boundRow.nameLabel ~= nil and boundRow.nameLabel:GetText() ~= "", "catalog row name")
+        check(boundRow.statusBadge ~= nil and boundRow.statusBadge.label:GetText() ~= "", "catalog row badge")
+        check(boundRow.metaLabel:GetText():find("·", 1, true) ~= nil, "catalog row meta")
+        check(boundRow.iconButtons ~= nil and next(boundRow.iconButtons) ~= nil, "catalog row icon button")
+
+        -- Feature options apply live.
+        local feature = module.featuresByID["collection.history"]
+        lifecycle:SetFeatureOption(module, feature, "includeTransmog", false)
+        check(FinishCollectionBuild(ns, Collection), "build after disabling transmog should finish")
+        check(Collection:GetOptions().includeTransmog == false, "includeTransmog option applied")
+        check(Collection:GetSummary().byKind.transmog.built == false, "transmog option updates catalog")
+        lifecycle:SetFeatureOption(module, feature, "includeTransmog", true)
+        check(FinishCollectionBuild(ns, Collection), "build after enabling transmog should finish")
+        check(Collection:GetSummary().byKind.transmog.built == true, "transmog option restores catalog")
+        lifecycle:SetFeatureOption(module, feature, "notify", true)
+        check(Collection:GetOptions().notify == true, "notify option applied")
+        lifecycle:SetFeatureOption(module, feature, "notify", false)
+
+        check(lifecycle:SetFeatureEnabled("collection", "collection.history", false) == true,
+            "disable collection history feature")
+        check(Collection:GetOptions().history == false, "history option off after disable")
+        check(lifecycle:SetFeatureEnabled("collection", "collection.history", true) == true,
+            "enable collection history feature")
+        check(Collection:GetOptions().history == true, "history option on after enable")
+        check(FinishCollectionBuild(ns, Collection), "collection build after feature re-enable")
+    end, debug.traceback)
+    ClearCollectionFixtures()
+    lifecycle:SetFeatureEnabled("collection", "collection.history", true)
+    Collection:ResetForTest()
+    ns.db.data.collection = nil
+    if not ok then
+        error(err, 0)
+    end
+end)
+
+test("diagnostics logs threshold breaches with cooldown and reset", function()
+    local ns = hostNS
+    local D = ns.Diagnostics
+    check(type(D) == "table", "diagnostics module missing")
+    local service = ns.Services:Get("diagnostics")
+    check(type(service) == "table" and type(service.GetStatus) == "function",
+        "diagnostics service not registered")
+    local savedErrors = ns.db.perfLog
+    ns.db.perfLog = {}
+    local oldFrame = D.thresholds.frameMs
+    local oldFrameSevere = D.thresholds.frameSevereMs
+    local oldEvent = D.thresholds.eventMs
+    local oldCooldown = D.thresholds.cooldownSec
+    local oldMax = D.thresholds.maxLogsPerSession
+    local oldMemory = D.thresholds.memoryLuaKB
+    local oldGrowth = D.thresholds.memoryGrowthKB
+    D:Reset()
+    local ok, err = xpcall(function()
+        D:AfterEvent("UNIT_AURA", "test", 25)
+        checkEqual(#ns.db.perfLog, 1, "event threshold should log")
+        local entry = ns.db.perfLog[1]
+        checkEqual(entry.label, "perf:event", "event log label")
+        check(entry.message:find("UNIT_AURA", 1, true) ~= nil, "event log message includes event")
+        check(entry.message:find("handlerMs=25", 1, true) ~= nil, "event log message includes duration")
+        check(type(entry.time) == "number" and entry.time > 0, "error log should record timestamp")
+        checkEqual(entry.interface, 120107, "error log should record interface")
+        checkEqual(entry.inCombat, false, "error log should record combat state")
+        D:AfterEvent("UNIT_AURA", "test", 30)
+        checkEqual(#ns.db.perfLog, 1, "cooldown should suppress duplicate threshold log")
+        D:AfterEvent("PLAYER_LOGIN", "owner", 25)
+        checkEqual(#ns.db.perfLog, 2, "different event key should log")
+
+        D:AfterTimer("mod:feature:ticker(1s)", 30)
+        checkEqual(ns.db.perfLog[1].label, "perf:timer", "timer log label")
+        D:AfterListSetData("large", 1000, false, 5, 1000)
+        checkEqual(ns.db.perfLog[1].label, "perf:list", "list log label")
+        check(ns.db.perfLog[1].message:find("virtual=false", 1, true) ~= nil,
+            "non-virtual large list message")
+        D:AfterListSetData("slow", 10, true, 30, 12)
+        check(ns.db.perfLog[1].message:find("list=slow", 1, true) ~= nil, "slow list message")
+        D:AfterCollectionSlice("transmog", 30, 500)
+        checkEqual(ns.db.perfLog[1].label, "perf:collection.slice", "collection slice label")
+        D:AfterCollectionQuery(40, 5000, 100, "expansion")
+        checkEqual(ns.db.perfLog[1].label, "perf:collection.query", "collection query label")
+        D:AfterSnapshot(60, { "transmog" })
+        checkEqual(ns.db.perfLog[1].label, "perf:snapshot", "snapshot label")
+        D:AfterCollectionBuild({
+            totalMs = 16000,
+            frames = 100,
+            maxSliceMs = 30,
+            snapshotMs = 60,
+            entries = { mount = 1, pet = 1, toy = 1, transmog = 5000 },
+        })
+        checkEqual(ns.db.perfLog[1].label, "perf:collection.build", "collection build label")
+        check(ns.db.perfLog[1].message:find("transmog:5000", 1, true) ~= nil,
+            "collection build message includes entry counts")
+
+        D:Reset()
+        D.thresholds.frameMs = 50
+        D.thresholds.frameSevereMs = 1000
+        local frameLogsBefore = #ns.db.perfLog
+        D:OnUpdate(0.12)
+        checkEqual(#ns.db.perfLog, frameLogsBefore,
+            "unattributed 120ms client hitch should not log a frame spike")
+        D.thresholds.eventMs = 999
+        D:AfterEvent("HITCH_TEST", "diag", 20)
+        D:OnUpdate(0.12)
+        checkEqual(ns.db.perfLog[1].label, "perf:frame", "attributed frame spike label")
+        check(ns.db.perfLog[1].message:find("frameMs=120", 1, true) ~= nil,
+            "frame spike message duration")
+        D.thresholds.cooldownSec = 0
+        D:OnUpdate(1.2)
+        checkEqual(ns.db.perfLog[1].label, "perf:frame", "severe frame spike label")
+        check(ns.db.perfLog[1].message:find("frameMs=1200", 1, true) ~= nil,
+            "severe frame spike message duration")
+
+        D:Reset()
+        ns.db.perfLog = {}
+        D.thresholds.eventMs = 12
+        D.thresholds.memoryLuaKB = 300000
+        D.thresholds.memoryGrowthKB = 1000
+        D:CheckMemory(5000, 0)
+        checkEqual(#ns.db.perfLog, 0, "initial memory baseline should not log")
+        D:CheckMemory(7000, 0)
+        checkEqual(ns.db.perfLog[1].label, "perf:memory", "memory growth threshold label")
+        check(ns.db.perfLog[1].message:find("deltaKB=2000", 1, true) ~= nil,
+            "memory growth message delta")
+        local memoryLogs = #ns.db.perfLog
+        D:CheckMemory(7100, 0)
+        checkEqual(#ns.db.perfLog, memoryLogs,
+            "memory growth baseline should rebase after logging")
+        D:CheckMemory(4000, 0)
+        D:CheckMemory(1200, 0)
+        checkEqual(#ns.db.perfLog, memoryLogs,
+            "GC dips below a rebased high-water baseline should not log")
+        D:CheckMemory(8200, 0)
+        checkEqual(#ns.db.perfLog, memoryLogs + 1,
+            "new growth above the high-water baseline should log once")
+        local memoryLogs2 = #ns.db.perfLog
+        D:CheckMemory(8300, 0)
+        D:CheckMemory(4000, 0)
+        D:CheckMemory(5000, 0)
+        checkEqual(#ns.db.perfLog, memoryLogs2,
+            "rebased growth and GC sawtooth should not spam next samples")
+
+        local logged = D:GetStatus().logged
+        D.thresholds.maxLogsPerSession = logged
+        local before = #ns.db.perfLog
+        D:AfterTimer("mod:feature:other", 99)
+        checkEqual(#ns.db.perfLog, before, "max logs per session should cap output")
+        D:Reset()
+        checkEqual(D:GetStatus().logged, 0, "reset clears logged count")
+        D.thresholds.cooldownSec = 0
+        D.thresholds.maxLogsPerSession = oldMax
+        D:AfterTimer("mod:feature:other", 99)
+        checkEqual(#ns.db.perfLog, before + 1, "logging resumes after reset")
+        check(type(D:GetStatus().maxFrameMs) == "number" and type(D:GetStatus().luaKB) == "number",
+            "status fields missing")
+    end, debug.traceback)
+    D.thresholds.frameMs = oldFrame
+    D.thresholds.frameSevereMs = oldFrameSevere
+    D.thresholds.eventMs = oldEvent
+    D.thresholds.cooldownSec = oldCooldown
+    D.thresholds.maxLogsPerSession = oldMax
+    D.thresholds.memoryLuaKB = oldMemory
+    D.thresholds.memoryGrowthKB = oldGrowth
+    D:Reset()
+    ns.db.perfLog = savedErrors
+    if not ok then
+        error(err, 0)
+    end
+end)
+
+test("macro catalog and macro list lay out two-line rows and multiline details", function()
+    local UI = hostNS.UI
+    local macNS = _G.__addonNS["WarbandMate_Macros"]
+    check(macNS and macNS.CatalogView and macNS.Views, "macro companion views missing")
+    local L = macNS.L
+    local module = hostNS.Registry:GetModule("macros")
+    check(module and module._viewContext, "macro module context missing")
+
+    local function collectDescendants(root, predicate, out)
+        out = out or {}
+        for _, region in ipairs(root.regions or {}) do
+            if predicate(region) then
+                out[#out + 1] = region
+            end
+        end
+        for _, child in ipairs(root.children or {}) do
+            if predicate(child) then
+                out[#out + 1] = child
+            end
+            collectDescendants(child, predicate, out)
+        end
+        return out
+    end
+
+    local function findLabel(root, needle, exact)
+        local matches = collectDescendants(root, function(widget)
+            if widget._type ~= "FontString" then
+                return false
+            end
+            local text = tostring(widget:GetText() or "")
+            if exact then
+                return text == needle
+            end
+            return text:find(needle, 1, true) ~= nil
+        end)
+        return matches[1]
+    end
+
+    local function findRow(root, text)
+        local label = findLabel(root, text, true)
+        check(label ~= nil, "macro row label missing: " .. text)
+        local row = label:GetParent()
+        check(row ~= nil and row.scripts and row.scripts.OnClick, "macro row button missing: " .. text)
+        return row, label
+    end
+
+    local function topY(widget)
+        local _, _, _, _, y = widget:GetPoint(1)
+        return tonumber(y) or 0
+    end
+
+    local page = CreateFrame("Frame", nil, _G.UIParent)
+    macNS.CatalogView.Create(page, module._viewContext)
+
+    local expectedRowHeight = UI.Style.sizes.rowPitchDouble or 46
+    local dkRow, dkName = findRow(page, "死骑一键爆发")
+    checkEqual(dkRow:GetHeight(), expectedRowHeight, "macro catalog uses two-line row pitch")
+    checkEqual(topY(dkName), -7, "macro catalog row name offset")
+    local dkDesc
+    for _, region in ipairs(dkRow.regions or {}) do
+        if region._type == "FontString" and region ~= dkName then
+            dkDesc = region
+        end
+    end
+    check(dkDesc ~= nil, "macro catalog row description label missing")
+    checkEqual(topY(dkDesc), -25, "macro catalog row description offset")
+    check(topY(dkDesc) <= topY(dkName) - 15, "macro catalog two-line row text should not overlap")
+    check(dkDesc:GetText():find("爆发 · 饰品 + 当前专精主要爆发技能", 1, true) ~= nil,
+        "macro catalog row should summarize description instead of raw command text")
+    check(dkDesc:GetText():find("#showtooltip", 1, true) == nil,
+        "macro catalog list should not render raw macro commands")
+
+    stub.FireScript(dkRow, "OnClick")
+
+    local scrollFrames = collectDescendants(page, function(widget)
+        return widget._type == "ScrollFrame" and widget.name == "WarbandMateMacroCatalogDetailScroll"
+    end)
+    local detailScroll = scrollFrames[1]
+    check(detailScroll ~= nil, "macro catalog detail scroll frame missing")
+    local detailContent = detailScroll:GetScrollChild()
+    check(detailContent ~= nil, "macro catalog detail content missing")
+
+    local detailTitle = findLabel(detailContent, "死骑一键爆发", true)
+    local bodyLabel = findLabel(detailContent, "#showtooltip")
+    local bodyBox = bodyLabel and bodyLabel:GetParent()
+    local descLabel = findLabel(detailContent, "饰品 + 当前专精主要爆发技能")
+    local bodyHeading = findLabel(detailContent, L.WM_MAC_CAT_BODY, true)
+    local tagsHeading = findLabel(detailContent, L.WM_MAC_CAT_TAGS, true)
+    local tagsValue = findLabel(detailContent, "职业：死亡骑士")
+    local notesHeading = findLabel(detailContent, L.WM_MAC_CAT_NOTES, true)
+    local notesValue = findLabel(detailContent, "冰霜/邪恶/鲜血按已学会技能触发。", true)
+    local nameHeading = findLabel(detailContent, "宏名称", true)
+    local nameValue = findLabel(detailContent, "WM 死骑爆发", true)
+    check(detailTitle and bodyLabel and bodyBox and descLabel and bodyHeading
+        and tagsHeading and tagsValue and notesHeading and notesValue and nameHeading and nameValue,
+        "macro catalog detail labels missing")
+
+    local bodyBoxY = topY(bodyBox)
+    local bodyBoxHeight = bodyBox:GetHeight()
+    checkEqual(topY(detailTitle), -12, "macro catalog detail title offset")
+    check(topY(descLabel) < topY(detailTitle), "detail description should follow title")
+    check(topY(bodyHeading) < topY(descLabel), "detail body heading should follow description")
+    check(bodyBoxY < topY(bodyHeading), "detail body box should follow body heading")
+    check(bodyBoxHeight >= 6 * 16 + 16, "macro body box should reserve height for all command lines")
+    check(topY(tagsHeading) <= bodyBoxY - bodyBoxHeight,
+        "usable-by heading should sit below the macro body box")
+    check(topY(tagsValue) < topY(tagsHeading), "usable-by value should follow its heading")
+    check(topY(notesHeading) < topY(tagsValue), "notes heading should follow usable-by value")
+    check(topY(notesValue) < topY(notesHeading), "notes value should follow notes heading")
+    check(topY(nameHeading) < topY(notesValue), "macro name heading should follow notes")
+    check(topY(nameValue) < topY(nameHeading), "macro name value should follow its heading")
+    check(detailContent:GetHeight() > -topY(nameValue),
+        "detail content height should include the whole stacked layout")
+
+    local longRow = findRow(page, "一键排时光本")
+    stub.FireScript(longRow, "OnClick")
+    check(bodyLabel:GetText():find("/run C_AddOns.LoadAddOn", 1, true) ~= nil,
+        "long macro command should render in detail body")
+    local wrappedBoxHeight = bodyBox:GetHeight()
+    check(wrappedBoxHeight > 2 * 16 + 16,
+        "long macro command line should wrap onto multiple lines")
+    check(topY(tagsHeading) <= topY(bodyBox) - wrappedBoxHeight,
+        "usable-by heading should follow wrapped macro body height")
+
+    local listPage = CreateFrame("Frame", nil, _G.UIParent)
+    macNS.Views.CreateMacroList(listPage, {
+        module = {
+            db = {
+                data = {
+                    library = {
+                        { name = "Library Macro", body = "#showtooltip\n/cast Test Spell" },
+                    },
+                },
+            },
+        },
+        Print = function() end,
+        Copy = function() end,
+    })
+    local libRow, libName = findRow(listPage, "Library Macro")
+    checkEqual(libRow:GetHeight(), expectedRowHeight, "macro list uses two-line row pitch")
+    checkEqual(topY(libName), -7, "macro list row name offset")
+    local libBody
+    for _, region in ipairs(libRow.regions or {}) do
+        if region._type == "FontString" and region ~= libName
+            and region:GetText():find("#showtooltip", 1, true) then
+            libBody = region
+            break
+        end
+    end
+    check(libBody ~= nil, "macro list row body preview missing")
+    checkEqual(topY(libBody), -25, "macro list row body offset")
+    check(topY(libBody) <= topY(libName) - 15, "macro list two-line row text should not overlap")
 end)
 
 test("no runtime errors recorded during load, login or UI actions", function()

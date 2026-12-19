@@ -34,13 +34,28 @@ function ErrorLog:Add(label, message, stack)
     if type(db.errors) ~= "table" then
         db.errors = {}
     end
+    local interface, inCombat = nil, false
+    if type(GetBuildInfo) == "function" then
+        local ok, _, _, _, toc = pcall(GetBuildInfo)
+        if ok then
+            interface = tonumber(toc)
+        end
+    end
+    if type(InCombatLockdown) == "function" then
+        local ok, value = pcall(InCombatLockdown)
+        inCombat = ok and value and true or false
+    end
+    local now = Now()
     local entry = {
         label = label,
         message = message,
         stack = stack or "",
-        at = Now(),
+        at = now,
+        time = now,
         version = ns.version,
+        interface = interface,
         zone = ZoneName(),
+        inCombat = inCombat,
     }
     table.insert(db.errors, 1, entry)
     while #db.errors > MAX_ENTRIES do

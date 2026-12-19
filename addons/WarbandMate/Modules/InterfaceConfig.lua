@@ -1938,6 +1938,19 @@ WarbandMateAPI:DefineModule({
                 local active = true
                 local saved = setmetatable({}, { __mode = "k" })
                 local touched = {}
+                local shortenCache = {}
+                local function shortenText(text)
+                    local cached = shortenCache[text]
+                    if cached == nil then
+                        local short = ShortenHotkeyText(text)
+                        if type(short) ~= "string" or short == "" then
+                            short = text
+                        end
+                        shortenCache[text] = short
+                        cached = short
+                    end
+                    return cached
+                end
                 local function applyRegion(region)
                     if not IsHideable(region) or type(region.GetText) ~= "function"
                         or type(region.SetText) ~= "function" then
@@ -1963,10 +1976,7 @@ WarbandMateAPI:DefineModule({
                         saved[region] = state
                         touched[#touched + 1] = region
                     end
-                    local short = ShortenHotkeyText(state.original)
-                    if type(short) ~= "string" or short == "" then
-                        short = state.original
-                    end
+                    local short = shortenText(state.original)
                     state.short = short
                     if current ~= short then
                         pcall(region.SetText, region, short)
@@ -2004,17 +2014,49 @@ WarbandMateAPI:DefineModule({
                         end
                         applyButton(button, name)
                     end)
+                local refreshToken = nil
+                local function scheduleRefresh(delay)
+                    if not active then
+                        return
+                    end
+                    local token = {}
+                    refreshToken = token
+                    local function run()
+                        if not active or refreshToken ~= token then
+                            return
+                        end
+                        refreshToken = nil
+                        refreshAll()
+                    end
+                    if C_Timer and type(C_Timer.After) == "function" then
+                        C_Timer.After(delay or 0.1, run)
+                    else
+                        run()
+                    end
+                end
+                local debouncedEvents = {
+                    PLAYER_ENTERING_WORLD = true,
+                    ACTIONBAR_SLOT_CHANGED = true,
+                    PLAYER_REGEN_ENABLED = true,
+                }
                 local events = { "PLAYER_ENTERING_WORLD", "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED",
                     "ACTIONBAR_PAGE_CHANGED", "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_REGEN_ENABLED" }
                 for _, event in ipairs(events) do
-                    ctx:RegisterEvent(event, function()
-                        if active then
-                            refreshAll()
-                        end
-                    end)
+                    if debouncedEvents[event] then
+                        ctx:RegisterEvent(event, function()
+                            scheduleRefresh(0.1)
+                        end)
+                    else
+                        ctx:RegisterEvent(event, function()
+                            if active then
+                                refreshAll()
+                            end
+                        end)
+                    end
                 end
                 ctx:AddCleanup(function()
                     active = false
+                    refreshToken = nil
                     removeHotkey()
                     for index = #touched, 1, -1 do
                         local region = touched[index]
@@ -3291,38 +3333,131 @@ WarbandMateAPI:DefineModule({
             },
             activate = function(ctx)
                 local active = true
-                local function Refresh()
-                    if active and UI and UI.ItemLevel then
+                local pendingToken = nil
+                local pendingCategories = {}
+                local pendingItems = {}
+                local pendingAll = false
+                local function FlushRefresh()
+                    pendingToken = nil
+                    if not active or not UI or not UI.ItemLevel then
+                        return
+                    end
+                    local categories, items, all = pendingCategories, pendingItems, pendingAll
+                    pendingCategories = {}
+                    pendingItems = {}
+                    pendingAll = false
+                    if all then
                         UI.ItemLevel.RefreshNativeOverlay()
-                        UI.ItemLevel.RefreshCustomButtons()
+                    else
+                        if next(items) ~= nil then
+                            UI.ItemLevel.RefreshNativeOverlay(nil, items)
+                        end
+                        if next(categories) ~= nil then
+                            UI.ItemLevel.RefreshNativeOverlay(categories)
+                        end
+                    end
+                    UI.ItemLevel.RefreshCustomButtons()
+                end
+                local function ScheduleRefresh(delay)
+                    if not active then
+                        return
+                    end
+                    local token = {}
+                    pendingToken = token
+                    local function Run()
+                        if pendingToken ~= token then
+                            return
+                        end
+                        FlushRefresh()
+                    end
+                    if C_Timer and type(C_Timer.After) == "function" then
+                        C_Timer.After(delay or 0.2, Run)
+                    else
+                        Run()
+                    end
+                end
+                local function RequestRefresh(categories, itemID)
+                    if not active then
+                        return
+                    end
+                    if itemID then
+                        pendingItems[itemID] = true
+                    elseif categories == nil then
+                        pendingAll = true
+                    else
+                        for key, value in pairs(categories) do
+                            if value then
+                                pendingCategories[key] = true
+                            end
+                        end
+                    end
+                    if not pendingToken then
+                        ScheduleRefresh(0.2)
                     end
                 end
                 SyncItemOverlay(ctx)
-                local events = {
-                    "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "ITEM_DATA_LOAD_RESULT",
-                    "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "BAG_OPEN", "BAG_CLOSED",
-                    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED",
-                    "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "BANK_TABS_CHANGED",
-                    "MERCHANT_SHOW", "MERCHANT_UPDATE", "MERCHANT_CLOSED",
-                    "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE",
-                    "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED",
-                    "GUILDBANKFRAME_OPENED", "GUILDBANKFRAME_CLOSED", "GUILDBANK_UPDATE_TABS",
+                local eventCategories = {
+                    PLAYER_ENTERING_WORLD = true,
+                    PLAYER_REGEN_ENABLED = true,
+                    PLAYER_EQUIPMENT_CHANGED = true,
+                    BAG_UPDATE_DELAYED = { bag = true },
+                    BAG_OPEN = { bag = true },
+                    BAG_CLOSED = { bag = true },
+                    BANKFRAME_OPENED = { bank = true },
+                    BANKFRAME_CLOSED = { bank = true },
+                    PLAYERBANKSLOTS_CHANGED = { bank = true },
+                    PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED = { bank = true },
+                    BANK_TABS_CHANGED = { bank = true },
+                    MERCHANT_SHOW = { merchant = true },
+                    MERCHANT_UPDATE = { merchant = true },
+                    MERCHANT_CLOSED = { merchant = true },
+                    MAIL_SHOW = { other = true },
+                    MAIL_CLOSED = { other = true },
+                    MAIL_INBOX_UPDATE = { other = true },
+                    AUCTION_HOUSE_SHOW = { auction = true },
+                    AUCTION_HOUSE_CLOSED = { auction = true },
+                    GUILDBANKFRAME_OPENED = { bank = true, other = true },
+                    GUILDBANKFRAME_CLOSED = { bank = true, other = true },
+                    GUILDBANK_UPDATE_TABS = { bank = true, other = true },
                 }
-                for _, event in ipairs(events) do
-                    ctx:RegisterEvent(event, Refresh)
+                for event, categories in pairs(eventCategories) do
+                    ctx:RegisterEvent(event, function()
+                        if categories == true then
+                            RequestRefresh(nil)
+                        else
+                            RequestRefresh(categories)
+                        end
+                    end)
                 end
+                ctx:RegisterEvent("ITEM_DATA_LOAD_RESULT", function(_, itemID)
+                    local id = tonumber(itemID)
+                    RequestRefresh(nil, id and id > 0 and id or false)
+                end)
+                local addonLoadCategories = {
+                    Blizzard_CharacterUI = { flyout = true, other = true },
+                    Blizzard_InspectUI = { flyout = true, other = true },
+                    Blizzard_BankUI = { bank = true },
+                    Blizzard_AuctionHouseUI = { auction = true },
+                    Blizzard_MailFrame = { other = true },
+                    Blizzard_GuildBankUI = { bank = true, other = true },
+                    Blizzard_GreatVault = { other = true },
+                    Blizzard_UIPanels_Game = { bag = true, other = true },
+                }
                 ctx:RegisterEvent("ADDON_LOADED", function(_, loadedAddon)
                     local name = type(loadedAddon) == "string" and loadedAddon or ""
-                    if name == "Blizzard_CharacterUI" or name == "Blizzard_InspectUI"
-                        or name == "Blizzard_BankUI" or name == "Blizzard_AuctionHouseUI"
-                        or name == "Blizzard_MailFrame" or name == "Blizzard_GuildBankUI"
-                        or name == "Blizzard_GreatVault" or name == "Blizzard_UIPanels_Game"
-                    then
-                        SyncItemOverlay(ctx)
+                    local categories = addonLoadCategories[name]
+                    if categories then
+                        -- Defer the native frame scan; a synchronous full scan
+                        -- during Blizzard_AuctionHouseUI load blocked ~20 ms.
+                        RequestRefresh(categories)
                     end
                 end)
                 ctx:AddCleanup(function()
                     active = false
+                    pendingToken = nil
+                    pendingCategories = {}
+                    pendingItems = {}
+                    pendingAll = false
                     if UI and UI.ItemLevel then
                         UI.ItemLevel.ConfigureOverlay({ enabled = false })
                     end

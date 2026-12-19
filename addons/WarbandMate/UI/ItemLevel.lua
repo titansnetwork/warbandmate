@@ -836,6 +836,8 @@ local function GetContainerBagID(containerFrame)
     return ToNumber(containerFrame.bagID)
 end
 
+local UpdateTrackedItemButton
+
 local nativeState = {
     active = false,
     options = nil,
@@ -843,28 +845,125 @@ local nativeState = {
     buttonLabels = setmetatable({}, { __mode = "k" }),
     buttonItemIDs = setmetatable({}, { __mode = "k" }),
     buttonQualities = setmetatable({}, { __mode = "k" }),
+    buttonCategories = setmetatable({}, { __mode = "k" }),
     flyoutButtons = setmetatable({}, { __mode = "k" }),
     hookedFrames = setmetatable({}, { __mode = "k" }),
+    dirtyButtons = setmetatable({}, { __mode = "k" }),
+    pendingSet = setmetatable({}, { __mode = "k" }),
+    pendingQueue = {},
+    pendingTimerToken = nil,
+    refreshTimerToken = nil,
+    pendingCategories = {},
+    pendingAll = false,
+    pendingForce = false,
     hooksInstalled = false,
-    refreshPending = false,
     flyoutRetryPending = false,
     generation = 0,
 }
 
-local function ScheduleNativeRefresh()
-    if not nativeState.active or nativeState.refreshPending then
+local function ScheduleButtonQueue()
+    if nativeState.pendingTimerToken or not nativeState.active then
         return
     end
-    nativeState.refreshPending = true
+    local token = {}
+    nativeState.pendingTimerToken = token
     local generation = nativeState.generation
-    local function Run()
-        nativeState.refreshPending = false
-        if nativeState.active and generation == nativeState.generation and not InCombat() then
-            pcall(ItemLevel.RefreshNativeOverlay)
+    local function Drain()
+        if nativeState.pendingTimerToken ~= token then
+            return
+        end
+        nativeState.pendingTimerToken = nil
+        if not nativeState.active or generation ~= nativeState.generation or InCombat() then
+            return
+        end
+        local queue = nativeState.pendingQueue
+        local profile = type(debugprofilestop) == "function" and debugprofilestop() or nil
+        local processed = 0
+        while #queue > 0 do
+            local button = table.remove(queue, 1)
+            nativeState.pendingSet[button] = nil
+            if IsButtonObject(button) then
+                nativeState.trackedButtons[button] = true
+                nativeState.dirtyButtons[button] = nil
+                UpdateTrackedItemButton(button)
+            end
+            processed = processed + 1
+            if profile then
+                if debugprofilestop() - profile >= 3 then
+                    break
+                end
+            elseif processed >= 20 then
+                break
+            end
+        end
+        if #queue > 0 then
+            if C_Timer and type(C_Timer.After) == "function" then
+                C_Timer.After(0, Drain)
+            else
+                Drain()
+            end
         end
     end
     if C_Timer and type(C_Timer.After) == "function" then
-        C_Timer.After(0.05, Run)
+        C_Timer.After(0.05, Drain)
+    else
+        Drain()
+    end
+end
+
+local function EnqueueButton(button)
+    if not nativeState.active or not IsButtonObject(button) then
+        return
+    end
+    nativeState.dirtyButtons[button] = true
+    if nativeState.pendingSet[button] then
+        return
+    end
+    nativeState.pendingSet[button] = true
+    nativeState.pendingQueue[#nativeState.pendingQueue + 1] = button
+    ScheduleButtonQueue()
+end
+
+local function ScheduleNativeRefresh(categories, force)
+    if not nativeState.active then
+        return
+    end
+    if force then
+        nativeState.pendingForce = true
+    end
+    if categories then
+        for key, value in pairs(categories) do
+            if value then
+                nativeState.pendingCategories[key] = true
+            end
+        end
+    else
+        nativeState.pendingAll = true
+    end
+    if nativeState.refreshTimerToken then
+        return
+    end
+    local token = {}
+    nativeState.refreshTimerToken = token
+    local generation = nativeState.generation
+    local function Run()
+        if nativeState.refreshTimerToken ~= token then
+            return
+        end
+        nativeState.refreshTimerToken = nil
+        if not nativeState.active or generation ~= nativeState.generation or InCombat() then
+            return
+        end
+        local categoriesPending = nativeState.pendingCategories
+        local all = nativeState.pendingAll
+        local forcePending = nativeState.pendingForce
+        nativeState.pendingCategories = {}
+        nativeState.pendingAll = false
+        nativeState.pendingForce = false
+        pcall(ItemLevel.RefreshNativeOverlay, all and nil or categoriesPending, nil, forcePending)
+    end
+    if C_Timer and type(C_Timer.After) == "function" then
+        C_Timer.After(0.2, Run)
     else
         Run()
     end
@@ -900,11 +999,12 @@ local function ScheduleFlyoutRetries()
     end)
 end
 
-local function HookNativeWindow(frame, special)
+local function HookNativeWindow(frame, special, category)
     if not frame or nativeState.hookedFrames[frame] or type(frame.HookScript) ~= "function" then
         return
     end
     nativeState.hookedFrames[frame] = true
+    local categories = category and { [category] = true } or nil
     pcall(frame.HookScript, frame, "OnShow", function()
         if not nativeState.active then
             return
@@ -915,7 +1015,7 @@ local function HookNativeWindow(frame, special)
             end
             ScheduleFlyoutRetries()
         else
-            ScheduleNativeRefresh()
+            ScheduleNativeRefresh(categories)
         end
     end)
     pcall(frame.HookScript, frame, "OnHide", function()
@@ -930,7 +1030,7 @@ local function HookNativeWindow(frame, special)
                 end
             end
         else
-            ScheduleNativeRefresh()
+            ScheduleNativeRefresh(categories)
         end
     end)
 end
@@ -960,25 +1060,24 @@ local function EnumerateContainerFrames()
 end
 
 local function HookNativeWindows()
-    HookNativeWindow(rawget(_G, "MerchantFrame"))
-    HookNativeWindow(rawget(_G, "BankFrame"))
+    HookNativeWindow(rawget(_G, "MerchantFrame"), nil, "merchant")
+    HookNativeWindow(rawget(_G, "BankFrame"), nil, "bank")
     if rawget(_G, "BankPanel") ~= rawget(_G, "BankFrame") then
-        HookNativeWindow(rawget(_G, "BankPanel"))
+        HookNativeWindow(rawget(_G, "BankPanel"), nil, "bank")
     end
     for _, root in ipairs({
-        rawget(_G, "AuctionHouseFrame"),
-        rawget(_G, "InboxFrame"),
-        rawget(_G, "OpenMailFrame"),
-        rawget(_G, "GuildBankFrame"),
-        rawget(_G, "GreatVaultFrame"),
-        rawget(_G, "VaultFrame"),
-        rawget(_G, "EquipmentFlyoutFrame"),
+        { rawget(_G, "AuctionHouseFrame"), "auction" },
+        { rawget(_G, "InboxFrame"), "other" },
+        { rawget(_G, "OpenMailFrame"), "other" },
+        { rawget(_G, "GuildBankFrame"), "bank" },
+        { rawget(_G, "GreatVaultFrame"), "other" },
+        { rawget(_G, "VaultFrame"), "other" },
+        { rawget(_G, "EquipmentFlyoutFrame"), nil, "flyout" },
     }) do
-        local special = root and root == rawget(_G, "EquipmentFlyoutFrame") and "flyout" or nil
-        HookNativeWindow(root, special)
+        HookNativeWindow(root[1], root[3], root[2])
     end
     for _, frame in ipairs(EnumerateContainerFrames()) do
-        HookNativeWindow(frame)
+        HookNativeWindow(frame, nil, "bag")
     end
 end
 
@@ -1409,11 +1508,15 @@ local function ClearNativeButtonLabel(button)
     end
 end
 
-local function UpdateTrackedItemButton(button)
+UpdateTrackedItemButton = function(button)
     if not IsButtonObject(button) then
         return
     end
-    local category = ClassifyButton(button)
+    local category = nativeState.buttonCategories[button]
+    if category == nil then
+        category = ClassifyButton(button)
+        nativeState.buttonCategories[button] = category
+    end
     if category == "slot" then
         ClearNativeButtonLabel(button)
         return
@@ -1450,8 +1553,22 @@ local function UpdateTrackedItemButton(button)
 end
 
 local function TrackItemButton(button)
-    if IsButtonObject(button) then
+    if IsButtonObject(button) and not nativeState.trackedButtons[button] then
         nativeState.trackedButtons[button] = true
+        nativeState.dirtyButtons[button] = true
+    end
+end
+
+local function MaybeProcessButton(button, force)
+    if not IsButtonObject(button) then
+        return
+    end
+    TrackItemButton(button)
+    if force then
+        nativeState.dirtyButtons[button] = nil
+        UpdateTrackedItemButton(button)
+    elseif nativeState.dirtyButtons[button] then
+        EnqueueButton(button)
     end
 end
 
@@ -1485,11 +1602,12 @@ function ItemLevel.RefreshFlyoutOverlay()
         end
         return
     end
-    HookNativeWindow(frame, "flyout")
+    HookNativeWindow(frame, "flyout", "flyout")
     VisitFrameTree(frame, function(candidate)
         if IsFlyoutButton(candidate) then
             nativeState.flyoutButtons[candidate] = true
             TrackItemButton(candidate)
+            nativeState.dirtyButtons[candidate] = nil
             UpdateTrackedItemButton(candidate)
         end
     end, {}, { count = 0 }, 0)
@@ -1522,7 +1640,7 @@ local function EnsureNativeHooks()
                 end
             end
         end
-        ScheduleNativeRefresh()
+        EnqueueButton(button)
     end
     for _, name in ipairs({
         "SetItemButtonQuality",
@@ -1556,53 +1674,56 @@ local function EnsureNativeHooks()
     end
 end
 
-local function RefreshTrackedButtons()
+local function RefreshTrackedButtons(categories, force)
     for button in pairs(nativeState.trackedButtons) do
-        UpdateTrackedItemButton(button)
+        local category = nativeState.buttonCategories[button]
+        if category == nil then
+            category = ClassifyButton(button)
+            nativeState.buttonCategories[button] = category
+        end
+        if not categories or categories.all or categories[category] then
+            MaybeProcessButton(button, force)
+        end
     end
 end
 
-local function RefreshContainerButtons()
+local function RefreshContainerButtons(force)
     for _, containerFrame in ipairs(EnumerateContainerFrames()) do
         if IsFrameVisible(containerFrame) then
             ForEachContainerButton(containerFrame, function(button)
-                TrackItemButton(button)
-                UpdateTrackedItemButton(button)
+                MaybeProcessButton(button, force)
             end)
         end
     end
 end
 
-local function RefreshBankButtons()
+local function RefreshBankButtons(force)
     local genericCount = ToNumber(rawget(_G, "NUM_BANKGENERIC_SLOTS")) or 28
     for index = 1, genericCount do
         local button = rawget(_G, "BankFrameItem" .. index) or rawget(_G, "BankItem" .. index)
         if button then
-            TrackItemButton(button)
-            UpdateTrackedItemButton(button)
+            MaybeProcessButton(button, force)
         end
     end
     local bankPanel = rawget(_G, "BankPanel")
     if bankPanel and bankPanel.itemButtonPool then
         ForEachActivePoolButton(bankPanel.itemButtonPool, function(button)
-            TrackItemButton(button)
-            UpdateTrackedItemButton(button)
+            MaybeProcessButton(button, force)
         end)
     end
 end
 
-local function RefreshMerchantButtons()
+local function RefreshMerchantButtons(force)
     local rows = ToNumber(rawget(_G, "MERCHANT_ITEMS_PER_PAGE")) or 10
     for index = 1, rows do
         local button = rawget(_G, "MerchantItem" .. index .. "ItemButton")
         if button then
-            TrackItemButton(button)
-            UpdateTrackedItemButton(button)
+            MaybeProcessButton(button, force)
         end
     end
 end
 
-local function RefreshRootItemButtons()
+local function RefreshRootItemButtons(force)
     local roots = {
         rawget(_G, "AuctionHouseFrame"),
         rawget(_G, "InboxFrame"),
@@ -1616,28 +1737,54 @@ local function RefreshRootItemButtons()
         if root and (kind == "table" or kind == "userdata") and root.GetChildren and IsFrameVisible(root) then
             VisitFrameTree(root, function(candidate)
                 if IsButtonObject(candidate) then
-                    TrackItemButton(candidate)
-                    UpdateTrackedItemButton(candidate)
+                    MaybeProcessButton(candidate, force)
                 end
             end, {}, { count = 0 }, 0)
         end
     end
 end
 
-function ItemLevel.RefreshNativeOverlay()
+function ItemLevel.RefreshNativeOverlay(categories, itemIDs, force)
     if not nativeState.active or InCombat() then
         return
     end
     EnsureNativeHooks()
     HookNativeWindows()
-    RefreshTrackedButtons()
-    RefreshContainerButtons()
-    RefreshBankButtons()
-    RefreshMerchantButtons()
-    if ItemLevel.RefreshFlyoutOverlay then
-        pcall(ItemLevel.RefreshFlyoutOverlay)
+    if itemIDs and next(itemIDs) ~= nil then
+        for button in pairs(nativeState.trackedButtons) do
+            local itemID = nativeState.buttonItemIDs[button]
+            if itemID and itemIDs[itemID] then
+                MaybeProcessButton(button, force)
+            end
+        end
+        for button, state in pairs(customButtons) do
+            local item = state.item
+            local id = item and ToNumber(item.id or item.itemID)
+            if id and itemIDs[id] then
+                UpdateCustomButton(button)
+            end
+        end
+        return
     end
-    RefreshRootItemButtons()
+    local all = categories == nil or categories.all
+    if force and (all or (categories and categories.bag)) then
+        RefreshContainerButtons(true)
+    end
+    if all or (categories and categories.bank) then
+        RefreshBankButtons(force)
+    end
+    if all or (categories and categories.merchant) then
+        RefreshMerchantButtons(force)
+    end
+    if all or (categories and categories.flyout) then
+        if ItemLevel.RefreshFlyoutOverlay then
+            pcall(ItemLevel.RefreshFlyoutOverlay)
+        end
+    end
+    if all or (categories and (categories.auction or categories.other)) then
+        RefreshRootItemButtons(force)
+    end
+    RefreshTrackedButtons(categories, force)
 end
 
 local function ClearNativeOverlays()
@@ -1678,7 +1825,7 @@ function ItemLevel.ConfigureOverlay(opts)
         EnsureNativeHooks()
         ItemLevel.RefreshCustomButtons()
         if not InCombat() then
-            ItemLevel.RefreshNativeOverlay()
+            ItemLevel.RefreshNativeOverlay(nil, nil, true)
         end
         return true
     end

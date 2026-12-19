@@ -78,7 +78,7 @@ local manifest = {
                     default = true,
                     name = L.WM_WP_OPT_PINPOINT,
                     description = L.WM_WP_OPT_PINPOINT_DESC,
-                    keywords = { "pinpoint", "near", "target", "frame", "标记点", "近距离", "目标框" },
+                    keywords = { "pinpoint", "near", "target", "icon", "标记点", "近距离", "图标" },
                 },
                 {
                     key = "pinpointDistance",
@@ -107,18 +107,6 @@ local manifest = {
                         return string.format("%d", math.floor((tonumber(value) or 25) + 0.5))
                     end,
                     keywords = { "hide", "distance", "threshold", "native", "隐藏", "距离", "原生" },
-                },
-                {
-                    key = "pinpointStyle",
-                    type = "select",
-                    default = "frame",
-                    name = L.WM_WP_OPT_PINPOINT_STYLE,
-                    description = L.WM_WP_OPT_PINPOINT_STYLE_DESC,
-                    choices = {
-                        { value = "frame", label = L.WM_WP_PINPOINT_STYLE_FRAME },
-                        { value = "corners", label = L.WM_WP_PINPOINT_STYLE_CORNERS },
-                    },
-                    keywords = { "pinpoint", "style", "frame", "corners", "标记点", "样式", "边框", "角标" },
                 },
                 {
                     key = "beamColor",

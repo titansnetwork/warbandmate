@@ -1709,21 +1709,26 @@ function UI:CreateWorldMarker(parent, opts)
     opts = opts or {}
     parent = parent or UIParent
     local WAYPOINT_SIZE = 46
-    local PINPOINT_SIZE = 60
     local WHITE = "Interface\\Buttons\\WHITE8X8"
     local BEAM_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_beam.tga"
+    local BEAM_CORE_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_core.tga"
+    local FLARE_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_flare.tga"
+    local PLATE_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_plate.tga"
     local GLOW_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_glow.tga"
-    local DEFAULT_ICON_ATLAS = "Waypoint-MapPin-Tracked"
-    local DEFAULT_ICON_SIZE = 32
+    local DEFAULT_CONTEXT_TEXTURE = "Interface\\Icons\\INV_Misc_Map_01"
+    local DEFAULT_ICON_SIZE = 20
     local color = self:GetColor("waypoint")
     local surface = self:GetColor("surfacePanel")
-    local accent = self:GetColor("accent") or color
-    local BEAM_GLOW_WIDTH = 120
-    local BEAM_OUTER_WIDTH = 72
-    local BEAM_CORE_WIDTH = 28
-    local BEAM_GLOW_ALPHA = 0.18
-    local BEAM_OUTER_ALPHA = 0.38
-    local BEAM_CORE_ALPHA = 0.68
+    local BEAM_GLOW_WIDTH = 160
+    local BEAM_OUTER_WIDTH = 96
+    local BEAM_CORE_WIDTH = 40
+    local BEAM_GLOW_ALPHA = 0.22
+    local BEAM_OUTER_ALPHA = 0.26
+    local BEAM_CORE_ALPHA = 0.36
+    local BEAM_FLARE_WIDTH = 104
+    local BEAM_FLARE_HEIGHT = 56
+    local BEAM_FLARE_OFFSET = 21
+    local BEAM_FLARE_ALPHA = 0.26
     local function LightenColor(r, g, b, amount)
         return math.min(1, r + amount), math.min(1, g + amount), math.min(1, b + amount)
     end
@@ -1838,8 +1843,11 @@ function UI:CreateWorldMarker(parent, opts)
     animation:SetAllPoints(container)
     SetLevel(animation, baseLevel)
 
-    -- Smooth self-drawn spire using a generated soft-beam alpha texture:
-    -- a wide feathered base tapers continuously to a single pointed top.
+    -- Soft self-drawn light pillar: broad feathered gradient glow + narrow
+    -- warm core (both fade smoothly to alpha 0 at the top) and a modest
+    -- elliptical ground bloom around the diamond base. Intentionally avoids
+    -- full-height non-fading texture layers (they caused a bright rectangular
+    -- column with a hard top edge in game).
     local beam = CreateFrame("Frame", nil, animation)
     beam:SetSize(50, 500)
     beam:SetPoint("BOTTOM", animation, "CENTER", 0, -25)
@@ -1848,21 +1856,28 @@ function UI:CreateWorldMarker(parent, opts)
     local beamBackground = CreateFrame("Frame", nil, beam)
     beamBackground:SetAllPoints(beam)
     SetLevel(beamBackground, baseLevel + 1)
-    local coreR, coreG, coreB = LightenColor(color[1], color[2], color[3], 0.25)
+    local coreR, coreG, coreB = LightenColor(color[1], color[2], color[3], 0.14)
     local coreColor = { coreR, coreG, coreB, 1 }
-    local function CreateBeamSpire(parentFrame, width, height, r, g, b, alpha)
+    local function CreateBeamLayer(parentFrame, texturePath, width, height, r, g, b, alpha)
         local texture = parentFrame:CreateTexture(nil, "ARTWORK")
         texture:SetSize(width, height)
         texture:SetPoint("BOTTOM", parentFrame, "BOTTOM", 0, 0)
-        StyleGlowTexture(texture, BEAM_TEXTURE, r, g, b, alpha, "ADD")
+        StyleGlowTexture(texture, texturePath, r, g, b, alpha, "ADD")
         return texture
     end
-    local beamGlow = CreateBeamSpire(beamBackground, BEAM_GLOW_WIDTH, 500,
+    local beamGlow = CreateBeamLayer(beamBackground, BEAM_TEXTURE, BEAM_GLOW_WIDTH, 500,
         color[1], color[2], color[3], BEAM_GLOW_ALPHA)
-    local beamOuter = CreateBeamSpire(beamBackground, BEAM_OUTER_WIDTH, 500,
+    local beamOuter = CreateBeamLayer(beamBackground, BEAM_TEXTURE, BEAM_OUTER_WIDTH, 500,
         color[1], color[2], color[3], BEAM_OUTER_ALPHA)
-    local beamCore = CreateBeamSpire(beamBackground, BEAM_CORE_WIDTH, 500,
+    local beamCore = CreateBeamLayer(beamBackground, BEAM_CORE_TEXTURE, BEAM_CORE_WIDTH, 500,
         coreColor[1], coreColor[2], coreColor[3], BEAM_CORE_ALPHA)
+    local beamFlare = beamBackground:CreateTexture(nil, "ARTWORK")
+    beamFlare:SetSize(BEAM_FLARE_WIDTH, BEAM_FLARE_HEIGHT)
+    -- Center the bloom just under the diamond (beam bottom is -25 from the
+    -- marker center) instead of hanging below it into the footer text.
+    beamFlare:SetPoint("CENTER", beamBackground, "BOTTOM", 0, BEAM_FLARE_OFFSET)
+    StyleGlowTexture(beamFlare, FLARE_TEXTURE,
+        color[1], color[2], color[3], BEAM_FLARE_ALPHA, "ADD")
 
     local beamFX = CreateFrame("Frame", nil, beam)
     beamFX:SetAllPoints(beam)
@@ -1873,29 +1888,30 @@ function UI:CreateWorldMarker(parent, opts)
     if beamPulse.SetPoint then
         pcall(beamPulse.SetPoint, beamPulse, "CENTER", beamFX, "BOTTOM", 0, 8)
     end
-    StyleSoftGlow(beamPulse, coreColor[1], coreColor[2], coreColor[3], 0.92, "ADD")
+    StyleSoftGlow(beamPulse, coreColor[1], coreColor[2], coreColor[3], 1.0, "ADD")
     local beamSpark = beamFX:CreateTexture(nil, "ARTWORK")
     beamSpark:SetSize(12, 12)
     if beamSpark.SetPoint then
         pcall(beamSpark.SetPoint, beamSpark, "CENTER", beamFX, "BOTTOM", 0, -8)
     end
-    StyleSoftGlow(beamSpark, sparkR, sparkG, sparkB, 0.68, "ADD")
+    StyleSoftGlow(beamSpark, sparkR, sparkG, sparkB, 0.82, "ADD")
 
-    -- Self-drawn context icon: soft radial halo + compact dark diamond with a
-    -- 1px darker outline + native-sized built-in atlas icon.
+    -- Self-drawn context icon: elliptical flare halo + compact dark diamond
+    -- with a beveled additive plate rim + native-sized built-in atlas icon.
     local icon = CreateFrame("Frame", nil, animation)
     icon:SetAllPoints(animation)
     SetLevel(icon, baseLevel + 5)
     local iconGlowLayers = {}
     local glowSpecs = {
-        { size = 76, alpha = 0.20 },
-        { size = 58, alpha = 0.30 },
+        { size = 88, alpha = 0.18 },
+        { size = 64, alpha = 0.23 },
     }
     for _, spec in ipairs(glowSpecs) do
         local layer = icon:CreateTexture(nil, "ARTWORK")
         layer:SetSize(spec.size, spec.size)
         layer:SetPoint("CENTER", icon, "CENTER", 0, 0)
-        StyleSoftGlow(layer, coreColor[1], coreColor[2], coreColor[3], spec.alpha, "ADD")
+        StyleGlowTexture(layer, FLARE_TEXTURE,
+            coreColor[1], coreColor[2], coreColor[3], spec.alpha, "ADD")
         iconGlowLayers[#iconGlowLayers + 1] = layer
     end
 
@@ -1907,60 +1923,28 @@ function UI:CreateWorldMarker(parent, opts)
         0.98,
     }
     local iconBorder = icon:CreateTexture(nil, "ARTWORK")
-    iconBorder:SetSize(30, 30)
+    iconBorder:SetSize(26, 26)
     iconBorder:SetPoint("CENTER", icon, "CENTER", 0, 0)
     StyleSolid(iconBorder, borderColor[1], borderColor[2], borderColor[3], borderColor[4])
     if iconBorder.SetRotation then
         pcall(iconBorder.SetRotation, iconBorder, math.rad(45))
     end
     local iconBackground = icon:CreateTexture(nil, "ARTWORK")
-    iconBackground:SetSize(28, 28)
+    iconBackground:SetSize(24, 24)
     iconBackground:SetPoint("CENTER", icon, "CENTER", 0, 0)
     StyleSolid(iconBackground, fillColor[1], fillColor[2], fillColor[3], 0.98)
     if iconBackground.SetRotation then
         pcall(iconBackground.SetRotation, iconBackground, math.rad(45))
     end
     local iconFill = iconBackground
+    local iconPlate = icon:CreateTexture(nil, "ARTWORK")
+    iconPlate:SetSize(34, 34)
+    iconPlate:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    StyleGlowTexture(iconPlate, PLATE_TEXTURE,
+        coreColor[1], coreColor[2], coreColor[3], 0.62, "ADD")
     local iconImage = icon:CreateTexture(nil, "OVERLAY")
     iconImage:SetSize(DEFAULT_ICON_SIZE, DEFAULT_ICON_SIZE)
     iconImage:SetPoint("CENTER", icon, "CENTER", 0, 0)
-
-    -- Self-drawn close-range target frame: faint fill + either a full thin
-    -- border ("frame") or four corner brackets ("corners").
-    local pinpoint = CreateFrame("Frame", nil, animation)
-    pinpoint:SetSize(PINPOINT_SIZE, PINPOINT_SIZE)
-    pinpoint:SetPoint("CENTER", animation, "CENTER", 0, 0)
-    SetLevel(pinpoint, baseLevel + 6)
-    local pinpointFill = pinpoint:CreateTexture(nil, "BACKGROUND")
-    pinpointFill:SetAllPoints(pinpoint)
-    StyleSolid(pinpointFill, color[1], color[2], color[3], 0.05)
-    local pinpointEdges = {}
-    local pinpointCornerEdges = {}
-    local function AddPinpointEdge(target, width, height, point)
-        local edge = pinpoint:CreateTexture(nil, "ARTWORK")
-        edge:SetSize(width, height)
-        edge:SetPoint(point, pinpoint, point, 0, 0)
-        StyleSolid(edge, accent[1], accent[2], accent[3], 0.88)
-        target[#target + 1] = edge
-        return edge
-    end
-    AddPinpointEdge(pinpointEdges, PINPOINT_SIZE, 1, "TOPLEFT")
-    AddPinpointEdge(pinpointEdges, PINPOINT_SIZE, 1, "BOTTOMLEFT")
-    AddPinpointEdge(pinpointEdges, 1, PINPOINT_SIZE, "TOPLEFT")
-    AddPinpointEdge(pinpointEdges, 1, PINPOINT_SIZE, "TOPRIGHT")
-    AddPinpointEdge(pinpointCornerEdges, 12, 1, "TOPLEFT")
-    AddPinpointEdge(pinpointCornerEdges, 1, 12, "TOPLEFT")
-    AddPinpointEdge(pinpointCornerEdges, 12, 1, "TOPRIGHT")
-    AddPinpointEdge(pinpointCornerEdges, 1, 12, "TOPRIGHT")
-    AddPinpointEdge(pinpointCornerEdges, 12, 1, "BOTTOMLEFT")
-    AddPinpointEdge(pinpointCornerEdges, 1, 12, "BOTTOMLEFT")
-    AddPinpointEdge(pinpointCornerEdges, 12, 1, "BOTTOMRIGHT")
-    AddPinpointEdge(pinpointCornerEdges, 1, 12, "BOTTOMRIGHT")
-    if pinpoint.Hide then
-        pcall(pinpoint.Hide, pinpoint)
-    elseif pinpoint.SetShown then
-        pcall(pinpoint.SetShown, pinpoint, false)
-    end
 
     -- Footer: compact standard-small UI text (10 px title/distance, 9 px
     -- detail) with 1,-1 shadow and no panel. WaypointUI uses an 8 px footer;
@@ -2095,29 +2079,26 @@ function UI:CreateWorldMarker(parent, opts)
     frame.beamOuter = beamOuter
     frame.beamCore = beamCore
     frame.beamFX = beamFX
+    frame.beamFlare = beamFlare
     frame.beamPulse = beamPulse
     frame.beamSpark = beamSpark
     frame.pulse = beamFX
     frame.icon = icon
     frame.iconGlow = iconGlowLayers[1]
     frame.iconGlowLayers = iconGlowLayers
+    frame.iconPlate = iconPlate
     frame.iconBorder = iconBorder
     frame.iconBackground = iconBackground
     frame.iconFill = iconFill
     frame.iconImage = iconImage
     frame.glow = icon
-    frame.pinpoint = pinpoint
-    frame.pinpointFill = pinpointFill
-    frame.pinpointEdges = pinpointEdges
     frame.info = footer
     frame.title = title
     frame.distance = distance
     frame.detail = detail
-    frame.pinpointCornerEdges = pinpointCornerEdges
     frame.beamVisible = opts.showBeam ~= false
     frame.iconVisible = opts.showIcon ~= false
     frame.nativeArrowMode = false
-    frame.pinpointShown = false
     frame._titleText = tostring(opts.title or "")
     frame._distanceText = ""
     frame._detailText = ""
@@ -2130,7 +2111,6 @@ function UI:CreateWorldMarker(parent, opts)
         { beamBackground, baseLevel + 1 },
         { beamFX, baseLevel + 2 },
         { icon, baseLevel + 5 },
-        { pinpoint, baseLevel + 6 },
         { footer, baseLevel + 4 },
     }
 
@@ -2187,9 +2167,15 @@ function UI:CreateWorldMarker(parent, opts)
                 sparkPhase = sparkPhase + 1
             end
             UpdatePulse(beamSpark, sparkPhase)
-        end
-        if frame.pinpointShown and pinpoint.SetAlpha then
-            pcall(pinpoint.SetAlpha, pinpoint, 0.72 + 0.20 * math.sin(motionTime * 4.5))
+            if beamFlare and beamFlare.SetAlpha then
+                pcall(beamFlare.SetAlpha, beamFlare, 0.88 + 0.12 * math.sin(motionTime * 2.6 + 1.1))
+            end
+            for index, layer in ipairs(iconGlowLayers) do
+                if layer.SetAlpha then
+                    pcall(layer.SetAlpha, layer,
+                        0.88 + 0.12 * math.sin(motionTime * 2.0 + 0.5 + index * 0.4))
+                end
+            end
         end
         if introActive then
             introTime = introTime + elapsed
@@ -2230,9 +2216,13 @@ function UI:CreateWorldMarker(parent, opts)
     function frame:SetContextIcon(spec)
         spec = spec or {}
         local kind = spec.kind == "texture" and "texture" or "atlas"
-        local path = type(spec.path) == "string" and spec.path ~= "" and spec.path or DEFAULT_ICON_ATLAS
-        if kind == "texture" and path == DEFAULT_ICON_ATLAS then
-            kind = "atlas"
+        local path = type(spec.path) == "string" and spec.path ~= "" and spec.path or DEFAULT_CONTEXT_TEXTURE
+        if kind == "atlas" and type(C_Texture) == "table" and type(C_Texture.GetAtlasInfo) == "function" then
+            local ok, info = pcall(C_Texture.GetAtlasInfo, path)
+            if ok and info == nil then
+                kind = "texture"
+                path = DEFAULT_CONTEXT_TEXTURE
+            end
         end
         local recolor = spec.recolor and true or false
         local key = kind .. "|" .. path .. "|" .. (recolor and "1" or "0")
@@ -2281,17 +2271,19 @@ function UI:CreateWorldMarker(parent, opts)
         if not r then
             return self
         end
-        local cr, cg, cb = LightenColor(r, g, b, 0.25)
+        local cr, cg, cb = LightenColor(r, g, b, 0.14)
         local sr, sg, sb = MixWithWhite(r, g, b, 0.55)
         TintTexture(self.beamGlow, r, g, b, BEAM_GLOW_ALPHA)
         TintTexture(self.beamOuter, r, g, b, BEAM_OUTER_ALPHA)
         TintTexture(self.beamCore, cr, cg, cb, BEAM_CORE_ALPHA)
-        TintTexture(self.beamPulse, cr, cg, cb, 0.92)
-        TintTexture(self.beamSpark, sr, sg, sb, 0.68)
+        TintTexture(self.beamFlare, r, g, b, BEAM_FLARE_ALPHA)
+        TintTexture(self.beamPulse, cr, cg, cb, 1.0)
+        TintTexture(self.beamSpark, sr, sg, sb, 0.82)
         for index, layer in ipairs(self.iconGlowLayers or {}) do
             local spec = glowSpecs[index]
-            TintTexture(layer, cr, cg, cb, spec and spec.alpha or 0.24)
+            TintTexture(layer, cr, cg, cb, spec and spec.alpha or 0.18)
         end
+        TintTexture(self.iconPlate, cr, cg, cb, 0.62)
         self.beamColor = { r, g, b }
         return self
     end
@@ -2333,34 +2325,6 @@ function UI:CreateWorldMarker(parent, opts)
         UpdateFooterLayout()
         return self
     end
-    function frame:SetPinpointStyle(style)
-        style = style == "corners" and "corners" or "frame"
-        self.pinpointStyle = style
-        local corners = style == "corners"
-        for _, edge in ipairs(self.pinpointEdges or {}) do
-            if edge then
-                if edge.SetShown then
-                    pcall(edge.SetShown, edge, not corners)
-                elseif corners then
-                    pcall(edge.Hide, edge)
-                else
-                    pcall(edge.Show, edge)
-                end
-            end
-        end
-        for _, edge in ipairs(self.pinpointCornerEdges or {}) do
-            if edge then
-                if edge.SetShown then
-                    pcall(edge.SetShown, edge, corners)
-                elseif corners then
-                    pcall(edge.Show, edge)
-                else
-                    pcall(edge.Hide, edge)
-                end
-            end
-        end
-        return self
-    end
     function frame:SetBeamShown(shown)
         shown = shown and true or false
         self.beamVisible = shown
@@ -2399,27 +2363,6 @@ function UI:CreateWorldMarker(parent, opts)
             pcall(self.info.Show, self.info)
         else
             pcall(self.info.Hide, self.info)
-        end
-        return self
-    end
-    function frame:SetPinpointShown(shown)
-        shown = shown and true or false
-        if self.pinpointShown == shown then
-            return self
-        end
-        self.pinpointShown = shown
-        local target = self.pinpoint
-        if target then
-            if target.SetShown then
-                pcall(target.SetShown, target, shown)
-            elseif shown then
-                pcall(target.Show, target)
-            else
-                pcall(target.Hide, target)
-            end
-            if shown and target.SetAlpha then
-                pcall(target.SetAlpha, target, 1)
-            end
         end
         return self
     end
@@ -2483,14 +2426,12 @@ function UI:CreateWorldMarker(parent, opts)
         return self
     end
 
-    frame:SetContextIcon({ kind = "atlas", path = DEFAULT_ICON_ATLAS, recolor = false })
+    frame:SetContextIcon({ kind = "texture", path = DEFAULT_CONTEXT_TEXTURE, recolor = false })
     frame:SetBeamColor(opts.beamColor or { color[1], color[2], color[3] })
     frame:SetDetail("")
-    frame:SetPinpointStyle(opts.pinpointStyle or "frame")
     frame:SetBeamShown(opts.showBeam ~= false)
     frame:SetIconShown(opts.showIcon ~= false)
     frame:SetInfoShown(opts.showInfo ~= false)
-    frame:SetPinpointShown(false)
     if type(frame.Hide) == "function" then
         pcall(frame.Hide, frame)
     end
@@ -4592,7 +4533,7 @@ function UI:CreateDropdown(parent, opts)
     end)
 
     function dropdown:SetText(text)
-        self._displayText = text or ""
+        self._displayText = tostring(text or "")
         if self.label then
             self.label:SetText(self._displayText)
         end
@@ -4672,6 +4613,8 @@ end
 function UI:CreateList(parent, opts)
     opts = opts or {}
     local rowHeight = opts.rowHeight or self.Style.sizes.rowPitchSingle
+    local virtual = opts.virtual == true
+    local overscan = tonumber(opts.overscan) or 2
     local scroll, child = self:CreateScrollFrame(parent, {
         rightInset = opts.rightInset or 24,
         status = opts.status,
@@ -4688,6 +4631,8 @@ function UI:CreateList(parent, opts)
         selectedKey = nil,
         status = opts.status,
         rowWidth = opts.rowWidth or 880,
+        virtual = virtual,
+        name = opts.name or "list",
     }
     local empty = nil
     if opts.emptyText then
@@ -4704,6 +4649,7 @@ function UI:CreateList(parent, opts)
     end
     local function updateRowState(row, index)
         if not row.background then return end
+        index = index or row.index or 0
         local selected = list.selectedIndex == index
         local hovered = row._hovered
         local color = selected and self.Style.colors.rowSelected
@@ -4711,8 +4657,136 @@ function UI:CreateList(parent, opts)
             or (index % 2 == 0 and self.Style.colors.rowEven or self.Style.colors.rowOdd)
         row.background:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
     end
+    local function ensureRow(poolIndex)
+        local row = list.rows[poolIndex]
+        if row then
+            return row
+        end
+        row = CreateFrame("Button", nil, list.content)
+        row:SetSize(list.rowWidth, rowHeight)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -((poolIndex - 1) * rowHeight))
+        if row.RegisterForClicks then
+            row:RegisterForClicks("LeftButtonUp")
+        end
+        row.background = row:CreateTexture(nil, "BACKGROUND")
+        row.background:SetPoint("TOPLEFT", 0, -1)
+        row.background:SetPoint("BOTTOMRIGHT", 0, 1)
+        row.index = poolIndex
+        list.rows[poolIndex] = row
+        row:SetScript("OnEnter", function(clicked)
+            clicked._hovered = true
+            updateRowState(clicked, clicked.index)
+        end)
+        row:SetScript("OnLeave", function(clicked)
+            clicked._hovered = false
+            updateRowState(clicked, clicked.index)
+        end)
+        row:SetScript("OnClick", function(clicked)
+            local entry = list.entries[clicked.index]
+            if list.onSelect then
+                list.selectedIndex = clicked.index
+                list.selectedKey = EntryKey(entry, clicked.index)
+                if list.status then
+                    list.status.selectedKey = list.selectedKey
+                end
+                for i = 1, #list.rows do
+                    local candidate = list.rows[i]
+                    updateRowState(candidate, candidate and candidate.index or i)
+                end
+                list.onSelect(entry, clicked.index, clicked)
+            end
+            if clicked.onClick then
+                clicked.onClick(clicked, entry, clicked.index)
+            end
+        end)
+        return row
+    end
+    local function bindRow(row, entryIndex)
+        local entry = list.entries[entryIndex]
+        row.index = entryIndex
+        row._entry = entry
+        row._hovered = false
+        row:Show()
+        updateRowState(row, entryIndex)
+        row.onClick = nil
+        local ok, err = pcall(list.onBind or function() end, row, entry, entryIndex)
+        if not ok then
+            ns:LogError("list:bind", tostring(err))
+        end
+    end
+    local function hideRow(row)
+        row:Hide()
+        row.onClick = nil
+        row._entry = nil
+        row._hovered = false
+    end
+    function list:UpdateVirtualRows(force)
+        if not self.virtual then
+            return
+        end
+        local required = #self.entries
+        local viewHeight = tonumber(scroll:GetHeight()) or 0
+        local visibleRows
+        if viewHeight > 0 then
+            visibleRows = math.ceil(viewHeight / rowHeight) + 1
+        else
+            visibleRows = 6
+        end
+        local poolSize = math.max(4, visibleRows) + overscan * 2
+        for poolIndex = 1, poolSize do
+            ensureRow(poolIndex)
+        end
+        local offset = tonumber(scroll:GetVerticalScroll()) or 0
+        local firstIndex = 1
+        if required > 0 then
+            firstIndex = math.floor(math.max(0, offset) / rowHeight) + 1
+            local maxFirst = math.max(1, required - poolSize + 1)
+            if firstIndex > maxFirst then
+                firstIndex = maxFirst
+            end
+            if firstIndex < 1 then
+                firstIndex = 1
+            end
+        end
+        if not force and self._virtualFirst == firstIndex and self._virtualPool == poolSize then
+            return
+        end
+        self._virtualFirst = firstIndex
+        self._virtualPool = poolSize
+        for poolIndex = 1, poolSize do
+            local row = self.rows[poolIndex]
+            local entryIndex = firstIndex + poolIndex - 1
+            if entryIndex <= required then
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -((entryIndex - 1) * rowHeight))
+                bindRow(row, entryIndex)
+            else
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -((entryIndex - 1) * rowHeight))
+                hideRow(row)
+            end
+        end
+        for poolIndex = poolSize + 1, #self.rows do
+            hideRow(self.rows[poolIndex])
+        end
+    end
+    if virtual then
+        if scroll.SetScript then
+            scroll:SetScript("OnVerticalScroll", function()
+                list:UpdateVirtualRows(false)
+            end)
+        end
+        if scroll.HookScript then
+            pcall(scroll.HookScript, scroll, "OnSizeChanged", function()
+                list:UpdateVirtualRows(true)
+            end)
+        end
+    end
     function list:SetData(entries)
         entries = entries or {}
+        local diagnostics = ns.Diagnostics
+        local started = diagnostics and diagnostics:Now() or nil
         local previousRatio = scroll.GetScrollRatio and scroll:GetScrollRatio() or 0
         local previousIndex = self.selectedIndex
         local previousKey = self.selectedKey
@@ -4742,63 +4816,16 @@ function UI:CreateList(parent, opts)
             self.status.selectedKey = selectedKey
         end
         local required = #entries
-        for index = 1, required do
-            local row = self.rows[index]
-            if not row then
-                row = CreateFrame("Button", nil, self.content)
-                row:SetSize(self.rowWidth, rowHeight)
+        if not self.virtual then
+            for index = 1, required do
+                local row = ensureRow(index)
+                row:ClearAllPoints()
                 row:SetPoint("TOPLEFT", 0, -((index - 1) * rowHeight))
-                if row.RegisterForClicks then
-                    row:RegisterForClicks("LeftButtonUp")
-                end
-                row.background = row:CreateTexture(nil, "BACKGROUND")
-                row.background:SetPoint("TOPLEFT", 0, -1)
-                row.background:SetPoint("BOTTOMRIGHT", 0, 1)
-                row.index = index
-                self.rows[index] = row
-                row:SetScript("OnEnter", function(clicked)
-                    clicked._hovered = true
-                    updateRowState(clicked, clicked.index)
-                end)
-                row:SetScript("OnLeave", function(clicked)
-                    clicked._hovered = false
-                    updateRowState(clicked, clicked.index)
-                end)
-                row:SetScript("OnClick", function(clicked)
-                    local entry = self.entries[clicked.index]
-                    if list.onSelect then
-                        list.selectedIndex = clicked.index
-                        list.selectedKey = EntryKey(entry, clicked.index)
-                        if list.status then
-                            list.status.selectedKey = list.selectedKey
-                        end
-                        for i = 1, #self.rows do
-                            updateRowState(self.rows[i], i)
-                        end
-                        list.onSelect(entry, clicked.index, clicked)
-                    end
-                    if clicked.onClick then
-                        clicked.onClick(clicked, entry, clicked.index)
-                    end
-                end)
+                bindRow(row, index)
             end
-            row.index = index
-            row._entry = entries[index]
-            row._hovered = false
-            row:Show()
-            updateRowState(row, index)
-            row.onClick = nil
-            local ok, err = pcall(self.onBind or function() end, row, entries[index], index)
-            if not ok then
-                ns:LogError("list:bind", tostring(err))
+            for index = required + 1, #self.rows do
+                hideRow(self.rows[index])
             end
-        end
-        for index = required + 1, #self.rows do
-            local row = self.rows[index]
-            row:Hide()
-            row.onClick = nil
-            row._entry = nil
-            row._hovered = false
         end
         local height = math.max(1, required * rowHeight + 4)
         self.content:SetSize(self.rowWidth, height)
@@ -4817,10 +4844,19 @@ function UI:CreateList(parent, opts)
         if self.status then
             self.status.scroll = restoreRatio
         end
+        if self.virtual then
+            if required == 0 then
+                SafeSetVerticalScroll(scroll, 0)
+            end
+            self:UpdateVirtualRows(true)
+        end
         if scroll.ScheduleScrollBarUpdate then
             scroll:ScheduleScrollBarUpdate()
         elseif scroll.UpdateScrollBar then
-            scroll.UpdateScrollBar(true)
+            scroll:UpdateScrollBar(true)
+        end
+        if diagnostics and started then
+            diagnostics:AfterListSetData(self.name, required, self.virtual, diagnostics:Now() - started, #self.rows)
         end
         return self
     end
@@ -4828,6 +4864,9 @@ function UI:CreateList(parent, opts)
         self.rowWidth = width
         for _, row in ipairs(self.rows) do
             row:SetWidth(width)
+        end
+        if self.virtual then
+            self:SetData(self.entries)
         end
     end
     function list:GetSelectedIndex()
@@ -4839,10 +4878,14 @@ function UI:CreateList(parent, opts)
     function list:ResetScroll()
         self.status = nil
         scroll._status = nil
+        self._virtualFirst = nil
         if scroll.SetScrollRatio then
             scroll:SetScrollRatio(0)
         else
             SafeSetVerticalScroll(scroll, 0)
+        end
+        if self.virtual then
+            self:UpdateVirtualRows(true)
         end
     end
     function list:Select(index)
@@ -4853,7 +4896,8 @@ function UI:CreateList(parent, opts)
             self.status.selectedKey = self.selectedKey
         end
         for i = 1, #self.rows do
-            updateRowState(self.rows[i], i)
+            local row = self.rows[i]
+            updateRowState(row, row.index or i)
         end
     end
     function list:GetEntryCount()
@@ -6395,7 +6439,7 @@ function UI:CreateBadge(parent, opts)
     self:SetTextColor(label, badgeColor)
     badge.label = label
     function badge:SetText(text, color)
-        self.label:SetText(text or "")
+        self.label:SetText(tostring(text or ""))
         if color then
             UI:SetTextColor(self.label, color)
         end
@@ -6445,9 +6489,13 @@ function UI:AddPageHeader(parent, opts)
         self:StyleText(desc, "muted")
         parent.descriptionText = desc
     end
+    local headerWidth = opts.width or self.Style.spacing.contentWidth
     local toolbar = CreateFrame("Frame", nil, parent)
-    toolbar:SetPoint("TOPRIGHT", parent, "TOPLEFT", opts.width or self.Style.spacing.contentWidth, 3)
-    toolbar:SetHeight(opts.toolbarHeight or 22)
+    toolbar:SetPoint("TOPRIGHT", parent, "TOPLEFT", headerWidth, 3)
+    -- Keep a real header-sized rect: a single-anchor frame left at width 0
+    -- does not render its right-anchored toolbar controls reliably, which
+    -- hid grouped page switchers and header actions in the live client.
+    toolbar:SetSize(headerWidth, opts.toolbarHeight or 22)
     toolbar.controls = {}
     parent.toolbar = toolbar
     function toolbar:Add(control, gap)

@@ -133,9 +133,9 @@ function ConvertFrom-LuaValue {
 }
 
 function Get-ErrorRecords {
-    param([string]$Text)
+    param([string]$Text, [string]$Key = 'errors')
 
-    $marker = '["errors"]'
+    $marker = '["' + $Key + '"]'
     $start = $Text.IndexOf($marker, [System.StringComparison]::Ordinal)
     if ($start -lt 0) { return @() }
 
@@ -205,8 +205,11 @@ function Format-FirstFrame {
 $file = Find-SavedVariablesFile -Root $GamePath
 $info = Get-Item $file
 $text = [System.IO.File]::ReadAllText($file, [System.Text.Encoding]::UTF8)
-$rawRecords = Get-ErrorRecords -Text $text
+$errorRecords = @(Get-ErrorRecords -Text $text -Key 'errors')
+$perfRecords = @(Get-ErrorRecords -Text $text -Key 'perfLog')
+$rawRecords = @($perfRecords + $errorRecords)
 $records = @($rawRecords | ForEach-Object { ConvertTo-ErrorRecord $_ })
+$records = @($records | Sort-Object -Descending -Property @{ Expression = { if ($_.time) { [int64]$_.time } else { 0 } } })
 
 $age = (Get-Date) - $info.LastWriteTime
 $stale = $age.TotalMinutes -gt 10

@@ -152,6 +152,63 @@ part of a v2 build.
   deleted/backup/imported/reset events); data-sync exports use the versioned
   `WARBANDMATE_PROFILES_V2` header with checksum while importing V1 or V2 text.
 
+### Performance diagnostics (`Core/Diagnostics.lua`)
+
+- Registers the versioned `diagnostics` service (v1) and runs always-on,
+  low-overhead threshold checks hooked into the host event frame `OnUpdate`,
+  `Runtime:DispatchEvent`, feature timer/ticker contexts, `CreateList:SetData`
+  and the collection builder/query/snapshot paths.
+- Breaches are rate-limited (default 60 s per metric/key, max 30 logs per
+  session, suppressed counts reported on the next log) and written to a
+  separate `WandbandMateDB.perfLog` ring (50 entries) with `perf:<metric>`
+  labels (`frame`, `event`, `timer`, `list`, `collection.slice`,
+  `collection.build`, `collection.query`, `snapshot`, `memory`), so real
+  errors in `WandbandMateDB.errors` are not evicted. `tools\Get-WarbandMateLog.ps1`
+  merges both tables; `/wm perf log` and `/wm perf clear` manage the perf log.
+- Thresholds live in `ns.Diagnostics.thresholds` (frame 100 ms with a 10 s
+  grace period after login/entering world; mid-size frame hitches below
+  500 ms are logged only when an addon event/timer used >= 5 ms in the last
+  1 s, while >= 500 ms frames always log; event/timer 12 ms, list SetData
+  20 ms / non-virtual >= 300 entries, collection slice 25 ms, query 30 ms,
+  snapshot 50 ms, background build total 15000 ms (per-slice budget stays 25 ms), Lua heap 256 MB / growth 96 MB, addon memory
+  64 MB with per-addon breakdown); `/wm perf [status|reset]` inspects or resets
+  session counters.
+- Lua growth diagnostics keep a high-water `memoryBaselineKB` (never lowered
+  on GC dips, so the normal ~50 MB heap sawtooth does not re-trigger logs) and
+  rebase it to the current heap after a logged growth breach; the absolute Lua
+  threshold logs once per crossing with an 8 MB re-arm margin. `Storage:Init`
+  prunes legacy `perf:*` entries from `errors` and, once for diagnostics log v2,
+  clears noisy persisted `perfLog` entries from older builds.
+
+### Collection catalog (`Core/Collection.lua` + `Modules/Collection.lua`)
+
+- Registers the versioned `collection` service (v1) and the `collection` module in the
+  `character` category with `collection.overview` and `collection.catalog` views plus
+  an automatic settings subtab.
+- Reads mounts, pets, toys and transmog appearances directly from `C_MountJournal`,
+  `C_PetJournal`, `C_ToyBox` and `C_TransmogCollection`; no item/source database is
+  bundled. Source types are normalized from client enums and raw localized source
+  text is shown as-is.
+- Builds the in-memory catalog in a chunked coroutine (3.5 ms slice budget with
+  per-entry yields for transmog, per-kind debounced refresh events) and persists
+  only compact known/collected ID snapshots (`2|`-prefixed encounter-order IDs in
+  chunked strings, with legacy delta-string decoding), up to 200 recent
+  acquisitions and target keys under `WarbandMateDB.data.collection`.
+- Catalog entries avoid per-entry `searchBlob` strings (query derives lower-case
+  labels through cached kind/source/expansion text) and keep only needed fields;
+  item metadata caches are capped at 4096 and cleared after each build so a full
+  transmog scan does not retain tens of MB. Transmog source/list calls use
+  fixed-return `pcall` helpers instead of allocating result tables, and snapshot
+  encode/decode yields within the slice budget.
+- First run establishes a silent baseline; later diffs record newly collected entries,
+  and interface/build changes compute “new this build” IDs from the known snapshot.
+- `collection.history` owns snapshot/event lifecycle with options for including
+  transmog and optional chat notification; views use host UI helpers, native
+  preview tooltips and target buttons. The catalog, recent and target lists are
+  virtualized (`CreateList` `virtual = true`) so thousands of appearances and up
+  to 200 history rows only pool visible rows; the Inventory search list is also
+  virtualized.
+
 ### Restored inventory, vendor and Auction House integrations
 
 - `Core/Prices.lua` registers the shared read-only `prices` service backed by

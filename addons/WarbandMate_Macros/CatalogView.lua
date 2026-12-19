@@ -96,6 +96,67 @@ local function PreviewBody(body)
     return text
 end
 
+-- Macro catalog layout tokens. The detail column scrolls above a pinned
+-- footer so multi-line macro bodies never collide with the sections below.
+local DETAIL_CONTENT_WIDTH = 438
+local DETAIL_RIGHT_INSET = 18
+local DETAIL_PAD_X = 14
+local DETAIL_TEXT_WIDTH = DETAIL_CONTENT_WIDTH - DETAIL_PAD_X * 2
+local DETAIL_TOP_PAD = 12
+local DETAIL_BOTTOM_PAD = 12
+local DETAIL_SECTION_GAP = 12
+local DETAIL_LABEL_GAP = 4
+local DETAIL_TITLE_GAP = 6
+local DETAIL_FOOTER_HEIGHT = 48
+local BODY_BOX_PAD_X = 10
+local BODY_BOX_PAD_Y = 8
+local BODY_TEXT_WIDTH = DETAIL_TEXT_WIDTH - BODY_BOX_PAD_X * 2
+local LINE_TITLE = 16
+local LINE_HEADING = 14
+local LINE_BODY = 16
+local LINE_DESCRIPTION = 15
+local LINE_NOTES = 15
+
+local function CountDisplayLines(text, width)
+    text = tostring(text or "")
+    if text == "" then
+        return 0
+    end
+    text = text:gsub("\r\n", "\n"):gsub("\r", "\n")
+    local total = 0
+    for segment in (text .. "\n"):gmatch("(.-)\n") do
+        if segment == "" then
+            total = total + 1
+        elseif type(UI.EstimateTextLines) == "function" then
+            local ok, count = pcall(UI.EstimateTextLines, UI, segment, width)
+            if ok and type(count) == "number" and count > 0 then
+                total = total + count
+            else
+                total = total + 1
+            end
+        else
+            total = total + 1
+        end
+    end
+    return math.max(1, total)
+end
+
+local function MeasureTextHeight(label, text, width, lineHeight)
+    text = tostring(text or "")
+    if text == "" then
+        return 0
+    end
+    local estimated = CountDisplayLines(text, width) * (tonumber(lineHeight) or LINE_BODY)
+    if label and type(label.GetStringHeight) == "function" then
+        local ok, measured = pcall(label.GetStringHeight, label)
+        if ok and type(measured) == "number" and measured > 0
+            and measured >= estimated * 0.45 then
+            return measured
+        end
+    end
+    return estimated
+end
+
 function CatalogView.Create(page, ctx)
     local catalog = Catalog()
     local data = Data()
@@ -161,6 +222,8 @@ function CatalogView.Create(page, ctx)
         return entries
     end
 
+    local LayoutDetail
+
     local function UpdateDetail(entry)
         local d = state.detail
         if not d.title then
@@ -175,17 +238,19 @@ function CatalogView.Create(page, ctx)
             d.macroName:SetText("")
             if d.copyButton then d.copyButton:SetEnabled(false) end
             if d.createButton then d.createButton:SetEnabled(false) end
+            if LayoutDetail then LayoutDetail() end
             return
         end
         local body = catalog:GetBodyText(entry)
         d.title:SetText(tostring(entry.name or ""))
         d.description:SetText(tostring(entry.description or ""))
-        d.body:SetText(body)
+        d.body:SetText(tostring(body or ""))
         d.tags:SetText(TagsText(entry))
         d.notes:SetText(tostring(entry.notes or ""))
         d.macroName:SetText(tostring(entry.macroName or catalog:GetMacroName(entry)))
         if d.copyButton then d.copyButton:SetEnabled(true) end
         if d.createButton then d.createButton:SetEnabled(true) end
+        if LayoutDetail then LayoutDetail() end
     end
 
     local function UpdateCount()
@@ -337,9 +402,12 @@ function CatalogView.Create(page, ctx)
         wrap = false,
     })
 
+    local listRowHeight = (UI.Style and UI.Style.sizes and UI.Style.sizes.rowPitchDouble) or 46
     local listView = UI:CreateList(listHolder, {
-        rowHeight = 30,
+        name = "macros.catalog.list",
+        rowHeight = listRowHeight,
         rowWidth = 440,
+        rightInset = 20,
         emptyText = L.WM_MAC_CAT_EMPTY,
         onSelect = function(entry)
             if entry then
@@ -353,14 +421,15 @@ function CatalogView.Create(page, ctx)
                     kind = "bodyStrong",
                     color = "value",
                     x = 8,
-                    y = -3,
-                    width = 200,
+                    y = -7,
+                    width = 410,
                     wrap = false,
                 })
                 row.descText = UI:CreateLabel(row, {
-                    kind = "muted",
+                    kind = "secondary",
+                    color = "muted",
                     x = 8,
-                    y = -16,
+                    y = -25,
                     width = 410,
                     wrap = false,
                 })
@@ -368,7 +437,11 @@ function CatalogView.Create(page, ctx)
             if entry then
                 row.nameText:SetText(tostring(entry.name or ""))
                 local categoryLabel = CategoryLabel(entry.category)
-                row.descText:SetText(categoryLabel .. " · " .. PreviewBody(catalog:GetBodyText(entry)))
+                local summary = tostring(entry.description or "")
+                if summary == "" then
+                    summary = PreviewBody(catalog:GetBodyText(entry))
+                end
+                row.descText:SetText(tostring(categoryLabel or "") .. " · " .. summary)
             else
                 row.nameText:SetText("")
                 row.descText:SetText("")
@@ -386,90 +459,144 @@ function CatalogView.Create(page, ctx)
         },
     })
 
-    state.detail.title = UI:CreateLabel(right, {
-        kind = "sectionTitle",
-        text = L.WM_MAC_CAT_SELECT,
-        x = 14,
-        y = -12,
-        width = 428,
-        wrap = false,
+    local detailHolder = UI:CreatePanel(right, {
+        variant = "transparent",
+        anchor = {
+            { "TOPLEFT", right, "TOPLEFT", 0, 0 },
+            { "BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, DETAIL_FOOTER_HEIGHT },
+        },
     })
-    state.detail.description = UI:CreateLabel(right, {
-        kind = "secondary",
-        color = "muted",
-        text = "",
-        x = 14,
-        y = -32,
-        width = 428,
-        wrap = true,
+    local detailScroll, detailContent = UI:CreateScrollFrame(detailHolder, {
+        name = "WarbandMateMacroCatalogDetailScroll",
+        width = DETAIL_CONTENT_WIDTH,
+        height = 200,
+        rightInset = DETAIL_RIGHT_INSET,
     })
-    UI:CreateLabel(right, {
-        kind = "label",
-        text = L.WM_MAC_CAT_BODY,
-        x = 14,
-        y = -58,
-        width = 100,
-        wrap = false,
+    state.detailScroll = detailScroll
+    state.detailContent = detailContent
+
+    local function NewDetailLabel(kind, color, text, width, wrap)
+        return UI:CreateLabel(detailContent, {
+            kind = kind,
+            color = color,
+            text = text or "",
+            x = DETAIL_PAD_X,
+            y = 0,
+            width = width or DETAIL_TEXT_WIDTH,
+            wrap = wrap,
+        })
+    end
+
+    state.detail.title = NewDetailLabel("sectionTitle", nil, L.WM_MAC_CAT_SELECT, DETAIL_TEXT_WIDTH, false)
+    state.detail.description = NewDetailLabel("secondary", "muted", "", DETAIL_TEXT_WIDTH, true)
+    state.detail.bodyHeading = NewDetailLabel("label", nil, L.WM_MAC_CAT_BODY, DETAIL_TEXT_WIDTH, false)
+    state.detail.bodyBox = UI:CreatePanel(detailContent, {
+        variant = "inset",
+        width = DETAIL_TEXT_WIDTH,
+        height = 24,
+        x = DETAIL_PAD_X,
+        y = 0,
     })
-    state.detail.body = UI:CreateLabel(right, {
+    state.detail.body = UI:CreateLabel(state.detail.bodyBox, {
         kind = "body",
         color = "fieldValue",
         text = "",
-        x = 14,
-        y = -78,
-        width = 428,
+        x = BODY_BOX_PAD_X,
+        y = -BODY_BOX_PAD_Y,
+        width = BODY_TEXT_WIDTH,
         wrap = true,
     })
-    UI:CreateLabel(right, {
-        kind = "label",
-        text = L.WM_MAC_CAT_TAGS,
-        x = 14,
-        y = -148,
-        width = 100,
-        wrap = false,
-    })
-    state.detail.tags = UI:CreateLabel(right, {
-        kind = "body",
-        text = "",
-        x = 14,
-        y = -168,
-        width = 428,
-        wrap = true,
-    })
-    UI:CreateLabel(right, {
-        kind = "label",
-        text = L.WM_MAC_CAT_NOTES,
-        x = 14,
-        y = -206,
-        width = 100,
-        wrap = false,
-    })
-    state.detail.notes = UI:CreateLabel(right, {
-        kind = "secondary",
-        color = "muted",
-        text = "",
-        x = 14,
-        y = -226,
-        width = 428,
-        wrap = true,
-    })
-    UI:CreateLabel(right, {
-        kind = "label",
-        text = T("Macro name", "宏名称"),
-        x = 14,
-        y = -270,
-        width = 100,
-        wrap = false,
-    })
-    state.detail.macroName = UI:CreateLabel(right, {
-        kind = "body",
-        color = "fieldValue",
-        text = "",
-        x = 14,
-        y = -290,
-        width = 428,
-        wrap = false,
-    })
+    state.detail.tagsHeading = NewDetailLabel("label", nil, L.WM_MAC_CAT_TAGS, DETAIL_TEXT_WIDTH, false)
+    state.detail.tags = NewDetailLabel("body", nil, "", DETAIL_TEXT_WIDTH, true)
+    state.detail.notesHeading = NewDetailLabel("label", nil, L.WM_MAC_CAT_NOTES, DETAIL_TEXT_WIDTH, false)
+    state.detail.notes = NewDetailLabel("secondary", "muted", "", DETAIL_TEXT_WIDTH, true)
+    state.detail.macroNameHeading = NewDetailLabel("label", nil, T("Macro name", "宏名称"), DETAIL_TEXT_WIDTH, false)
+    state.detail.macroName = NewDetailLabel("body", "fieldValue", "", DETAIL_TEXT_WIDTH, false)
+
+    LayoutDetail = function()
+        local d = state.detail
+        if not d.title then
+            return
+        end
+        local y = -DETAIL_TOP_PAD
+
+        local function PlaceInline(label, text, lineHeight, gapAfter)
+            text = tostring(text or "")
+            if text == "" then
+                label:Hide()
+                return
+            end
+            label:Show()
+            label:ClearAllPoints()
+            label:SetPoint("TOPLEFT", detailContent, "TOPLEFT", DETAIL_PAD_X, y)
+            y = y - MeasureTextHeight(label, text, DETAIL_TEXT_WIDTH, lineHeight) - (gapAfter or 0)
+        end
+
+        local function PlaceSection(heading, value, valueLineHeight)
+            local text = tostring(value:GetText() or "")
+            if text == "" then
+                heading:Hide()
+                value:Hide()
+                return
+            end
+            heading:Show()
+            heading:ClearAllPoints()
+            heading:SetPoint("TOPLEFT", detailContent, "TOPLEFT", DETAIL_PAD_X, y)
+            y = y - MeasureTextHeight(heading, heading:GetText(), DETAIL_TEXT_WIDTH, LINE_HEADING)
+                - DETAIL_LABEL_GAP
+            value:Show()
+            value:ClearAllPoints()
+            value:SetPoint("TOPLEFT", detailContent, "TOPLEFT", DETAIL_PAD_X, y)
+            y = y - MeasureTextHeight(value, text, DETAIL_TEXT_WIDTH, valueLineHeight)
+                - DETAIL_SECTION_GAP
+        end
+
+        local titleText = tostring(d.title:GetText() or "")
+        d.title:Show()
+        d.title:ClearAllPoints()
+        d.title:SetPoint("TOPLEFT", detailContent, "TOPLEFT", DETAIL_PAD_X, y)
+        y = y - MeasureTextHeight(d.title, titleText, DETAIL_TEXT_WIDTH, LINE_TITLE) - DETAIL_TITLE_GAP
+
+        PlaceInline(d.description, d.description:GetText(), LINE_DESCRIPTION, DETAIL_SECTION_GAP)
+
+        local bodyText = tostring(d.body:GetText() or "")
+        if bodyText ~= "" then
+            d.bodyHeading:Show()
+            d.bodyHeading:ClearAllPoints()
+            d.bodyHeading:SetPoint("TOPLEFT", detailContent, "TOPLEFT", DETAIL_PAD_X, y)
+            y = y - MeasureTextHeight(d.bodyHeading, d.bodyHeading:GetText(), DETAIL_TEXT_WIDTH, LINE_HEADING)
+                - DETAIL_LABEL_GAP
+            d.body:Show()
+            local bodyHeight = MeasureTextHeight(d.body, bodyText, BODY_TEXT_WIDTH, LINE_BODY)
+            local boxHeight = math.max(LINE_BODY, bodyHeight) + BODY_BOX_PAD_Y * 2
+            d.bodyBox:Show()
+            d.bodyBox:ClearAllPoints()
+            d.bodyBox:SetPoint("TOPLEFT", detailContent, "TOPLEFT", DETAIL_PAD_X, y)
+            d.bodyBox:SetSize(DETAIL_TEXT_WIDTH, boxHeight)
+            d.body:ClearAllPoints()
+            d.body:SetPoint("TOPLEFT", d.bodyBox, "TOPLEFT", BODY_BOX_PAD_X, -BODY_BOX_PAD_Y)
+            y = y - boxHeight - DETAIL_SECTION_GAP
+        else
+            d.bodyHeading:Hide()
+            d.bodyBox:Hide()
+            d.body:Hide()
+        end
+
+        PlaceSection(d.tagsHeading, d.tags, LINE_BODY)
+        PlaceSection(d.notesHeading, d.notes, LINE_NOTES)
+        PlaceSection(d.macroNameHeading, d.macroName, LINE_BODY)
+
+        local contentHeight = math.max(1, -y - DETAIL_SECTION_GAP + DETAIL_BOTTOM_PAD)
+        detailContent:SetSize(DETAIL_CONTENT_WIDTH, contentHeight)
+        if not (type(InCombatLockdown) == "function" and InCombatLockdown()) then
+            if detailScroll.SetVerticalScroll then
+                detailScroll:SetVerticalScroll(0)
+            end
+        end
+        if detailScroll.UpdateScrollBar then
+            detailScroll:UpdateScrollBar(true)
+        end
+    end
 
     state.detail.copyButton = UI:CreateButton(right, {
         text = L.WM_MAC_CAT_COPY,

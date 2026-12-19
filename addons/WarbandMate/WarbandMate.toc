@@ -14,9 +14,11 @@ Core/Init.lua
 Core/ErrorLog.lua
 Core/Storage.lua
 Core/Runtime.lua
+Core/Diagnostics.lua
 Core/Reload.lua
 Core/GameInfo.lua
 Core/Prices.lua
+Core/Collection.lua
 Settings/Renderer.lua
 UI/Style.lua
 UI/Data.lua
@@ -30,6 +32,7 @@ Modules/SuiteSettings.lua
 Modules/NameCatalog.lua
 Modules/GameData.lua
 Modules/CharacterData.lua
+Modules/Collection.lua
 Modules/Profiles.lua
 Modules/Professions.lua
 Modules/Tooltip.lua

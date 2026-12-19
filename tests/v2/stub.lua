@@ -19,6 +19,12 @@ _G.__tickers = _G.__tickers or {}
 _G.__cvars = _G.__cvars or {}
 _G.__missingTOCFiles = _G.__missingTOCFiles or {}
 _G.__testTime = _G.__testTime or 0
+_G.__collectionFixtures = _G.__collectionFixtures or {
+    mounts = {},
+    pets = {},
+    toys = {},
+    transmog = { categories = {}, appearances = {}, sourceInfos = {} },
+}
 
 local function rawGetTable(name)
     local value = rawget(_G, name)
@@ -356,7 +362,10 @@ function FrameMethods:Insert(text)
     self.text = (self.text or "") .. tostring(text or "")
 end
 function FrameMethods:SetText(text)
-    self.text = text == nil and "" or tostring(text)
+    if type(text) ~= "string" then
+        error("bad argument #2 to 'SetText' (Usage: self:SetText([string]))", 2)
+    end
+    self.text = text
     if self.Text and self.Text ~= self and self.Text.SetText then
         self.Text:SetText(self.text)
     end
@@ -411,8 +420,10 @@ function FrameMethods:RemoveMaskTexture(mask)
     end
     return false
 end
-function FrameMethods:SetTexture(texture)
+function FrameMethods:SetTexture(texture, wrapH, wrapV)
     self.texture = texture
+    self.wrapH = wrapH or self.wrapH
+    self.wrapV = wrapV or self.wrapV
     if texture ~= nil then
         self.atlas = nil
     end
@@ -1373,6 +1384,12 @@ local function ParseItemID(item)
     return 12345
 end
 
+C_Texture = PermissiveNamespace({
+    GetAtlasInfo = function(path)
+        return { width = 32, height = 32, atlas = path }
+    end,
+})
+_G.C_Texture = C_Texture
 C_Item = PermissiveNamespace({
     DoesItemExist = function() return true end,
     GetItemInfo = function(item)
@@ -1820,19 +1837,159 @@ C_FriendList = PermissiveNamespace({
     GetFriendInfo = function() return nil end,
 })
 _G.C_FriendList = C_FriendList
+local function SortedFixtureKeys(map)
+    local ids = {}
+    for key, value in pairs(map or {}) do
+        local id = tonumber(key)
+        if id and type(value) == "table" then
+            ids[#ids + 1] = id
+        end
+    end
+    table.sort(ids)
+    return ids
+end
+
 C_MountJournal = PermissiveNamespace({
-    GetNumMounts = function() return 0 end,
-    GetMountIDs = function() return {} end,
+    GetNumMounts = function()
+        return #SortedFixtureKeys(_G.__collectionFixtures.mounts)
+    end,
+    GetMountIDs = function()
+        return SortedFixtureKeys(_G.__collectionFixtures.mounts)
+    end,
     GetDisplayedMountInfo = function() return nil end,
-    GetMountInfoByID = function() return nil end,
+    GetMountInfoByID = function(mountID)
+        local mount = _G.__collectionFixtures.mounts[tonumber(mountID)]
+        if not mount then
+            return nil
+        end
+        -- Retail signature: name, spellID, icon, isActive, isUsable,
+        -- sourceType, isFavorite, isFactionSpecific, faction,
+        -- shouldHideOnChar, isCollected, mountID, isSteadyFlight.
+        return mount.name or ("Mount " .. tostring(mountID)),
+            mount.spellID or (tonumber(mountID) + 1000),
+            mount.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
+            false, true, tonumber(mount.sourceType) or 0, false, false, nil,
+            false, mount.collected == true, tonumber(mountID), false
+    end,
+    GetMountInfoExtraByID = function(mountID)
+        local mount = _G.__collectionFixtures.mounts[tonumber(mountID)]
+        if not mount then
+            return nil
+        end
+        return mount.displayID or 1, mount.description or "", mount.source or "",
+            false, 1, 0, 0, 0, false
+    end,
+    GetMountFromItem = function(itemID)
+        for id, mount in pairs(_G.__collectionFixtures.mounts) do
+            if mount.itemID == itemID then
+                return tonumber(id)
+            end
+        end
+        return nil
+    end,
 })
 _G.C_MountJournal = C_MountJournal
 C_PetJournal = PermissiveNamespace({
     GetNumPets = function() return 0 end,
     GetPetInfoByIndex = function() return nil end,
     GetPetInfoByPetID = function() return nil end,
+    GetPetInfoBySpeciesID = function(speciesID)
+        local pet = _G.__collectionFixtures.pets[tonumber(speciesID)]
+        if not pet then
+            return nil
+        end
+        return pet.name or ("Pet " .. tostring(speciesID)),
+            pet.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
+            tonumber(pet.petTypeID) or 1,
+            tonumber(pet.creatureID) or 1,
+            pet.sourceText or "",
+            pet.description or "",
+            false, true, false, false, true
+    end,
+    GetNumCollectedInfo = function(speciesID)
+        local pet = _G.__collectionFixtures.pets[tonumber(speciesID)]
+        if not pet then
+            return 0, 0
+        end
+        return pet.collected and 1 or 0, tonumber(pet.limit) or 1
+    end,
+    GetPetInfoByItemID = function(itemID)
+        for id, pet in pairs(_G.__collectionFixtures.pets) do
+            if pet.itemID == itemID then
+                return tonumber(id)
+            end
+        end
+        return nil
+    end,
 })
 _G.C_PetJournal = C_PetJournal
+C_ToyBox = PermissiveNamespace({
+    GetNumToys = function()
+        return #SortedFixtureKeys(_G.__collectionFixtures.toys)
+    end,
+    GetToyFromIndex = function(index)
+        return SortedFixtureKeys(_G.__collectionFixtures.toys)[tonumber(index)]
+    end,
+    GetToyInfo = function(itemID)
+        local toy = _G.__collectionFixtures.toys[tonumber(itemID)]
+        if not toy then
+            return nil
+        end
+        -- itemID, toyName, icon, isFavorite, hasFanfare, itemQuality
+        return tonumber(itemID), toy.name or ("Toy " .. tostring(itemID)),
+            toy.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
+            toy.favorite == true, toy.fanfare == true, tonumber(toy.quality) or 3
+    end,
+    GetToyFromItem = function(itemID)
+        if _G.__collectionFixtures.toys[tonumber(itemID)] then
+            return tonumber(itemID)
+        end
+        return nil
+    end,
+    IsToyOwned = function(itemID)
+        local toy = _G.__collectionFixtures.toys[tonumber(itemID)]
+        return toy ~= nil and toy.collected == true
+    end,
+})
+_G.C_ToyBox = C_ToyBox
+C_TransmogCollection = PermissiveNamespace({
+    GetCategoryAppearances = function(categoryID)
+        return _G.__collectionFixtures.transmog.categories[tonumber(categoryID)]
+    end,
+    GetAllAppearanceSources = function(appearanceID)
+        local appearance = _G.__collectionFixtures.transmog.appearances[tonumber(appearanceID)]
+        if not appearance then
+            return {}
+        end
+        if appearance.modIDs then
+            return appearance.modIDs
+        end
+        return appearance.sources or {}
+    end,
+    GetAppearanceSources = function(appearanceID)
+        local appearance = _G.__collectionFixtures.transmog.appearances[tonumber(appearanceID)]
+        return appearance and appearance.sources or {}
+    end,
+    GetAppearanceSourceInfo = function(itemModID)
+        local infos = _G.__collectionFixtures.transmog.sourceInfos
+        return infos and infos[tonumber(itemModID)] or nil
+    end,
+    GetItemInfo = function(itemID)
+        for appearanceID, appearance in pairs(_G.__collectionFixtures.transmog.appearances) do
+            for _, source in ipairs(appearance.sources or {}) do
+                if source.itemID == itemID then
+                    return tonumber(appearanceID), source.isCollected == true
+                end
+            end
+        end
+        return nil, false
+    end,
+})
+_G.C_TransmogCollection = C_TransmogCollection
+function PlayerHasToy(itemID)
+    local toy = _G.__collectionFixtures.toys[tonumber(itemID)]
+    return toy ~= nil and toy.collected == true
+end
 C_CurrencyInfo = PermissiveNamespace({
     GetCurrencyInfo = function() return nil end,
     GetCurrencyListSize = function() return 0 end,
@@ -2110,6 +2267,68 @@ _G.Enum.QuestClassification = {
 }
 _G.Enum.QuestTag = {
     Legendary = 1,
+}
+_G.Enum.MountSourceType = {
+    Unknown = 0,
+    Quest = 1,
+    Vendor = 2,
+    PvP = 3,
+    Dungeon = 4,
+    Raid = 5,
+    WorldEvent = 6,
+    Achievement = 7,
+    Store = 8,
+    TradingPost = 9,
+    WorldDrop = 10,
+    Crafted = 11,
+    Promotion = 12,
+    Drop = 13,
+}
+_G.Enum.TransmogCollectionSource = {
+    None = 0,
+    Unknown = 1,
+    Quest = 2,
+    Vendor = 3,
+    PvP = 4,
+    Dungeon = 5,
+    Raid = 6,
+    WorldDrop = 7,
+    Crafted = 8,
+    Achievement = 9,
+    Event = 10,
+    TradingPost = 11,
+    Promotion = 12,
+    Drop = 13,
+}
+_G.Enum.TransmogCollectionType = {
+    Head = 1,
+    Shoulder = 2,
+    Back = 3,
+    Chest = 4,
+    Shirt = 5,
+    Tabard = 6,
+    Wrist = 7,
+    Hands = 8,
+    Waist = 9,
+    Legs = 10,
+    Feet = 11,
+    OneHAxe = 13,
+    OneHSword = 14,
+    OneHMace = 15,
+    Dagger = 16,
+    Fist = 17,
+    Shield = 18,
+    Holdable = 19,
+    TwoHAxe = 20,
+    TwoHSword = 21,
+    TwoHMace = 22,
+    Staff = 23,
+    Polearm = 24,
+    Bow = 25,
+    Gun = 26,
+    Crossbow = 27,
+    Warglaives = 28,
+    Paired = 29,
 }
 _G.Enum.PlayerInteractionType = { Auctioneer = 1, VoidStorageBanker = 2, GuildBanker = 3 }
 function _G.CreateColor(r, g, b, a)

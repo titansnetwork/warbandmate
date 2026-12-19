@@ -358,7 +358,10 @@ function BagSkin:Apply()
         return
     end
     self.pending = false
-    local enabled = settings.bagSkin == true
+    local enabled = settings and settings.bagSkin == true
+    if not enabled and next(frameStates) == nil and next(buttonStates) == nil then
+        return
+    end
     if enabled then
         self:EnsureHooks()
     end

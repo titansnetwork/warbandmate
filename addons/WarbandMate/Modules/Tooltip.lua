@@ -902,6 +902,16 @@ local function GetCollectionState(itemID)
         if ok and mountID and type(C_MountJournal.GetMountInfoByID) == "function" then
             local okInfo, collected = pcall(function()
                 local info = { C_MountJournal.GetMountInfoByID(mountID) }
+                -- Retail order: name, spellID, icon, isActive, isUsable,
+                -- sourceType, isFavorite, isFactionSpecific, faction,
+                -- shouldHideOnChar, isCollected, mountID, isSteadyFlight.
+                if type(info[1]) == "table" then
+                    local data = info[1]
+                    return data.isCollected == true or data.collected == true
+                end
+                if type(info[12]) == "boolean" then
+                    return info[12]
+                end
                 if type(info[8]) == "boolean" then
                     return info[8]
                 end

@@ -70,6 +70,7 @@ module pages into semantic groups:
 | `names` | 命名建议 | Name Suggestions | view |
 | `weekly` | 每周进度 | Weekly Progress | view |
 | `gold` | 金币 | Gold | view |
+| `collection` | 收藏图鉴 | Collection | view |
 | `leveling` | 升级 | Leveling | companion view |
 | `profiles` | 配置方案 | Profiles | view |
 | `fishing` | 钓鱼 | Fishing | companion view |

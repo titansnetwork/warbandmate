@@ -2,6 +2,352 @@
 
 ## Unreleased - 2026-12-19
 
+### Widen waypoint beam and fix diamond halo size/position
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  (SavedVariables 2026-12-19 18:04:32) showed only `perf:memory` /
+  `perf:event` diagnostics threshold entries with no Lua errors, `blocked` or
+  `forbidden` entries.
+- **Beam width**: widened the layered additive pillar from 104/60/30 px
+  @ 0.22/0.16/0.38 to 160/96/40 px @ 0.22/0.26/0.36, keeping the smooth
+  upward fade and 500 px height / `-25` bottom offset; the core stays
+  translucent so the wider pillar does not bloom back into white.
+- **Diamond glow**: regenerated `waypoint_flare.tga` as a 128x128 circular
+  soft-glow with alpha falling smoothly to exactly 0 on every edge (the old
+  texture had nonzero alpha at the left/right edges, which rendered with
+  `ADD` as a hard rectangular patch). The beam bloom is now 104x56 instead of
+  118x62 and centered 21 px above the beam bottom (marker y = -4) instead of
+  17 px below the diamond into the footer text; the centered diamond halo
+  layers are 88/64 px @ 0.18/0.23.
+- **Verification**: `python scripts\check_v2.py` passes (67 Lua files) and
+  `lua tests\v2\run.lua` reports 67/67 passed, including assertions for the
+  new beam/flare/halo dimensions, bloom anchor, and zero-alpha flare edges.
+  Recorded as `WOW-046` in `docs/v2/WOW_API_NOTES.md` and updated
+  `docs/v2/COMPONENTS.md`.
+- **Deployment**: deployed with `tools\deploy.ps1`, backup
+  `backups\AddOns-20261219-181809.zip`; use `/reload` in game and verify the
+  wider pillar and centered diamond halo.
+
+### Fix remaining memory sawtooth and ADDON_LOADED perf log entries
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 60 -Full`
+  (SavedVariables 2026-12-19 18:04:32) now had only 5 entries: four
+  `perf:memory` growth entries (`luaKB=184–196MB`, `deltaKB=49–59MB`,
+  `addonKB=20–34MB`) from the GC sawtooth re-lowering `memoryBaselineKB`, and
+  `perf:event ADDON_LOADED gearlv.itemOverlay handlerMs=20.45` when
+  `Blizzard_AuctionHouseUI` loaded. No Lua errors, `blocked`/`forbidden`
+  entries, list/collection/build/slice logs (previous fixes worked; addon
+  memory dropped to ~34MB total).
+- **Memory diagnostics (`WOW-043`)**: `memoryBaselineKB` is now high-water only
+  (not lowered when GC dips), rebased only after a logged growth breach;
+  default growth threshold raised to 96MB while absolute 256MB keeps the 8MB
+  re-arm.
+- **`gearlv.itemOverlay` (`WOW-044`)**: `ADDON_LOADED` no longer synchronously
+  runs `SyncItemOverlay`/full `RefreshNativeOverlay`; matching Blizzard addons
+  map to scoped categories (`auction`/`bank`/`other`/`flyout`/`bag`) and defer
+  through `RequestRefresh(categories)` (0.2s debounce).
+- **Verification**: `python scripts\check_v2.py` passes (67 Lua files) and
+  `lua tests\v2\run.lua` reports 67/67 passed; updated
+  `docs/v2/ARCHITECTURE.md` and `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-181607.zip`); use `/reload` and re-check the log.
+
+### Restore grouped page header switchers (Waypoint page access)
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  (SavedVariables 2026-12-19 18:04:32) showed only `perf:memory` /
+  `perf:event` diagnostics threshold entries with no Lua errors, `blocked` or
+  `forbidden` entries.
+- **Navigation group / Waypoint page hidden**: `UI:AddPageHeader` created the
+  right-side header toolbar via a single TOPRIGHT point and `SetHeight(22)`
+  without setting width, leaving its width at `0`. In the live client the
+  child buttons anchored to the toolbar's RIGHT edge (the grouped page
+  sibling switcher `传送`/`路径点`, plus conditional reload/reset actions) did
+  not render, so clicking `导航` only showed `传送` and the `路径点` page was
+  unreachable. The toolbar now gets an explicit header-sized rect
+  (`SetSize(headerWidth, height)`), restoring the sibling switchers in all
+  grouped pages and the conditional header actions.
+- **Verification**: `python scripts\check_v2.py` passes (67 Lua files) and
+  `lua tests\v2\run.lua` reports 67/67 passed, including assertions that the
+  header toolbar has non-zero header-sized width and that navigation
+  `传送`/`路径点` switcher buttons are shown. Recorded as `WOW-045` in
+  `docs/v2/WOW_API_NOTES.md` (also repaired the encoding of `WOW-043`/`WOW-044`).
+- **Deployment**: deployed with `tools\deploy.ps1`, backup
+  `backups\AddOns-20261219-180938.zip`; use `/reload` in game and verify the
+  `导航` page header shows `传送`/`路径点` switcher buttons.
+
+### Fix collection catalog loading, transmog metadata and overview target layout
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  (SavedVariables 2026-12-19 17:16:31) showed only diagnostics
+  `perf:memory`/`perf:frame` entries with no Lua errors, `blocked` or
+  `forbidden` entries.
+- **Catalog stuck on “Reading collection data…”**: `UI:CreateList` in
+  `virtual = true` mode called `scroll:SetScript("OnScroll", ...)`, but
+  `ScrollFrame` has no `OnScroll` handler in the retail client (valid handlers
+  include `OnVerticalScroll` / `OnHorizontalScroll` / `OnScrollRangeChanged`).
+  The client raised `bad argument #2 to 'SetScript' (Usage:
+  self:SetScript("scriptType", [function]))` during `CreateCatalog`, leaving
+  only the filter bar + default empty label and a hidden red “构建页面失败” error
+  behind the controls. Virtual lists now bind `OnVerticalScroll`, so the
+  catalog finishes loading and rebinds pooled rows while scrolling.
+- **Transmog names/icons/tooltips**: appearance source metadata was read only
+  from `GetAppearanceSources` fields; sources without usable
+  `itemID`/`name`/`icon` produced `幻化 #<visualID>` rows, question-mark icons
+  and a “未知物品” icon tooltip. Representative sources are now hydrated via
+  `GetAppearanceSourceInfo(sourceID)` (parsing `itemLink` for item ID/name and
+  reading `icon`/`sourceType`/`isCollected`), with `GetSourceItemID` /
+  `C_Transmog.GetItemIDForSource` fallbacks; `Data.Item` accepts numeric
+  `itemTexture` fileIDs, and `Data.Transmog(0, extra)` keeps the supplied
+  name/icon instead of falling back to “未知物品”.
+- **Overview target count / catalog clear button**: the “我的目标” count label
+  (`x = -108`) overlapped the 100px “随机未收集” button, clipping the count to
+  “1 个目…”; moved to `x = -128`. The catalog “×” clear button was only 22px
+  wide with 10px label insets, clipping its glyph; widened to 30px.
+- **Verification**: `python scripts\check_v2.py` passes (67 Lua files) and
+  `lua tests\v2\run.lua` reports 67/67 passed, including strict `SetText`
+  string validation, virtual-list `OnVerticalScroll` binding, minimal-source
+  transmog hydration, numeric icon fileID and overview target layout checks.
+  Updated `docs/v2/WOW_API_NOTES.md` (`WOW-043`, `WOW-044`) and
+  `docs/v2/COMPONENTS.md`.
+- **Deployment**: deployed with `tools\deploy.ps1`, backup
+  `backups\AddOns-20261219-180212.zip`; use `/reload` in game and re-check the
+  runtime log after SavedVariables flushes.
+
+### Fix collection/inventory perf log jank, memory and virtualized lists
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 40 -Full`
+  (SavedVariables 17:16:31) captured new perf entries: `perf:list`
+  `inventory.search` 1161 rows `virtual=false` taking 66–322 ms,
+  `collection.recent` 200 rows `virtual=false` 59 ms, `perf:collection.build`
+  20.3 s / `maxSliceMs=1648.6` on 41,587 transmog entries,
+  `perf:collection.slice` snapshot 226 ms and addon memory 118 MB
+  (`perf:memory addonKB=141084`). No Lua errors or `blocked` entries.
+- **Virtual lists**: switched `inventory.search`, `collection.recent` and
+  `collection.targets` to `virtual = true` (`overscan` 4/3/3), fixing the
+  multi-hundred-ms `SetData` spikes and pooled-row memory.
+- **Collection memory/build (`WOW-042`)**: removed retained per-entry
+  `searchBlob` strings and derived search labels through cached tables; trimmed
+  empty entry fields and duplicate fields (`sourceType`/`expansionOrder`);
+  capped item metadata/expansion caches at 4096 and cleared item caches after
+  each build; replaced result-table `Pcall`/temporary source tables with
+  fixed-return `pcall` helpers; added fast paths in `CleanText`/`ToNumber`;
+  transmog entries now check the slice budget every entry and yield every 8.
+- **Snapshot slices**: v2 ID encoding uses chunked encounter-order absolute IDs
+  (512 per chunk with yields) while still decoding legacy delta strings; both
+  snapshot encode/decode and loops check the per-frame slice budget. Background
+  full-build total threshold raised to 15 s while the 25 ms slice threshold
+  stays strict.
+- **Verification**: `python scripts\check_v2.py` passes (67 Lua files) and
+  `lua tests\v2\run.lua` reports 67/67 passed; updated
+  `docs/v2/ARCHITECTURE.md`, `docs/v2/COMPONENTS.md` and
+  `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-174850.zip`); use `/reload` in game and re-check the
+  log after SavedVariables flush.
+
+### Fix macro catalog row overlap and stacked macro details
+
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  (SavedVariables 2026-12-19 16:54:42) showed only diagnostics
+  `perf:memory`/`perf:frame` threshold entries, with no Lua errors,
+  `blocked` or `forbidden` entries.
+- **Macro catalog rows**: two-line list rows used a 30 px pitch with the name
+  at -3 and summary at -16, so Chinese name/description glyphs touched and read
+  as overlapping. Rows now use `Style.sizes.rowPitchDouble` (46 px) with the
+  name at -7 and summary at -25, and the summary shows the localized category +
+  macro description instead of a noisy raw command preview.
+- **Macro catalog detail panel**: fixed y offsets (-58/-78 body, -148/-168
+  usable-by, -206/-226 notes, -270/-290 macro name) assumed a four-line macro
+  body; a six-line burst macro overflowed into and overlapped "适用范围",
+  "备注" and the macro name. Detail content now scrolls above the pinned
+  Copy/Create footer and stacks title, description, body, usable-by, notes and
+  macro name using measured label heights (`GetStringHeight` with
+  `EstimateTextLines`/explicit newline fallback); the macro body sits in a
+  dynamic inset box and long `/run` command lines wrap and expand it.
+- **Macro list tab**: two-line rows use the same 46 px pitch and -7/-25 label
+  offsets so names and body previews no longer crowd each other.
+- **Verification**: `python scripts\check_v2.py` passes (67 Lua files) and
+  `lua tests\v2\run.lua` reports 67/67 passed, including a regression test
+  covering macro catalog/macro list row spacing, multiline detail stacking
+  and long wrapped commands.
+- **Deployment**: deployed with `tools\deploy.ps1`, backup
+  `backups\AddOns-20261219-172015.zip`; use `/reload` in game.
+
+### Stop diagnostics log spam and clean legacy perf entries
+
+- **Log findings**: latest log showed repeated `perf:memory luaKB=175–196MB
+  deltaKB=50–71MB` entries every minute (cooldown 60s, ring filling with
+  `suppressed` counts) plus `perf:frame` 121–159ms hitches whose last addon
+  handler was only 0.0–2.2ms, and old `perf:*` entries from before `perfLog`
+  split still mixed into `errors`.
+- **Memory diagnostics**: growth baseline now rebases to current Lua heap after
+  a logged growth breach and follows a lower floor; absolute 256MB threshold
+  logs once per crossing with an 8MB re-arm margin.
+- **Frame diagnostics**: 100–500ms frame hitches only log when a recent addon
+  event/timer used >=5ms in the last second; >=500ms frames always log and
+  include `workMs`.
+- **Legacy cleanup (`WOW-041`)**: `Storage:Init` removes `perf:*` entries from
+  `errors` and performs a one-time `diagnosticsLogVersion = 2` migration that
+  clears noisy persisted `perfLog` entries from older builds.
+- **Verification**: `python scripts\check_v2.py` passes (67 Lua files) and
+  `lua tests\v2\run.lua` reports 66/66 passed; updated
+  `docs/v2/ARCHITECTURE.md` and `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-171623.zip`); use `/reload` in game, then re-check
+  `tools\Get-WarbandMateLog.ps1` after SavedVariables flush.
+
+### Fix over-bright waypoint beam, marker icon fallback and emblem corners
+
+- **Screenshot fixes**: the previous waypoint beacon layered 132/74/54 px
+  additive layers at 0.58/0.42/0.78 plus a full-height non-fading `REPEAT`
+  wave at 0.78 and a 156×88 flare at 0.82, which saturated to a white column
+  with a hard top edge and visible rectangular boundaries. The marker now
+  uses only upward-fading `waypoint_beam.tga`/`waypoint_core.tga` layers:
+  104/60 px @ 0.22/0.16 and 30 px core @ 0.38, a 118×62 base flare @ 0.32,
+  76/56 px icon halos @ 0.18/0.24 and a 34 px diamond plate @ 0.62; the
+  non-fading wave layer and unused `waypoint_wave.tga` were removed.
+- **Marker context icon**: default context icon now uses the built-in
+  `Interface\Icons\INV_Misc_Map_01` texture at 20 px instead of an atlas that
+  can render the missing-icon question mark; atlas paths are validated with
+  `C_Texture.GetAtlasInfo` and fall back to the map texture when absent.
+- **Emblem corners**: restored the four solid gold right-angle corner tabs on
+  `icon_minimap.tga` and `icon_portrait.tga` (64×64 / 128×128 32-bit TGA) so
+  the complete medallion renders inside the circular minimap mask and
+  portrait mask.
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  (SavedVariables 2026-12-19 16:54:42) showed only diagnostics
+  `perf:memory`/`perf:frame` threshold entries with no Lua errors, `blocked`
+  or `forbidden` entries from the installed v2.0.0 build.
+- **Verification**: `python scripts\check_v2.py` passes (67 Lua files) and
+  `lua tests\v2\run.lua` reports 66/66 passed; updated `docs/v2/COMPONENTS.md`
+  and `docs/v2/WOW_API_NOTES.md` (`WOW-040`).
+- **Deployment**: deployed via `tools\deploy.ps1` with backup
+  `backups\AddOns-20261219-170922.zip`; use `/reload` in game.
+
+### Eliminate bag-open stutter from item-level overlay
+
+- **Root cause**: opening bags triggered `ContainerFrame` `OnShow`,
+  `BAG_UPDATE_DELAYED`, and many `SetItemButtonQuality/Texture/Count` hooks;
+  `UI/ItemLevel.lua` scheduled a full `RefreshNativeOverlay()` every 50 ms,
+  and `BagSkin:Apply()` scanned all bag frames/buttons even while disabled.
+- **Fixes**: button hooks enqueue only changed buttons, drained in a
+  3 ms/frame queue (`ScheduleButtonQueue`); container hooks schedule
+  category-scoped refreshes with a 0.2 s coalesced timer; non-force category
+  refreshes only process dirty buttons; `BagSkin:Apply()` returns immediately
+  when disabled with no leftover state.
+- **Verification**: `python scripts\check_v2.py` passes (67 files) and
+  `lua tests\v2\run.lua` reports 66/66 passed; deployed with backup
+  `backups\AddOns-20261219-163018.zip`.
+
+### Rebuild waypoint beam from pre-refactor layered beacon effect
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`;
+  SavedVariables was `2026-12-19 16:00:15` showing only threshold performance
+  entries from the diagnostics build and historical `blocked` records, with no
+  Lua errors from the marker.
+- **Legacy reference**: inspected `legacy/addons/WarbandMate_Waypoint` (1.0.x,
+  before the v2 rewrite): wide feathered `beam_glow` fading strongly upward,
+  narrow `beam_core`, seamless vertical-scrolling `beam_wave` streak texture
+  (`REPEAT` + moving V texcoord), elliptical `beam_flare` ground bloom and a
+  beveled `beacon_plate` diamond rim. Rebuilt equivalent effects with freshly
+  generated TGA textures inspired by those profiles (no copied assets).
+- **Beam layers (`WOW-039`)**: generated `waypoint_beam.tga` (128×512 wide
+  feathered glow, bright base fading upward), `waypoint_core.tga` (64×512
+  narrow warm core), `waypoint_wave.tga` (64×512 seamless tileable upward
+  shimmer streaks), `waypoint_flare.tga` (128×128 elliptical bloom) and
+  `waypoint_plate.tga` (128×128 beveled diamond rim); removed the temporary
+  `waypoint_diamond_glow.tga`. Marker uses 132/74 px glow/outer layers
+  @ 0.58/0.42 plus 54 px core @ 0.78, vertically scrolling 64 px wave layer
+  @ 0.78 with `CLAMP`/`REPEAT`, 156×88 base flare @ 0.82, two 24/12 px round
+  moving dots @ 1.0/0.82, 92/70 px flare halos @ 0.36/0.50 and 40 px additive
+  beveled diamond plate @ 0.95; `SetBeamColor` recolors every layer.
+- **Tests/docs**: updated waypoint visual regression for the five generated
+  textures, layer widths/alphas, REPEAT wave and scrolling texcoord, flare,
+  plate and color tinting; updated `docs/v2/COMPONENTS.md` and
+  `docs/v2/WOW_API_NOTES.md` (`WOW-039`). `python scripts\check_v2.py` passes
+  67 Lua files and `lua tests\v2\run.lua` reports 66/66 passed.
+- **Deployment**: deployed via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-162716.zip`. Use `/reload` and verify the upward-fading layered beam,
+  scrolling shimmer/points and beveled diamond ground glow.
+
+### Fix P0-P3 performance hotspots and harden diagnostics
+
+- **Runtime log check**: read `2026-12-19 16:00:15` log (22 `perf:*`
+  entries) and fixed the captured P0–P3 issues.
+- **P0 `gearlv.itemOverlay`**: debounce refresh events (0.2 s coalesced flush),
+  scope native refresh by category (`bag`/`bank`/`merchant`/`other`/`auction`/
+  `flyout`), update only matching buttons on `ITEM_DATA_LOAD_RESULT`, and cache
+  normalized button categories in `UI/ItemLevel.lua`.
+- **P0 `actionbars.shortHotkeys`**: cache shortened keybind strings and debounce
+  `ACTIONBAR_SLOT_CHANGED` / `PLAYER_ENTERING_WORLD` / `PLAYER_REGEN_ENABLED`
+  refreshes (0.1 s) while keeping `UPDATE_BINDINGS` immediate.
+- **P1 diagnostics**: perf entries now live in a separate
+  `WandbandMateDB.perfLog` ring (50 entries) so `errors` is not evicted;
+  `tools\Get-WarbandMateLog.ps1` merges both logs; `/wm perf log|clear` added;
+  frame spikes get a 10 s login/enter-world grace period; memory thresholds use
+  Lua heap 256 MB / growth 48 MB and add per-addon memory breakdown.
+- **P2 collection**: auto-build delayed 2 s → 15 s; loops check a 3.5 ms slice
+  budget; snapshot encoding/decoding moved into the build coroutine in chunks
+  (no single 51 ms frame), drops the entryByID map and decodes old known IDs
+  only on version change; `EncodeIDs` fast-paths sorted IDs.
+- **P2 transmog fix**: `GetCategoryAppearances` returns info objects
+  (`visualID`/`isCollected`), `GetAllAppearanceSources` returns
+  `itemModifiedAppearanceIDs`; handle both via `GetAppearanceSources` /
+  `GetAppearanceSourceInfo` and support `Enum.TransmogSource` too.
+- **P3 tests/docs**: updated collection stub fixtures to retail transmog shape,
+  added debounced slot-change coverage and diagnostics separate-log assertions;
+  documented `WOW-036` and `WOW-037`.
+
+### Remove extra square frame from pinpoint mode
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`;
+  SavedVariables was `2026-12-19 15:55:54` with only the previously triaged
+  historical `blocked` entries (WindowMove handle guard and window/scroll
+  combat deferral); no new v2 Lua errors.
+- **Pinpoint mode cleanup**: removed the 60×60 square focus border from the
+  waypoint marker's pinpoint mode; below `pinpointDistance` the beam still
+  hides and the diamond icon with name/distance/detail line remains, but no
+  extra square frame is drawn. Removed the obsolete `pinpointStyle` option
+  and `SetPinpointStyle`/`SetPinpointShown` component APIs.
+- **Tests/docs**: removed square-frame assertions/style switching tests and
+  added regression checks that no extra pinpoint frame is created; updated
+  `docs/v2/COMPONENTS.md`. `python scripts\check_v2.py` passes 67 Lua files and
+  `lua tests\v2\run.lua` reports 66/66 passed.
+- **Deployment**: deployed via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-155930.zip`. Use `/reload` and verify close-range marker shows only the
+  diamond icon and text without the square border.
+
+### Soften waypoint beam column and fix collection catalog startup
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 30 -Full`;
+  SavedVariables was `2026-12-19 15:47:16` and only contained the historical
+  `blocked` entries (WindowMove handle guard and window/scroll combat deferral);
+  no new logged v2 Lua errors. The catalog page's red `SetText` message is
+  surfaced by the host page `pcall` error label rather than the error log.
+- **Collection catalog fix (`WOW-038`)**: wrapped dynamic text writes in
+  `Modules/Collection.lua` with a safe `TextValue` string coercion helper and
+  hardened the shared dropdown/badge `SetText` wrappers, so building-state
+  progress text and saved/API values cannot trigger
+  `bad argument #2 to 'SetText' (Usage: self:SetText([string]))` and abort page
+  creation.
+- **Collection settings hint removed**: deleted the `数据` info hint block
+  (`Collection data is read directly...`) from the collection settings
+  controls; refresh/clear buttons remain.
+- **Waypoint beam redesign (`WOW-037`)**: replaced the tapered spire texture
+  with a full-width soft light-column TGA (feathered sides, smooth dissolving
+  top, slight base fade) so it reads as a glowing pillar instead of a sharp
+  horn. Widened/brightened layers to 150/86/34 px @ 0.22/0.42/0.78; icon halos
+  to 96/72 px @ 0.28/0.40; reduced diamond border/fill to 26/24 px and context
+  icon to 28 px.
+- **Tests/docs**: updated waypoint visual assertions and collection view
+  checks; updated `docs/v2/COMPONENTS.md` and `docs/v2/WOW_API_NOTES.md`
+  (`WOW-037`, `WOW-038`). `python scripts\check_v2.py` passes 67 Lua files and
+  `lua tests\v2\run.lua` reports 66/66 passed.
+- **Deployment**: deployed mirrored addon files via `tools\deploy.ps1`;
+  backup saved as `backups\AddOns-20261219-155703.zip`. Use `/reload` and verify the soft pillar
+  beam/halo plus collection catalog filters and settings hint removal.
+
 ### Strengthen waypoint glow, add custom glow color and fix distance modes
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`;
@@ -38,6 +384,34 @@
   `backups\AddOns-20261219-153603.zip`. Use `/reload` and verify the wider glow, custom color,
   smaller footer, mid-range pinpoint mode (no beam) and <=25 yd hide behavior.
 
+### Add threshold-based in-game performance diagnostics
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 4 -Full`;
+  SavedVariables was `2026-12-19 15:25:33` with only the previously triaged
+  historical `blocked` entries (old loaded line numbers); no new Lua errors.
+  Use `/reload` after deployment and re-check the log for new `perf:*` or
+  error entries.
+- **New service**: `Core/Diagnostics.lua` (`diagnostics` v1) hooks the host
+  event frame `OnUpdate`, `Runtime:DispatchEvent`, feature timer/ticker
+  callbacks, `CreateList:SetData` and collection build/query/snapshot paths.
+- **Threshold logging**: breaches are written to the existing runtime log as
+  `perf:frame`, `perf:event`, `perf:timer`, `perf:list`,
+  `perf:collection.slice`, `perf:collection.build`,
+  `perf:collection.query`, `perf:snapshot` or `perf:memory` entries; per-key
+  60 s cooldown and 30 logs/session cap prevent flooding, with suppressed
+  counts appended to the next entry. `ErrorLog` now records `time`,
+  `interface` and `inCombat` so `tools\Get-WarbandMateLog.ps1` prints useful
+  context for both errors and performance logs.
+- **Thresholds**: frame 100 ms (ignore >2 s loading/suspend stalls), event and
+  timer 12 ms, list SetData 20 ms or non-virtual list >=300 entries,
+  collection slice 25 ms, query 30 ms, snapshot 50 ms, build 5000 ms, Lua heap
+  64 MB / growth 24 MB, addon memory 64 MB; `/wm perf [status|reset]` shows or
+  resets counters. Logging uses `debugprofilestop`, `collectgarbage("count")`
+  and guarded addon memory APIs.
+- **Tests/docs**: added `diagnostics logs threshold breaches with cooldown and
+  reset`; static checks pass and all 66 runtime tests pass; documented in
+  `WOW_API_NOTES.md` (`WOW-035`) and `ARCHITECTURE.md`.
+
 ### Show complete emblem inside portrait and minimap circles
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 5 -Full`;
@@ -65,6 +439,52 @@
   `tools\deploy.ps1` (excluding unrelated working-tree edits); backup saved as
   `backups\AddOns-20261219-150900.zip`. Use `/reload` to verify the full emblem
   appears centered inside both circles.
+
+### Add Collection catalog module and client API collection service
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 6 -Full`
+  before edits and again before finishing; SavedVariables is `2026-12-19
+  14:47:52` with only the previously triaged historical `blocked` entries
+  (stacks reference line numbers from an older loaded chunk). Current source
+  already defers move-handle creation, window hide and scroll mutations during
+  combat (`window and scroll mutations defer during combat`, `window move
+  creation defers while in combat` tests pass). No new errors are logged; after
+  deployment run `/reload` in game and re-check the log.
+- **New module**: added `collection` in the `character` category with
+  `collection.overview` (overall/category progress, recent acquisitions,
+  pinned targets, random missing suggestion) and `collection.catalog` (unified
+  mount/pet/toy/transmog list with search, type/expansion/source/status/sort
+  filters, target buttons, native preview tooltips), plus automatic settings
+  page. Settings feature `collection.history` tracks compact snapshots with
+  `includeTransmog` and opt-in `notify`; controls refresh data and clear recent
+  history with confirmation.
+- **Data service**: added `Core/Collection.lua` (`collection` service v1).
+  Reads mounts, pets, toys and transmog appearances directly from client APIs
+  with chunked coroutine building (~4ms budget), debounced collection events,
+  source-type normalization, appearance-level transmog aggregation, bounded
+  pet species probing, delta-encoded known/collected snapshots and up to 200
+  recent entries under `WarbandMateDB.data.collection`; first run establishes
+  a silent baseline and interface/build changes derive “new this build” IDs.
+- **API fixes**: corrected `Data.Toy` to use `C_ToyBox.IsToyOwned` and the real
+  `GetToyInfo` signature (`itemQuality` is the 6th return), corrected
+  `Data.Mount` and tooltip collection status to read the retail 13-value
+  `GetMountInfoByID` result (`isCollected` at field 11 instead of the trailing
+  `isSteadyFlight`).
+- **Tests/docs**: added collection fixtures/APIs to `tests/v2/stub.lua` and
+  catalog/filter/snapshot/target/UI/feature tests to `tests/v2/run.lua`;
+  updated `docs/v2/TERMINOLOGY.md`, `docs/v2/ARCHITECTURE.md` and
+  `docs/v2/WOW_API_NOTES.md` (`WOW-030`..`WOW-033`). Static checks pass and
+  all 64 runtime tests pass.
+- **Performance fix (catalog freeze)**: the first catalog build used the
+  regular `CreateList`, which creates one row frame per entry; a full
+  mount/pet/toy/transmog catalog (thousands of rows) caused a client freeze.
+  Added a virtualized mode to `CreateList` (`virtual = true`, pooled visible
+  rows + overscan rebound on scroll) and switched `collection.catalog` to it;
+  also lowered builder yield intervals for mounts/toys/transmog, precomputed
+  name/expansion sort keys, and added the virtual list regression test.
+- **Deployment**: mirrored host files to `Interface/AddOns` with
+  `tools\deploy.ps1`; use `/reload` in game to load the new module and verify
+  the log.
 
 ### Center portrait medallion in native mask and minimap button on rim line
 

@@ -1065,7 +1065,11 @@ local function CallNamespaceNumber(namespace, methodName, ...)
     return SafeNumber(value)
 end
 
-local DEFAULT_CONTEXT_ATLAS = "Waypoint-MapPin-Tracked"
+local DEFAULT_CONTEXT_TEXTURE = "Interface\\Icons\\INV_Misc_Map_01"
+
+local function DefaultContextIconSpec()
+    return { kind = "texture", path = DEFAULT_CONTEXT_TEXTURE, recolor = false }
+end
 
 local function GetQuestContextIconAtlas(questID)
     questID = SafeNumber(questID)
@@ -1134,15 +1138,15 @@ local function ResolveContextIconSpec()
         return { kind = "atlas", path = poiInfo.atlasName, recolor = false }
     elseif pinType ~= nil and (pinType == EnumMember("SuperTrackingType", "UserWaypoint")
         or pinType == EnumMember("SuperTrackingType", "Content")) then
-        return { kind = "atlas", path = DEFAULT_CONTEXT_ATLAS, recolor = false }
+        return DefaultContextIconSpec()
     elseif poiType ~= nil and poiType == EnumMember("SuperTrackingMapPinType", "DigSite") then
         return { kind = "atlas", path = "ArchBlob", recolor = false }
     elseif poiType ~= nil and poiType == EnumMember("SuperTrackingMapPinType", "QuestOffer") then
-        return { kind = "atlas", path = DEFAULT_CONTEXT_ATLAS, recolor = false }
+        return DefaultContextIconSpec()
     elseif vignetteID ~= nil then
         return { kind = "atlas", path = "VignetteKill", recolor = false }
     end
-    return { kind = "atlas", path = DEFAULT_CONTEXT_ATLAS, recolor = false }
+    return DefaultContextIconSpec()
 end
 
 local function GetSuperTrackedTitle()
@@ -1366,16 +1370,6 @@ local function RefreshWorldMarker(ctx)
         frame:SetDistance(string.format(L.WM_WP_DISTANCE_FMT, math.floor(distance + 0.5)))
     else
         frame:SetDistance("")
-    end
-    local pinpointStyle = GetOption(ctx, "pinpointStyle", "frame")
-    if applied.pinpointStyle ~= pinpointStyle then
-        frame:SetPinpointStyle(pinpointStyle)
-        applied.pinpointStyle = pinpointStyle
-    end
-    local showPinpointFrame = (not nativeVisible) and markerMode == "pinpoint"
-    if applied.showPinpoint ~= showPinpointFrame then
-        frame:SetPinpointShown(showPinpointFrame)
-        applied.showPinpoint = showPinpointFrame
     end
     local detailText = ""
     if showInfo and markerMode == "pinpoint" then

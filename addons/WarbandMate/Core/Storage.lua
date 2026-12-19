@@ -40,6 +40,8 @@ local DEFAULTS = {
         saved = {},
     },
     errors = {},
+    perfLog = {},
+    diagnosticsLogVersion = 2,
     prices = {
         schemaVersion = 1,
         items = {},
@@ -52,7 +54,27 @@ function Storage:Init()
     if type(WarbandMateDB) ~= "table" then
         WarbandMateDB = {}
     end
+    local perfLogVersion = type(WarbandMateDB) == "table"
+        and (tonumber(WarbandMateDB.diagnosticsLogVersion) or 0) or 0
     MergeDefaults(WarbandMateDB, DEFAULTS)
+    if perfLogVersion < 2 then
+        -- One-time cleanup of noisy diagnostics entries persisted by older builds.
+        WarbandMateDB.perfLog = {}
+        WarbandMateDB.diagnosticsLogVersion = 2
+    end
+    -- Perf entries from builds before perfLog was split out still sit in errors;
+    -- keep errors for real errors only.
+    if type(WarbandMateDB.errors) == "table" then
+        local kept = {}
+        for index = 1, #WarbandMateDB.errors do
+            local entry = WarbandMateDB.errors[index]
+            local label = type(entry) == "table" and tostring(entry.label or "") or ""
+            if label:sub(1, 5) ~= "perf:" then
+                kept[#kept + 1] = entry
+            end
+        end
+        WarbandMateDB.errors = kept
+    end
     WarbandMateDB.schemaVersion = 1
     ns.db = WarbandMateDB
     ns:GetSettings()
