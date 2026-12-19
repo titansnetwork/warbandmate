@@ -1527,6 +1527,9 @@ _G.SuperTrackedFrame = {
     GetAlpha = function(self)
         return self.alpha or 1
     end,
+    GetFrameLevel = function(self)
+        return self.level or 1
+    end,
     SetTargetAlphaForState = function(self, state, alpha)
         _G.__navStateAlphas[state] = alpha
         return self

@@ -885,7 +885,6 @@ local function RefreshWorldMarker(ctx)
     end
     frame:SetMarkerScale(SafeNumber(GetOption(ctx, "markerScale", 1)) or 1)
     frame:SetMarkerAlpha(SafeNumber(GetOption(ctx, "markerAlpha", 1)) or 1)
-    frame:SetBeamShown(OptionEnabled(ctx, "showBeam", true))
     local hideNative = OptionEnabled(ctx, "hideNativeArrow", true)
     if hideNative then
         SetNativeArrowHidden(true)
@@ -893,9 +892,16 @@ local function RefreshWorldMarker(ctx)
         SetNativeArrowHidden(false)
     end
     local nativeVisible = (not hideNative) and IsNativeArrowVisible()
+    local nativeFrame = nativeVisible and GetSuperTrackedFrame() or nil
+    -- Keep the beam geometry identical in both modes (WaypointUI's -25 bottom
+    -- offset and 500 px height). When the native arrow is visible, hide the
+    -- duplicate custom icon/info and push the beam under the native arrow so
+    -- its path-type icon always renders in front.
+    frame:SetNativeArrowMode(nativeVisible, nativeFrame)
+    frame:SetBeamShown(OptionEnabled(ctx, "showBeam", true))
     frame:SetIconShown(not nativeVisible)
     frame:SetInfoShown((not nativeVisible) and OptionEnabled(ctx, "showInfo", true))
-    frame:AnchorTo(navFrame)
+    frame:AnchorTo(nativeFrame or navFrame)
     frame:SetTitle(waypoint.title or L.WM_WP_NONE)
     local distance = ReadNavigationDistance()
     if distance and distance >= 0 then

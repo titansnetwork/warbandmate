@@ -902,6 +902,10 @@ test("waypoint world marker follows navigation frame and settings", function()
             "marker distance should use C_Navigation.GetDistance")
         check(marker.beam:IsShown() == true, "beam should be shown by default")
         check(marker.info:IsShown() == true, "info panel should be shown by default")
+        local _, titleFontSize = marker.title:GetFont()
+        checkEqual(titleFontSize, 12, "marker title font size")
+        local _, distanceFontSize = marker.distance:GetFont()
+        checkEqual(distanceFontSize, 12, "marker distance font size")
         check(_G.SuperTrackedFrame.shown == false, "native navigation arrow should be hidden by default")
         local current = _G.C_Map.GetUserWaypoint()
         check(type(current) == "table" and current.uiMapID == 1519,
@@ -914,32 +918,63 @@ test("waypoint world marker follows navigation frame and settings", function()
         lifecycle:SetFeatureOption(mod, feature, "markerScale", 1.5)
         lifecycle:SetFeatureOption(mod, feature, "markerAlpha", 0.5)
         lifecycle:SetFeatureOption(mod, feature, "hideNativeArrow", false)
-        check(marker.beam:IsShown() == false, "beam option should hide the beam")
-        check(marker.info:IsShown() == false, "info option should hide name/distance panel")
-        check(math.abs(marker:GetScale() - 1.5) < 0.001, "marker scale option should apply live")
-        check(math.abs(marker:GetAlpha() - 0.5) < 0.001, "marker alpha option should apply live")
         check(_G.SuperTrackedFrame.shown == true, "native navigation arrow should restore when option is off")
+        check(marker:IsShown() == true,
+            "marker frame should stay available for the beam beside the native arrow")
         check(marker.icon:IsShown() == false and marker.glow:IsShown() == false,
             "custom icon/glow should hide while a visible native arrow is used")
-        local beamPoint, _, _, _, beamY = marker.beam:GetPoint(1)
-        checkEqual(beamPoint, "BOTTOM", "native-arrow beam anchor point")
-        checkEqual(beamY, 24, "native-arrow beam should start above the icon")
         check(marker.beam:IsShown() == false and marker.pulse:IsShown() == false,
             "beam layers should obey showBeam option")
+        check(marker.info:IsShown() == false, "info option should hide name/distance panel")
+        check(marker:GetFrameLevel() < _G.SuperTrackedFrame:GetFrameLevel(),
+            "custom marker layers should render behind the native arrow")
+        check(marker.beam:GetFrameLevel() < _G.SuperTrackedFrame:GetFrameLevel(),
+            "custom beam should render behind the native path-type icon")
+        local nativeBeamPoint, _, _, _, nativeBeamY = marker.beam:GetPoint(1)
+        checkEqual(nativeBeamPoint, "BOTTOM", "native-visible beam anchor point")
+        checkEqual(nativeBeamY, -25, "native-visible beam uses the same -25 offset")
+        check(math.abs(marker.beam:GetHeight() - 500) < 0.001,
+            "native-visible beam keeps the same height")
+        check(math.abs(marker:GetScale() - 1.5) < 0.001, "marker scale option should apply live")
+        check(math.abs(marker:GetAlpha() - 0.5) < 0.001, "marker alpha option should apply live")
 
         _G.SuperTrackedFrame.alpha = 0
         stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker:IsShown() == true,
+            "custom marker should fall back when native arrow is visually invisible")
         check(marker.icon:IsShown() == true,
             "custom icon should appear when native arrow is visually invisible")
+        check(marker.beam:IsShown() == false, "beam option should hide the beam")
+        check(marker:GetFrameLevel() == 1,
+            "custom marker should restore its normal frame level when native arrow is hidden")
         local customBeamPoint, _, _, _, customBeamY = marker.beam:GetPoint(1)
         checkEqual(customBeamPoint, "BOTTOM", "custom marker beam anchor point")
         checkEqual(customBeamY, -25, "custom marker beam should use WaypointUI offset")
         _G.SuperTrackedFrame.alpha = 1
-        lifecycle:SetFeatureOption(mod, feature, "showBeam", true)
         stub.FireEvent("SUPER_TRACKING_CHANGED")
-        check(marker.beam:IsShown() == true, "beam should reappear when enabled")
         check(marker.icon:IsShown() == false,
-            "custom icon should hide again when native arrow is visible")
+            "custom icon should hide again when native arrow becomes visible")
+        check(marker:GetFrameLevel() < _G.SuperTrackedFrame:GetFrameLevel(),
+            "custom marker should drop behind native arrow again")
+
+        lifecycle:SetFeatureOption(mod, feature, "showBeam", true)
+        check(marker.beam:IsShown() == true, "beam should reappear behind the native arrow")
+        check(marker.beam:GetFrameLevel() < _G.SuperTrackedFrame:GetFrameLevel(),
+            "native-visible beam should render behind the native path-type icon")
+        local sharedBeamPoint, _, _, _, sharedBeamY = marker.beam:GetPoint(1)
+        checkEqual(sharedBeamPoint, "BOTTOM", "shared beam anchor point")
+        checkEqual(sharedBeamY, -25, "shared beam keeps the same height in both modes")
+        check(marker.icon:IsShown() == false,
+            "custom icon should stay hidden while native arrow is visible")
+
+        lifecycle:SetFeatureOption(mod, feature, "hideNativeArrow", true)
+        check(_G.SuperTrackedFrame.shown == false, "native navigation arrow should hide when option is on")
+        check(marker:IsShown() == true, "custom marker should return when native arrow is hidden")
+        check(marker.beam:IsShown() == true, "beam should stay shown when native arrow is hidden")
+        check(marker.icon:IsShown() == true, "custom icon should reappear when native arrow is hidden")
+        check(marker:GetFrameLevel() == 1, "custom marker should restore its normal frame level")
+        check(marker.icon:GetFrameLevel() > marker.beam:GetFrameLevel(),
+            "custom icon should render above the beam")
 
         lifecycle:SetFeatureOption(mod, feature, "showWorldMarker", false)
         check(marker:IsShown() == false, "showWorldMarker off should hide custom marker")

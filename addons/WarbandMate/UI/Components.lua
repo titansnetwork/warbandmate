@@ -1860,13 +1860,15 @@ function UI:CreateWorldMarker(parent, opts)
         pcall(iconImage.SetTexCoord, iconImage, 0, 1, 0, 1)
     end
 
-    -- Footer: 8 px text with 1,-1 shadow, 3 px vertical spacing, no panel.
+    -- Footer: 12 px text with 1,-1 shadow, 3 px vertical spacing, no panel.
+    -- WaypointUI's 8 px footer reads as shrunken next to host UI fonts, so the
+    -- host marker keeps readable 12 px name and distance lines.
     local footer = CreateFrame("Frame", nil, animation)
-    footer:SetSize(100, 38)
+    footer:SetSize(100, 40)
     footer:SetPoint("TOP", icon, "BOTTOM", 0, 0)
     SetLevel(footer, baseLevel + 4)
     if footer.SetAlpha then
-        pcall(footer.SetAlpha, footer, 0.85)
+        pcall(footer.SetAlpha, footer, 0.9)
     end
     local title = self:CreateLabel(footer, {
         kind = "value",
@@ -1885,7 +1887,7 @@ function UI:CreateWorldMarker(parent, opts)
         point = "TOP",
         relativePoint = "TOP",
         x = 0,
-        y = -13,
+        y = -15,
         width = 100,
         align = "center",
         wrap = false,
@@ -1897,7 +1899,7 @@ function UI:CreateWorldMarker(parent, opts)
         if fontString.SetFont and fontString.GetFont then
             local ok, path = pcall(fontString.GetFont, fontString)
             if ok and type(path) == "string" and path ~= "" then
-                pcall(fontString.SetFont, fontString, path, 8, "")
+                pcall(fontString.SetFont, fontString, path, 12, "")
             end
         end
         if fontString.SetShadowColor then
@@ -1931,6 +1933,20 @@ function UI:CreateWorldMarker(parent, opts)
     frame.distance = distance
     frame.beamVisible = opts.showBeam ~= false
     frame.iconVisible = opts.showIcon ~= false
+    frame.nativeArrowMode = false
+
+    local normalLevelFrames = {
+        { frame, baseLevel },
+        { container, baseLevel },
+        { animation, baseLevel },
+        { beam, baseLevel + 1 },
+        { beamMask, baseLevel + 2 },
+        { beamBackground, baseLevel + 1 },
+        { beamFXMask, baseLevel + 2 },
+        { beamFX, baseLevel + 2 },
+        { icon, baseLevel + 5 },
+        { footer, baseLevel + 4 },
+    }
 
     local introActive = true
     local introTime = 0
@@ -2036,17 +2052,6 @@ function UI:CreateWorldMarker(parent, opts)
                 pcall(self.icon.Hide, self.icon)
             end
         end
-        -- When the native Blizzard arrow is visible we keep only the beam;
-        -- raise its bottom above the icon so it never covers the path-type icon.
-        if self.beam then
-            if self.beam.ClearAllPoints then
-                pcall(self.beam.ClearAllPoints, self.beam)
-            end
-            if self.beam.SetPoint then
-                pcall(self.beam.SetPoint, self.beam, "BOTTOM", self.animation, "CENTER",
-                    0, shown and -25 or 24)
-            end
-        end
         return self
     end
     function frame:SetInfoShown(shown)
@@ -2057,6 +2062,28 @@ function UI:CreateWorldMarker(parent, opts)
             pcall(self.info.Show, self.info)
         else
             pcall(self.info.Hide, self.info)
+        end
+        return self
+    end
+    function frame:SetNativeArrowMode(enabled, nativeFrame)
+        enabled = enabled and true or false
+        self.nativeArrowMode = enabled
+        if enabled then
+            local nativeLevel = 1
+            if nativeFrame and type(nativeFrame.GetFrameLevel) == "function" then
+                local ok, value = pcall(nativeFrame.GetFrameLevel, nativeFrame)
+                if ok and tonumber(value) then
+                    nativeLevel = tonumber(value)
+                end
+            end
+            local underlayLevel = math.max(0, nativeLevel - 1)
+            for _, item in ipairs(normalLevelFrames) do
+                SetLevel(item[1], underlayLevel)
+            end
+        else
+            for _, item in ipairs(normalLevelFrames) do
+                SetLevel(item[1], item[2])
+            end
         end
         return self
     end

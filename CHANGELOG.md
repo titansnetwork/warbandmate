@@ -2,6 +2,33 @@
 
 ## Unreleased - 2026-12-18
 
+### Keep waypoint beam height consistent and restore readable marker text
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was `2026-12-19 02:10:47` and only showed the
+  historical pre-fix `blocked` entries, with no new waypoint marker errors.
+- **Beam height/layering (`WOW-017`)**: removed the native-visible `+24` beam
+  offset. The custom beam now always keeps WaypointUI's `50 x 500` geometry and
+  `-25` bottom offset in both modes. When the native `SuperTrackedFrame` arrow is
+  visible (`hideNativeArrow` off), duplicate custom icon/text are hidden and
+  `SetNativeArrowMode(true, SuperTrackedFrame)` drops the marker/beam frames to
+  level 0 (below the native arrow's level 1 in `BACKGROUND`) so the native
+  path-type icon renders in front without shortening the beam. Turning native
+  arrow off restores the normal frame levels for the full custom marker.
+- **Readable marker text**: custom marker name and distance font size increased
+  from 8 px to 12 px with adjusted footer spacing (distance line at y -15, footer
+  height 40) so text no longer looks shrunken. Option description updated in
+  en/zh to match the native-arrow overlay behavior.
+- **Tests**: waypoint regression asserts 12 px title/distance fonts, beam Y=-25
+  and height 500 in both modes, native-visible marker/beam frame levels below
+  `SuperTrackedFrame`, hidden custom icon/info beside the native arrow, and
+  restored levels when native arrow is hidden. Stub `SuperTrackedFrame` now
+  exposes `GetFrameLevel()`. `python scripts\check_v2.py` passes (64 Lua files)
+  and `lua tests\v2\run.lua` reports 59/59 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-021828.zip`. Use `/reload` in game and check both
+  beam height while toggling the native arrow option and marker text size.
+
 ### Configurable item level badge font size and waypoint beam/icon layering fix
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
