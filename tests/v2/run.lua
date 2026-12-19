@@ -817,6 +817,145 @@ test("waypoint companion rebinds SavedVariables and migrates legacy pins", funct
     end
 end)
 
+test("waypoint world marker follows navigation frame and settings", function()
+    local ns = hostNS
+    local lifecycle = ns.Lifecycle
+    local mod = ns.Registry:GetModule("waypoint")
+    check(mod ~= nil, "waypoint module missing")
+    local wpns = _G.__addonNS["WarbandMate_Waypoint"]
+    check(type(wpns) == "table" and type(wpns.Waypoint) == "table", "waypoint helper API missing")
+
+    local feature
+    for _, item in ipairs(mod.features or {}) do
+        if item.id == "waypoint.nativePin" then
+            feature = item
+            break
+        end
+    end
+    check(feature ~= nil, "waypoint.nativePin feature missing")
+    local expectedOptions = {
+        showWorldMarker = true,
+        showBeam = true,
+        showInfo = true,
+        hideNativeArrow = true,
+        markerScale = 1.0,
+        markerAlpha = 1.0,
+    }
+    for key, expected in pairs(expectedOptions) do
+        local found
+        for _, option in ipairs(feature.options or {}) do
+            if option.key == key then
+                found = option
+                break
+            end
+        end
+        check(found ~= nil, "waypoint option missing: " .. key)
+        checkEqual(found.default, expected, "waypoint option default: " .. key)
+    end
+
+    local originalDB = _G.WarbandMate_WaypointDB
+    local originalModuleDB = mod.db
+    local originalNavFrame = rawget(_G, "__navFrame")
+    local oldSuperTracked = _G.SuperTrackedFrame
+    local oldCheck = oldSuperTracked.CheckInitializeNavigationFrame
+    local oldShow = oldSuperTracked.Show
+    local oldSetShown = oldSuperTracked.SetShown
+    local oldHide = oldSuperTracked.Hide
+    local oldShown = oldSuperTracked.shown
+    local oldNav = oldSuperTracked.navFrame
+    local wasEnabled = mod.settings and mod.settings.enabled and mod.settings.enabled["waypoint.nativePin"]
+
+    lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", false)
+    local testDB = {
+        schemaVersion = 4,
+        data = {
+            legacyMigrated = true,
+            nextId = 1,
+            trackedId = 1,
+            waypoints = {
+                { id = 1, title = "Marker Target", mapID = 1519, x = 0.25, y = 0.75, createdAt = 1 },
+            },
+        },
+        settings = { enabled = {}, options = {}, values = {} },
+    }
+    _G.WarbandMate_WaypointDB = testDB
+    ns.Registry:OnAddonLoaded("WarbandMate_Waypoint")
+    mod = ns.Registry:GetModule("waypoint")
+
+    local navFrame = CreateFrame("Frame", "StubNavigationFrame", _G.UIParent)
+    rawset(_G, "__navFrame", navFrame)
+    oldSuperTracked.navFrame = navFrame
+    oldSuperTracked.shown = true
+    _G.C_Map.ClearUserWaypoint()
+    _G.C_SuperTrack.SetSuperTrackedUserWaypoint(false)
+    local markerBefore = rawget(_G, "WarbandMateWaypointMarker")
+
+    local ok, err = xpcall(function()
+        check(lifecycle:SetFeatureEnabled("waypoint", "waypoint.nativePin", true) == true,
+            "enable waypoint feature failed")
+        local marker = rawget(_G, "WarbandMateWaypointMarker")
+        check(marker ~= nil and marker ~= markerBefore, "world marker frame should be created")
+        check(marker:IsShown() == true, "world marker should show when C_Navigation frame exists")
+        checkEqual(marker.title:GetText(), "Marker Target", "marker title should match waypoint")
+        check(marker.distance:GetText():find("120", 1, true) ~= nil,
+            "marker distance should use C_Navigation.GetDistance")
+        check(marker.beam:IsShown() == true, "beam should be shown by default")
+        check(marker.info:IsShown() == true, "info panel should be shown by default")
+        check(_G.SuperTrackedFrame.shown == false, "native navigation arrow should be hidden by default")
+        local current = _G.C_Map.GetUserWaypoint()
+        check(type(current) == "table" and current.uiMapID == 1519,
+            "native waypoint should be set through UiMapPoint")
+        check(_G.C_SuperTrack.IsSuperTrackingUserWaypoint() == true,
+            "native waypoint should be super tracked")
+
+        lifecycle:SetFeatureOption(mod, feature, "showBeam", false)
+        lifecycle:SetFeatureOption(mod, feature, "showInfo", false)
+        lifecycle:SetFeatureOption(mod, feature, "markerScale", 1.5)
+        lifecycle:SetFeatureOption(mod, feature, "markerAlpha", 0.5)
+        lifecycle:SetFeatureOption(mod, feature, "hideNativeArrow", false)
+        check(marker.beam:IsShown() == false, "beam option should hide the beam")
+        check(marker.info:IsShown() == false, "info option should hide name/distance panel")
+        check(math.abs(marker:GetScale() - 1.5) < 0.001, "marker scale option should apply live")
+        check(math.abs(marker:GetAlpha() - 0.5) < 0.001, "marker alpha option should apply live")
+        check(_G.SuperTrackedFrame.shown == true, "native navigation arrow should restore when option is off")
+
+        lifecycle:SetFeatureOption(mod, feature, "showWorldMarker", false)
+        check(marker:IsShown() == false, "showWorldMarker off should hide custom marker")
+        lifecycle:SetFeatureOption(mod, feature, "showWorldMarker", true)
+        check(marker:IsShown() == true, "showWorldMarker on should show custom marker")
+
+        wpns.Waypoint.ClearNativePin()
+        check(marker:IsShown() == false, "clearing the native pin should hide the custom marker")
+    end, debug.traceback)
+
+    pcall(lifecycle.SetFeatureEnabled, lifecycle, "waypoint", "waypoint.nativePin", false)
+    _G.C_Map.ClearUserWaypoint()
+    _G.C_SuperTrack.SetSuperTrackedUserWaypoint(false)
+    rawset(_G, "__navFrame", originalNavFrame)
+    oldSuperTracked.CheckInitializeNavigationFrame = oldCheck
+    oldSuperTracked.Show = oldShow
+    oldSuperTracked.SetShown = oldSetShown
+    oldSuperTracked.Hide = oldHide
+    oldSuperTracked.shown = oldShown
+    oldSuperTracked.navFrame = oldNav
+    _G.SuperTrackedFrame = oldSuperTracked
+    if markerBefore == nil then
+        rawset(_G, "WarbandMateWaypointMarker", nil)
+    end
+    _G.WarbandMate_WaypointDB = originalDB
+    mod.db = originalModuleDB
+    mod.settings = originalModuleDB and originalModuleDB.settings
+    if mod._viewContext then
+        mod._viewContext.db = originalModuleDB
+    end
+    if wasEnabled ~= nil then
+        pcall(lifecycle.SetFeatureEnabled, lifecycle, "waypoint", "waypoint.nativePin", wasEnabled == true)
+    end
+    if not ok then
+        error(err, 0)
+    end
+end)
+
 test("slash commands: /wm help, /wm version, /wm search work", function()
     local slash = _G.SlashCmdList and _G.SlashCmdList.WARBANDMATE
     check(type(slash) == "function", "SlashCmdList.WARBANDMATE is not registered")

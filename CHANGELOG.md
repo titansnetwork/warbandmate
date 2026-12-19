@@ -2,6 +2,52 @@
 
 ## Unreleased - 2026-12-18
 
+### Waypoint in-world marker, native navigation fallback and settings expansion
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 15 -Full`
+  before edits; SavedVariables had just been flushed at `2026-12-19 01:31:33`
+  and still contained only historical pre-fix `blocked` entries from older
+  builds, with no waypoint error entries. `WarbandMate_WaypointDB` showed saved
+  waypoint #1 (map 56, tracked) and `waypoint.nativePin = true`; the native pin
+  call was succeeding without a visible in-world marker. Re-check after
+  `/reload` and tracking.
+- **Reference inspection**: reviewed the local `Interface/AddOns/WaypointUI`
+  implementation. It sets `showInGameNavigation` through the legacy CVar
+  wrapper, creates the user waypoint with `UiMapPoint.CreateFromVector2D`,
+  anchors its visible waypoint frame to `C_Navigation.GetFrame()` and reads
+  `C_Navigation.GetDistance()`, hiding Blizzard's `SuperTrackedFrame` to avoid
+  duplicate native arrows.
+- **Native pin fallback**: `SetNativePin` now uses
+  `UiMapPoint.CreateFromVector2D` (falling back to
+  `UiMapPoint.CreateFromCoordinates`), resolves non-waypointable submaps to a
+  waypointable parent via `C_Map.GetWorldPosFromMapPos`, and writes the
+  `showInGameNavigation` CVar with `SetCVar(..., true)` / string / `C_CVar`
+  fallbacks plus read-back verification.
+- **Custom world marker (`WOW-015`)**: added host-owned
+  `UI:CreateWorldMarker` and a waypoint companion world marker anchored to
+  `C_Navigation.GetFrame()`, so the tracked waypoint (icon, vertical beam,
+  name, live distance) is visible even when the native arrow remains hidden or
+  invalid. It updates on navigation events and a 0.25 s ticker, hides the
+  native arrow through `hooksecurefunc` while active, and restores it and
+  clears the custom marker on tracking clear/deactivation.
+- **Settings expansion**: the existing `waypoint.nativePin` feature now exposes
+  options with defaults: `showWorldMarker` (on), `showBeam` (on), `showInfo`
+  (on), `hideNativeArrow` (on), `markerScale` (0.5–2.0, default 1.0) and
+  `markerAlpha` (0.2–1.0, default 1.0), all applied live via `applyOption`.
+  Added EN/ZH localization and documented the component in
+  `docs/v2/COMPONENTS.md` and pitfall `WOW-015` in `docs/v2/WOW_API_NOTES.md`.
+- **Tests & stub**: added `UiMapPoint.CreateFromVector2D`,
+  `CreateVector2D`, `C_Navigation.GetFrame` and `SuperTrackedFrame` visibility
+  simulation to the stub; added regression
+  `waypoint world marker follows navigation frame and settings` covering
+  marker anchoring/title/distance, native arrow hiding, live option changes and
+  clearing. `python scripts\check_v2.py` passes (64 Lua files) and
+  `lua tests\v2\run.lua` reports 58/58 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-014107.zip`. Use `/reload` in game, open 路径点 →
+  当前导航 / track the saved waypoint, verify the world marker, and re-check
+  the runtime log.
+
 ### Window movement no longer blocks Adventure Guide / recommended content mouse wheel
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

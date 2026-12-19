@@ -103,6 +103,23 @@ behavior on the handle or set its scripts and must release it with
 the overlay. Keeps raw frame creation inside the UI library for window-move
 features.
 
+## World marker component: `UI:CreateWorldMarker(parent, opts)`
+
+Host-owned world-space marker frame used by the waypoint companion. It lives
+behind the normal UI (`BACKGROUND` strata by default), ignores mouse input and
+is anchored to a dynamic world/navigation region at runtime.
+
+- **Options**: `name`, `point`/`relativeTo`/`relativePoint`/`x`/`y`, `strata`,
+  `atlas` (default `Waypoint-MapPin-Tracked`), `icon` fallback texture,
+  `iconSize` (36), `beamWidth` (18), `beamHeight` (180), `beamAlpha` (0.32),
+  `infoWidth` (190), `infoHeight` (38), `title`, `showBeam`, `showInfo`.
+- **Fields**: `frame.icon`, `frame.beam`, `frame.info`, `frame.title`,
+  `frame.distance`.
+- **Methods**: `SetTitle(text)`, `SetDistance(text)`, `SetBeamShown(shown)`,
+  `SetInfoShown(shown)`, `AnchorTo(region)` (re-anchors center to a navigation
+  region or hides when nil), `SetMarkerScale(0.5..2)`,
+  `SetMarkerAlpha(0.2..1)`.
+
 ## Content component: `UI:CreateColorCell(parent, opts)`
 
 Flat data cell used by colored matrices and compact status grids. Creates a

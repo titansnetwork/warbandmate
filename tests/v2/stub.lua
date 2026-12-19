@@ -1458,11 +1458,23 @@ C_Map = PermissiveNamespace({
         stubUserWaypoint = nil
         return true
     end,
+    GetWorldPosFromMapPos = function(mapID, pos)
+        local x, y = pos.x or 0, pos.y or 0
+        return mapID, { x = (tonumber(mapID) or 0) * 100 + x, y = (tonumber(mapID) or 0) * 100 + y,
+            GetXY = function(self) return self.x, self.y end }
+    end,
 })
 _G.C_Map = C_Map
+function _G.CreateVector2D(x, y)
+    return { x = tonumber(x) or 0, y = tonumber(y) or 0,
+        GetXY = function(self) return self.x, self.y end }
+end
 _G.UiMapPoint = {
     CreateFromCoordinates = function(mapID, x, y)
-        return { uiMapID = mapID, position = { x = x, y = y } }
+        return { uiMapID = mapID, position = _G.CreateVector2D(x, y) }
+    end,
+    CreateFromVector2D = function(mapID, position)
+        return { uiMapID = mapID, position = position }
     end,
 }
 _G.C_SuperTrack = PermissiveNamespace({
@@ -1495,6 +1507,9 @@ _G.C_Navigation = PermissiveNamespace({
     GetDistance = function()
         return 120
     end,
+    GetFrame = function()
+        return _G.__navFrame or nil
+    end,
     HasValidScreenPosition = function()
         return true
     end,
@@ -1503,12 +1518,32 @@ _G.C_Navigation = PermissiveNamespace({
     end,
 })
 _G.SuperTrackedFrame = {
+    navFrame = nil,
+    shown = true,
     SetTargetAlphaForState = function(self, state, alpha)
         _G.__navStateAlphas[state] = alpha
         return self
     end,
     GetTargetAlphaBaseValue = function(self)
         return _G.__navStateAlphas[_G.__navState or 0] or 0
+    end,
+    Show = function(self)
+        self.shown = true
+        return self
+    end,
+    Hide = function(self)
+        self.shown = false
+        return self
+    end,
+    SetShown = function(self, shown)
+        self.shown = shown and true or false
+        return self
+    end,
+    CheckInitializeNavigationFrame = function(self)
+        if not self.navFrame then
+            self.navFrame = _G.__navFrame or nil
+        end
+        self:SetShown(self.navFrame ~= nil)
     end,
 }
 

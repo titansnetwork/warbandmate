@@ -1705,6 +1705,168 @@ function UI:CreateLabel(parent, opts)
     return fontString
 end
 
+function UI:CreateWorldMarker(parent, opts)
+    opts = opts or {}
+    parent = parent or UIParent
+    local frame = CreateFrame("Frame", opts.name, parent)
+    frame:SetSize(1, 1)
+    if frame.SetFrameStrata then
+        pcall(frame.SetFrameStrata, frame, opts.strata or "BACKGROUND")
+    end
+    if frame.EnableMouse then
+        pcall(frame.EnableMouse, frame, false)
+    end
+    if opts.point then
+        frame:SetPoint(opts.point, opts.relativeTo or parent, opts.relativePoint or opts.point,
+            opts.x or 0, opts.y or 0)
+    end
+
+    local accent = self:GetColor("accent")
+    local iconSize = tonumber(opts.iconSize) or 36
+    local icon = frame:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(iconSize, iconSize)
+    icon:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    local iconSet = false
+    if icon.SetAtlas then
+        local ok = pcall(icon.SetAtlas, icon, opts.atlas or "Waypoint-MapPin-Tracked", true)
+        iconSet = ok
+    end
+    if not iconSet and icon.SetTexture then
+        pcall(icon.SetTexture, icon, opts.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    end
+
+    local beam = frame:CreateTexture(nil, "BACKGROUND")
+    beam:SetSize(tonumber(opts.beamWidth) or 18, tonumber(opts.beamHeight) or 180)
+    beam:SetPoint("TOP", frame, "CENTER", 0, -(iconSize / 2) + 2)
+    if beam.SetColorTexture then
+        beam:SetColorTexture(accent[1], accent[2], accent[3], tonumber(opts.beamAlpha) or 0.32)
+    elseif beam.SetTexture then
+        beam:SetTexture("Interface\\Buttons\\WHITE8X8")
+        if beam.SetVertexColor then
+            beam:SetVertexColor(accent[1], accent[2], accent[3], tonumber(opts.beamAlpha) or 0.32)
+        end
+    end
+
+    local infoWidth = tonumber(opts.infoWidth) or 190
+    local infoHeight = tonumber(opts.infoHeight) or 38
+    local info = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    info:SetSize(infoWidth, infoHeight)
+    info:SetPoint("TOP", frame, "CENTER", 0, -iconSize - 10)
+    if info.EnableMouse then
+        pcall(info.EnableMouse, info, false)
+    end
+    self:ApplySurface(info, {
+        radius = self.Style.radii.panel or 3,
+        bg = "surfacePanel",
+        border = "border",
+        highlight = 1,
+        shadow = 0.20,
+    })
+    local title = self:CreateLabel(info, {
+        kind = "value",
+        text = opts.title or "",
+        point = "TOP",
+        relativePoint = "TOP",
+        x = 0,
+        y = -5,
+        width = math.max(60, infoWidth - 14),
+        align = "center",
+        wrap = false,
+    })
+    local distance = self:CreateLabel(info, {
+        kind = "secondary",
+        text = "",
+        point = "BOTTOM",
+        relativePoint = "BOTTOM",
+        x = 0,
+        y = 5,
+        width = math.max(60, infoWidth - 14),
+        align = "center",
+        wrap = false,
+    })
+
+    frame.beam = beam
+    frame.icon = icon
+    frame.info = info
+    frame.title = title
+    frame.distance = distance
+
+    function frame:SetTitle(text)
+        self.title:SetText(tostring(text or ""))
+        return self
+    end
+    function frame:SetDistance(text)
+        self.distance:SetText(tostring(text or ""))
+        return self
+    end
+    function frame:SetBeamShown(shown)
+        shown = shown and true or false
+        if self.beam.SetShown then
+            pcall(self.beam.SetShown, self.beam, shown)
+        elseif shown then
+            pcall(self.beam.Show, self.beam)
+        else
+            pcall(self.beam.Hide, self.beam)
+        end
+        return self
+    end
+    function frame:SetInfoShown(shown)
+        shown = shown and true or false
+        if self.info.SetShown then
+            pcall(self.info.SetShown, self.info, shown)
+        elseif shown then
+            pcall(self.info.Show, self.info)
+        else
+            pcall(self.info.Hide, self.info)
+        end
+        return self
+    end
+    function frame:AnchorTo(region)
+        if type(self.ClearAllPoints) == "function" then
+            pcall(self.ClearAllPoints, self)
+        end
+        if region then
+            if type(self.SetPoint) == "function" then
+                pcall(self.SetPoint, self, "CENTER", region, "CENTER", 0, 0)
+            end
+        elseif type(self.Hide) == "function" then
+            pcall(self.Hide, self)
+        end
+        return self
+    end
+    function frame:SetMarkerScale(scale)
+        local value = tonumber(scale) or 1
+        if value < 0.5 then
+            value = 0.5
+        elseif value > 2 then
+            value = 2
+        end
+        if type(self.SetScale) == "function" then
+            pcall(self.SetScale, self, value)
+        end
+        return self
+    end
+    function frame:SetMarkerAlpha(alpha)
+        local value = tonumber(alpha) or 1
+        if value < 0.2 then
+            value = 0.2
+        elseif value > 1 then
+            value = 1
+        end
+        if type(self.SetAlpha) == "function" then
+            pcall(self.SetAlpha, self, value)
+        end
+        return self
+    end
+
+    frame:SetBeamShown(opts.showBeam ~= false)
+    frame:SetInfoShown(opts.showInfo ~= false)
+    if type(frame.Hide) == "function" then
+        pcall(frame.Hide, frame)
+    end
+    return frame
+end
+
 function UI:CreateColorCell(parent, opts)
     opts = opts or {}
     local width = opts.width or 24

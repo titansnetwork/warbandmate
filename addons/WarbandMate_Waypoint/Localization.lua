@@ -48,8 +48,21 @@ local en = {
     WM_WP_ERR_FAILED = "Failed to set the in-game navigation waypoint.",
     WM_WP_TIME_DATE = "%Y-%m-%d %H:%M",
 
-    WM_WP_FEATURE_PIN = "In-Game Navigation Pin",
-    WM_WP_FEATURE_PIN_DESC = "Also sets the native map waypoint in the game when tracking a waypoint.",
+    WM_WP_FEATURE_PIN = "In-Game Navigation Waypoint",
+    WM_WP_FEATURE_PIN_DESC = "Sets the native map waypoint and shows the in-world waypoint marker when tracking a waypoint.",
+    WM_WP_DISTANCE_FMT = "%d yd",
+    WM_WP_OPT_MARKER = "In-world marker",
+    WM_WP_OPT_MARKER_DESC = "Show a custom in-world waypoint icon, beam and info even when the native arrow is invisible or disabled.",
+    WM_WP_OPT_BEAM = "Show beam",
+    WM_WP_OPT_BEAM_DESC = "Show the vertical light beam below the waypoint marker.",
+    WM_WP_OPT_INFO = "Show name and distance",
+    WM_WP_OPT_INFO_DESC = "Show the waypoint name and live distance under the marker.",
+    WM_WP_OPT_HIDE_NATIVE = "Hide native navigation arrow",
+    WM_WP_OPT_HIDE_NATIVE_DESC = "Hide Blizzard's own navigation arrow while the custom waypoint marker is active to avoid duplicate arrows.",
+    WM_WP_OPT_SCALE = "Marker scale",
+    WM_WP_OPT_SCALE_DESC = "Scale of the custom in-world waypoint marker.",
+    WM_WP_OPT_ALPHA = "Marker opacity",
+    WM_WP_OPT_ALPHA_DESC = "Overall opacity of the custom in-world waypoint marker.",
 }
 
 local zh = {
@@ -98,7 +111,20 @@ local zh = {
     WM_WP_TIME_DATE = "%Y-%m-%d %H:%M",
 
     WM_WP_FEATURE_PIN = "游戏内导航路径点",
-    WM_WP_FEATURE_PIN_DESC = "追踪路径点时同时在游戏地图上设置原生导航路径点。",
+    WM_WP_FEATURE_PIN_DESC = "追踪路径点时同时在游戏地图上设置原生路径点，并在世界内显示自定义导航标记。",
+    WM_WP_DISTANCE_FMT = "%d 码",
+    WM_WP_OPT_MARKER = "世界内导航标记",
+    WM_WP_OPT_MARKER_DESC = "即使原生导航箭头不可见或未启用，也在世界内显示自定义路径点标记、光柱与信息。",
+    WM_WP_OPT_BEAM = "显示光柱",
+    WM_WP_OPT_BEAM_DESC = "在路径点标记图标下方显示垂直光柱。",
+    WM_WP_OPT_INFO = "显示名称与距离",
+    WM_WP_OPT_INFO_DESC = "在路径点标记下方显示路径点名称与实时距离。",
+    WM_WP_OPT_HIDE_NATIVE = "隐藏原生导航箭头",
+    WM_WP_OPT_HIDE_NATIVE_DESC = "自定义路径点标记显示时隐藏暴雪原生导航箭头，避免出现重复箭头。",
+    WM_WP_OPT_SCALE = "标记缩放",
+    WM_WP_OPT_SCALE_DESC = "自定义世界内路径点标记的缩放比例。",
+    WM_WP_OPT_ALPHA = "标记不透明度",
+    WM_WP_OPT_ALPHA_DESC = "自定义世界内路径点标记的整体不透明度。",
 }
 
 ns.isZh = isZh

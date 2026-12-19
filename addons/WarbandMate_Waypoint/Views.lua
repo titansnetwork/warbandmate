@@ -65,6 +65,118 @@ local function Clamp01(value)
     return number
 end
 
+local function GetOption(ctx, key, default)
+    if ctx and type(ctx.GetOption) == "function" then
+        local ok, value = pcall(ctx.GetOption, ctx, key)
+        if ok and value ~= nil then
+            return value
+        end
+    end
+    return default
+end
+
+local function OptionEnabled(ctx, key, default)
+    local value = GetOption(ctx, key, default)
+    if value == nil then
+        return default ~= false
+    end
+    return value ~= false and value ~= 0 and value ~= "0"
+end
+
+local function IsMapWaypointable(mapID)
+    if C_Map and type(C_Map.CanSetUserWaypointOnMap) == "function" then
+        local ok, canSet = pcall(C_Map.CanSetUserWaypointOnMap, mapID)
+        if ok then
+            return canSet == true
+        end
+    end
+    return true
+end
+
+local function ConvertMapPositionToParent(mapID, parentMapID, x, y)
+    if not (C_Map and type(C_Map.GetWorldPosFromMapPos) == "function"
+        and type(CreateVector2D) == "function")
+    then
+        return nil
+    end
+    local function ReadWorldPosition(map, wx, wy)
+        local okVec, vec = pcall(CreateVector2D, wx, wy)
+        if not okVec or not vec then
+            return nil
+        end
+        local ok, _, pos = pcall(C_Map.GetWorldPosFromMapPos, map, vec)
+        if not ok or not pos then
+            return nil
+        end
+        local px, py
+        local okGet = pcall(function()
+            px, py = pos:GetXY()
+        end)
+        if okGet then
+            px, py = SafeNumber(px), SafeNumber(py)
+        end
+        if not px or not py then
+            px, py = SafeNumber(pos.x), SafeNumber(pos.y)
+        end
+        if not px or not py then
+            return nil
+        end
+        return px, py
+    end
+    local c0x, c0y = ReadWorldPosition(mapID, 0, 0)
+    local cRx, cRy = ReadWorldPosition(mapID, 1, 0)
+    local cBx, cBy = ReadWorldPosition(mapID, 0, 1)
+    local p0x, p0y = ReadWorldPosition(parentMapID, 0, 0)
+    local pRx, pRy = ReadWorldPosition(parentMapID, 1, 0)
+    local pBx, pBy = ReadWorldPosition(parentMapID, 0, 1)
+    if not (c0x and cRx and cBx and p0x and pRx and pBx) then
+        return nil
+    end
+    local worldX = c0x + x * (cRx - c0x) + y * (cBx - c0x)
+    local worldY = c0y + x * (cRy - c0y) + y * (cBy - c0y)
+    local offsetX, offsetY = worldX - p0x, worldY - p0y
+    local bXx, bYx = pRx - p0x, pBx - p0x
+    local bXy, bYy = pRy - p0y, pBy - p0y
+    local determinant = bXx * bYy - bYx * bXy
+    if determinant == 0 then
+        return nil
+    end
+    local nx = (offsetX * bYy - offsetY * bYx) / determinant
+    local ny = (offsetY * bXx - offsetX * bXy) / determinant
+    return Clamp01(nx), Clamp01(ny)
+end
+
+local function ResolveWaypointCoordinates(mapID, x, y)
+    mapID = SafeNumber(mapID)
+    if not mapID or mapID <= 0 then
+        return nil
+    end
+    mapID = math.floor(mapID)
+    x, y = Clamp01(x), Clamp01(y)
+    if IsMapWaypointable(mapID) then
+        return mapID, x, y
+    end
+    local current = mapID
+    for _ = 1, 4 do
+        local info = C_Map and type(C_Map.GetMapInfo) == "function"
+            and SafeCall(C_Map.GetMapInfo, current) or nil
+        local parent = type(info) == "table" and SafeNumber(info.parentMapID) or nil
+        if not parent or parent <= 0 then
+            break
+        end
+        parent = math.floor(parent)
+        local nx, ny = ConvertMapPositionToParent(current, parent, x, y)
+        if not nx or not ny then
+            break
+        end
+        current, x, y = parent, nx, ny
+        if IsMapWaypointable(current) then
+            return current, x, y
+        end
+    end
+    return nil
+end
+
 local navCVarOriginal = setmetatable({}, { __mode = "k" })
 
 local function ReadNavigationCVar()
@@ -94,15 +206,25 @@ end
 
 local function WriteNavigationCVar(value)
     local text = tostring(value or "1")
+    local function Verify()
+        return ReadNavigationCVar() == text
+    end
     if C_CVar and type(C_CVar.SetCVar) == "function" then
         local ok, result = pcall(C_CVar.SetCVar, "showInGameNavigation", text)
-        if ok and result ~= false and ReadNavigationCVar() == text then
+        if ok and result ~= false and Verify() then
             return true
         end
     end
     if type(SetCVar) == "function" then
         local ok, result = pcall(SetCVar, "showInGameNavigation", text)
-        if ok and result ~= false and ReadNavigationCVar() == text then
+        if ok and result ~= false and Verify() then
+            return true
+        end
+        -- WaypointUI writes this CVar through the legacy wrapper with a
+        -- boolean value; keep it as a second fallback for clients where
+        -- C_CVar.SetCVar behaves differently.
+        ok, result = pcall(SetCVar, "showInGameNavigation", text == "1")
+        if ok and result ~= false and Verify() then
             return true
         end
     end
@@ -388,6 +510,89 @@ local function GetSuperTrackedFrame()
     return frame
 end
 
+local worldMarker = {
+    active = false,
+    frame = nil,
+    ctx = nil,
+    navFrame = nil,
+    hideNative = false,
+    hooksInstalled = false,
+}
+
+local function GetNavigationFrame()
+    if C_Navigation and type(C_Navigation.GetFrame) == "function" then
+        local ok, frame = pcall(C_Navigation.GetFrame)
+        if ok and frame then
+            return frame
+        end
+    end
+    local tracked = GetSuperTrackedFrame()
+    if tracked and tracked.navFrame then
+        return tracked.navFrame
+    end
+    return nil
+end
+
+local function ReadNavigationDistance()
+    if C_Navigation and type(C_Navigation.GetDistance) == "function" then
+        local ok, value = pcall(C_Navigation.GetDistance)
+        if ok then
+            return SafeNumber(value)
+        end
+    end
+    return nil
+end
+
+local function InstallNativeArrowHooks()
+    if worldMarker.hooksInstalled then
+        return
+    end
+    local frame = GetSuperTrackedFrame()
+    if not frame or type(hooksecurefunc) ~= "function" then
+        return
+    end
+    worldMarker.hooksInstalled = true
+    local function hideIfOwned()
+        if worldMarker.hideNative then
+            pcall(frame.Hide, frame)
+        end
+    end
+    if type(frame.SetShown) == "function" then
+        pcall(hooksecurefunc, frame, "SetShown", hideIfOwned)
+    end
+    if type(frame.Show) == "function" then
+        pcall(hooksecurefunc, frame, "Show", hideIfOwned)
+    end
+end
+
+local function SetNativeArrowHidden(hidden)
+    local frame = GetSuperTrackedFrame()
+    local shouldHide = hidden and true or false
+    local wasHiding = worldMarker.hideNative
+    worldMarker.hideNative = shouldHide
+    if not frame then
+        return
+    end
+    if shouldHide then
+        InstallNativeArrowHooks()
+        pcall(frame.Hide, frame)
+    elseif wasHiding then
+        if type(frame.CheckInitializeNavigationFrame) == "function" then
+            pcall(frame.CheckInitializeNavigationFrame, frame)
+        end
+        if frame.navFrame and type(frame.SetShown) == "function" then
+            pcall(frame.SetShown, frame, true)
+        end
+    end
+end
+
+local function HideWorldMarker()
+    if worldMarker.frame and type(worldMarker.frame.Hide) == "function" then
+        pcall(worldMarker.frame.Hide, worldMarker.frame)
+    end
+    SetNativeArrowHidden(false)
+end
+
 local function GetNavigationMarkerStates()
     local navEnum = type(Enum) == "table" and type(Enum.NavigationState) == "table"
         and Enum.NavigationState or nil
@@ -493,16 +698,30 @@ local function ClearNativePin()
     if C_Map and type(C_Map.ClearUserWaypoint) == "function" then
         pcall(C_Map.ClearUserWaypoint)
     end
+    HideWorldMarker()
     RestoreNavigationMarker()
 end
 
 local function CreateMapPoint(mapID, x, y)
-    if not (UiMapPoint and type(UiMapPoint.CreateFromCoordinates) == "function") then
+    if not UiMapPoint then
         return nil
     end
-    local ok, created = pcall(UiMapPoint.CreateFromCoordinates, mapID, x, y)
-    if ok and created then
-        return created
+    if type(UiMapPoint.CreateFromVector2D) == "function"
+        and type(CreateVector2D) == "function"
+    then
+        local okVector, position = pcall(CreateVector2D, x, y)
+        if okVector and position then
+            local okPoint, created = pcall(UiMapPoint.CreateFromVector2D, mapID, position)
+            if okPoint and created then
+                return created
+            end
+        end
+    end
+    if type(UiMapPoint.CreateFromCoordinates) == "function" then
+        local okPoint, created = pcall(UiMapPoint.CreateFromCoordinates, mapID, x, y)
+        if okPoint and created then
+            return created
+        end
     end
     return nil
 end
@@ -514,15 +733,17 @@ local function SetNativePin(waypoint)
     if InCombatLockdown and InCombatLockdown() then
         return false, "combat"
     end
-    local mapID = SafeNumber(waypoint and (waypoint.mapID or waypoint.mapId))
+    local mapID = waypoint and SafeNumber(waypoint.mapID or waypoint.mapId)
     if not mapID or mapID <= 0 then
         return false, "nomap"
     end
-    mapID = math.floor(mapID)
-    local x = Clamp01(waypoint and waypoint.x)
-    local y = Clamp01(waypoint and waypoint.y)
+    local resolvedMap, x, y = ResolveWaypointCoordinates(mapID,
+        Clamp01(waypoint and waypoint.x), Clamp01(waypoint and waypoint.y))
+    if not resolvedMap then
+        return false, "map"
+    end
     if type(C_Map.CanSetUserWaypointOnMap) == "function" then
-        local okCan, canSet = pcall(C_Map.CanSetUserWaypointOnMap, mapID)
+        local okCan, canSet = pcall(C_Map.CanSetUserWaypointOnMap, resolvedMap)
         if not okCan then
             return false, "unsupported"
         end
@@ -530,7 +751,7 @@ local function SetNativePin(waypoint)
             return false, "map"
         end
     end
-    local point = CreateMapPoint(mapID, x, y)
+    local point = CreateMapPoint(resolvedMap, x, y)
     if not point then
         return false, "unsupported"
     end
@@ -567,7 +788,8 @@ local function IsNativePinShown(waypoint)
         return false
     end
     local currentMap = SafeNumber(current.uiMapID or current.mapID)
-    local targetMap = SafeNumber(waypoint.mapID or waypoint.mapId)
+    local targetMap, tx, ty = ResolveWaypointCoordinates(
+        waypoint.mapID or waypoint.mapId, waypoint.x, waypoint.y)
     if not currentMap or not targetMap or math.floor(currentMap) ~= math.floor(targetMap) then
         return false
     end
@@ -579,8 +801,6 @@ local function IsNativePinShown(waypoint)
     if not px or not py then
         return false
     end
-    local tx = Clamp01(waypoint.x)
-    local ty = Clamp01(waypoint.y)
     return math.abs(px - tx) <= 0.01 and math.abs(py - ty) <= 0.01
 end
 
@@ -594,6 +814,78 @@ local function FindWaypoint(data, id)
         end
     end
     return nil, nil
+end
+
+local function IsWaypointSuperTracked()
+    if C_SuperTrack and type(C_SuperTrack.IsSuperTrackingUserWaypoint) == "function" then
+        local ok, active = pcall(C_SuperTrack.IsSuperTrackingUserWaypoint)
+        if ok and active == false then
+            return false
+        end
+    end
+    return true
+end
+
+local function RefreshWorldMarker(ctx)
+    local module = ctx and ctx.module
+    local frame = worldMarker.frame
+    if not worldMarker.active or not module or not NativePinEnabled(module) then
+        HideWorldMarker()
+        return false
+    end
+    if not OptionEnabled(ctx, "showWorldMarker", true) then
+        HideWorldMarker()
+        return false
+    end
+    local data = EnsureData(module)
+    local waypoint = data and data.trackedId ~= nil
+        and FindWaypoint(data, data.trackedId) or nil
+    local navFrame = GetNavigationFrame()
+    if not waypoint or not navFrame or not IsNativePinShown(waypoint)
+        or not IsWaypointSuperTracked()
+    then
+        HideWorldMarker()
+        return false
+    end
+    if not frame then
+        if not UI or type(UI.CreateWorldMarker) ~= "function" then
+            return false
+        end
+        local okCreate, created = pcall(UI.CreateWorldMarker, UI, UIParent, {
+            name = "WarbandMateWaypointMarker",
+        })
+        if not okCreate or not created then
+            return false
+        end
+        frame = created
+        worldMarker.frame = frame
+    end
+    frame:SetMarkerScale(SafeNumber(GetOption(ctx, "markerScale", 1)) or 1)
+    frame:SetMarkerAlpha(SafeNumber(GetOption(ctx, "markerAlpha", 1)) or 1)
+    frame:SetBeamShown(OptionEnabled(ctx, "showBeam", true))
+    frame:SetInfoShown(OptionEnabled(ctx, "showInfo", true))
+    if OptionEnabled(ctx, "hideNativeArrow", true) then
+        SetNativeArrowHidden(true)
+    else
+        SetNativeArrowHidden(false)
+    end
+    frame:AnchorTo(navFrame)
+    frame:SetTitle(waypoint.title or L.WM_WP_NONE)
+    local distance = ReadNavigationDistance()
+    if distance and distance >= 0 then
+        frame:SetDistance(string.format(L.WM_WP_DISTANCE_FMT, math.floor(distance + 0.5)))
+    else
+        frame:SetDistance("")
+    end
+    if type(frame.Show) == "function" then
+        pcall(frame.Show, frame)
+    end
+    worldMarker.navFrame = navFrame
+    return true
+end
+
+function Views.RefreshWorldMarker(ctx)
+    return RefreshWorldMarker(ctx)
 end
 
 local function TrackWaypoint(ctx, waypoint, silent)
@@ -610,6 +902,8 @@ local function TrackWaypoint(ctx, waypoint, silent)
             ctx:Print(PinFailureMessage(reason))
         end
     end
+    RefreshNavigationMarker(ctx)
+    RefreshWorldMarker(ctx)
     if not silent then
         ctx:Print(string.format(L.WM_WP_TRACKING, waypoint.title or L.WM_WP_NONE))
     end
@@ -620,23 +914,33 @@ local function ApplyTrackedPin(ctx)
     local module = ctx and ctx.module
     local data = EnsureData(module)
     if not data or data.trackedId == nil then
+        RefreshWorldMarker(ctx)
         return false
     end
     local waypoint = FindWaypoint(data, data.trackedId)
     if not waypoint then
+        RefreshWorldMarker(ctx)
         return false
     end
     if not NativePinEnabled(module) then
+        RefreshWorldMarker(ctx)
         return true
     end
     EnsureNavigationCVar(ctx)
-    return SetNativePin(waypoint)
+    local ok, reason = SetNativePin(waypoint)
+    RefreshWorldMarker(ctx)
+    return ok, reason
 end
 
 function Views.ActivateNativePin(ctx)
+    worldMarker.active = true
+    worldMarker.ctx = ctx
     EnsureNavigationCVar(ctx)
     if ctx and type(ctx.AddCleanup) == "function" then
         ctx:AddCleanup(function()
+            worldMarker.active = false
+            HideWorldMarker()
+            worldMarker.ctx = nil
             RestoreNavigationCVar(ctx)
         end)
     end
@@ -651,17 +955,31 @@ function Views.ActivateNativePin(ctx)
             return
         end
         RefreshNavigationMarker(ctx)
+        RefreshWorldMarker(ctx)
     end
     RefreshNavigationMarker(ctx)
     apply()
     if ctx and type(ctx.RegisterEvent) == "function" then
         ctx:RegisterEvent("PLAYER_ENTERING_WORLD", apply)
         ctx:RegisterEvent("NAVIGATION_FRAME_CREATED", refreshMarker)
+        ctx:RegisterEvent("NAVIGATION_FRAME_DESTROYED", refreshMarker)
         ctx:RegisterEvent("SUPER_TRACKING_CHANGED", refreshMarker)
+        ctx:RegisterEvent("USER_WAYPOINT_UPDATED", refreshMarker)
+    end
+    if ctx and type(ctx.NewTicker) == "function" then
+        ctx:NewTicker(0.25, function()
+            if ctx and type(ctx.IsActive) == "function" and not ctx:IsActive() then
+                return
+            end
+            RefreshWorldMarker(ctx)
+        end)
     end
 end
 
 function Views.DeactivateNativePin(ctx)
+    worldMarker.active = false
+    HideWorldMarker()
+    worldMarker.ctx = nil
     RestoreNavigationCVar(ctx)
     ClearNativePin()
 end
@@ -672,6 +990,7 @@ Views.Waypoint = {
     ClearNativePin = ClearNativePin,
     ApplyTrackedPin = ApplyTrackedPin,
     IsNativePinShown = IsNativePinShown,
+    RefreshWorldMarker = RefreshWorldMarker,
     PinFailureMessage = PinFailureMessage,
     GetPlayerPosition = GetPlayerPosition,
 }
@@ -693,6 +1012,7 @@ local function DeleteWaypoint(ctx, waypoint)
         data.trackedId = nil
         ClearNativePin()
         RefreshNavigationMarker(ctx)
+        RefreshWorldMarker(ctx)
     end
     ctx:Print(string.format(L.WM_WP_DELETED, waypoint.title or L.WM_WP_NONE))
     RequestRefresh()
@@ -705,6 +1025,7 @@ local function ClearTracking(ctx)
     end
     ClearNativePin()
     RefreshNavigationMarker(ctx)
+    RefreshWorldMarker(ctx)
     ctx:Print(L.WM_WP_CLEARED)
     RequestRefresh()
 end
