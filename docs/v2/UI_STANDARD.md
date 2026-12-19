@@ -7,16 +7,21 @@ style choices in code tokens (`UI.Style`), not ad-hoc values in pages.
 
 - One main window (`WarbandMateFrame`), default size 1020 × 698, opening
   centered; it is the only surface for pages and settings.
-- Top: page-group tab strip for the active category (`navHolder`, height 32, top
-  `54`, left aligned with the content column at `36`, width **948**). In dense
-  categories (`interface`, `gameplay`) top tabs are short semantic page groups
-  (界面: 提示信息 · 动作条 · 单位与面板 · 背包与装备 · 地图 · 画面与界面;
-  游戏: 拾取与商人 · 自动交互 · 导航) rather than every sparse config module;
-  ungrouped categories keep one tab per module. A group with multiple modules
-  exposes compact tab-style sibling switcher buttons (22 px, same three-state
-  surfaces) in the active module page header's right toolbar, with the
-  description width reserving the switcher. Group/module tabs are self-drawn
-  downward tabs on the top edge of the page panel with three visible states
+- Top: grouped page tab strip for the active category (`navHolder`, height 32,
+  top `54`, left aligned with the content column at `36`, width **948**).
+  Sparse categories keep one tab per module; dense `interface` / `gameplay`
+  categories follow official-style simplified groups:
+  界面：提示信息 · 动作条 · 单位与姓名板 · 背包与物品 · 地图 · 画面与界面；
+  游戏：拾取与商人 · 自动交互 · 导航。 Never add sibling page tabs or
+  switchers after the page title; page headers only hold the
+  title/description and contextual actions (reset/reload) on the right.
+  Modules in a group share one tab/page: config-only modules merge their
+  settings into one scroll grouped by module/feature section headers (one
+  logical settings page, not a separate tab per tiny module); modules with
+  views expose their views as the page's normal sub-tabs plus one merged
+  `设置` sub-tab. Reset on a merged page resets every module in the group.
+  Group/page tabs are self-drawn downward tabs on the top edge of the page
+  panel with three visible states
   (idle `tabIdleTop/Bottom`, hover `tabHoverTop/Bottom`, active
   `tabActiveTop/Bottom`); no state is fully transparent. Every state ends at
   the same opaque `windowSurface` color and extends 1 px below the tab row

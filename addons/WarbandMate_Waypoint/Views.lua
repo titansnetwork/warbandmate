@@ -1065,7 +1065,7 @@ local function CallNamespaceNumber(namespace, methodName, ...)
     return SafeNumber(value)
 end
 
-local DEFAULT_CONTEXT_TEXTURE = "Interface\\Icons\\INV_Misc_Map_01"
+local DEFAULT_CONTEXT_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_marker.tga"
 
 local function DefaultContextIconSpec()
     return { kind = "texture", path = DEFAULT_CONTEXT_TEXTURE, recolor = false }
@@ -1143,7 +1143,7 @@ local function ResolveContextIconSpec()
         return { kind = "atlas", path = "ArchBlob", recolor = false }
     elseif poiType ~= nil and poiType == EnumMember("SuperTrackingMapPinType", "QuestOffer") then
         return DefaultContextIconSpec()
-    elseif vignetteID ~= nil then
+    elseif vignetteID ~= nil and vignetteID > 0 then
         return { kind = "atlas", path = "VignetteKill", recolor = false }
     end
     return DefaultContextIconSpec()
@@ -1436,6 +1436,29 @@ local function ApplyTrackedPin(ctx)
     if not NativePinEnabled(module) then
         RefreshWorldMarker(ctx)
         return true
+    end
+    -- Entering the world must not overwrite an active supertracked scenario
+    -- task / world quest / map pin with the old saved waypoint. Only apply the
+    -- saved pin automatically when nothing else is being tracked.
+    local priorityType = CallNamespaceNumber(C_SuperTrack, "GetHighestPrioritySuperTrackingType")
+    local userWaypointType = EnumMember("SuperTrackingType", "UserWaypoint")
+    local otherTracked = priorityType ~= nil and priorityType ~= userWaypointType
+    if not otherTracked then
+        local questID = CallNamespaceNumber(C_SuperTrack, "GetSuperTrackedQuestID")
+        if questID and questID > 0 then
+            otherTracked = true
+        end
+    end
+    if not otherTracked and C_SuperTrack
+        and type(C_SuperTrack.GetSuperTrackedContent) == "function" then
+        local ok, trackableType = pcall(C_SuperTrack.GetSuperTrackedContent)
+        if ok and trackableType ~= nil then
+            otherTracked = true
+        end
+    end
+    if otherTracked then
+        RefreshWorldMarker(ctx)
+        return false, "supertracked"
     end
     EnsureNavigationCVar(ctx)
     local ok, reason = SetNativePin(waypoint)

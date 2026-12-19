@@ -18,6 +18,24 @@ local function GroupMemoryKey(category, groupKey)
     return tostring(category or "") .. ":" .. tostring(groupKey or "")
 end
 
+local function GetModuleGroupInfo(module)
+    if not module or not ns.Registry then
+        return nil, nil
+    end
+    local info = ns.Registry:GetModuleGroup(module)
+    local group = info and ns.Registry:GetCategoryGroup(module.category, info.key) or nil
+    return info, group
+end
+
+local function ModuleGroupKey(module)
+    local info = GetModuleGroupInfo(module)
+    return info and info.key or (module and module.id) or ""
+end
+
+local function ModuleSettingsKey(module)
+    return tostring(ModuleGroupKey(module)) .. ".settings"
+end
+
 local function IsInCombat()
     return type(InCombatLockdown) == "function" and InCombatLockdown() and true or false
 end
@@ -555,59 +573,69 @@ local function FitTabWidths(items, available, minWidth, maxWidth, gap)
     end
 end
 
-local function GetGroupModules(module)
-    local groupInfo = ns.Registry:GetModuleGroup(module)
-    local group = groupInfo and ns.Registry:GetCategoryGroup(module.category, groupInfo.key)
-    return group and group.modules or { module }, groupInfo
-end
-
-local function MeasureGroupSwitcher(modules)
-    if not modules or #modules <= 1 then
-        return nil, 0
-    end
-    local widths = {}
-    local total = 0
-    for index, sibling in ipairs(modules) do
-        local label = sibling.title or sibling.id
-        local width = math.max(52, math.min(190, math.ceil(UI:MeasureText(label, "tab") + 22)))
-        widths[index] = width
-        total = total + width
-    end
-    total = total + math.max(0, #modules - 1) * 4
-    return widths, total
-end
-
-function UI:RefreshGroupSwitcher(module)
-    if not module or not module._groupSwitchButtons then
-        return
-    end
-    for siblingId, button in pairs(module._groupSwitchButtons) do
-        if button.SetActive then
-            button:SetActive(siblingId == module.id)
+local function GroupHasViews(modules)
+    for _, member in ipairs(modules or {}) do
+        if #(member.views or {}) > 0 then
+            return true
         end
     end
+    return false
+end
+
+local function GroupSettingsModules(modules)
+    local list = {}
+    for _, member in ipairs(modules or {}) do
+        if member.hasSettings then
+            list[#list + 1] = member
+        end
+    end
+    return list
+end
+
+local function ModuleMembers(module)
+    if not module then
+        return {}
+    end
+    if type(module._groupModules) == "table" and #module._groupModules > 0 then
+        return module._groupModules
+    end
+    return { module }
 end
 
 local function ModuleShowsHeaderActions(module)
-    if not module or not module.hasSettings then
+    if not module then
         return false
     end
-    if module.configOnly or #(module.views or {}) == 0 then
+    local members = ModuleMembers(module)
+    local settingsModules = GroupSettingsModules(members)
+    if #settingsModules == 0 then
+        return false
+    end
+    if not GroupHasViews(members) then
         return true
     end
-    return module._lastSubtab == (tostring(module.id) .. ".settings")
+    local panel = module._panel
+    local activeKey = panel and panel._activeSubtabKey or module._lastSubtab
+    local settingsKey = module._groupSettingsKey or ModuleSettingsKey(module)
+    return activeKey == settingsKey
 end
 
 local function ModuleNeedsResetAction(module)
-    if not module or not module.hasSettings or not ns.Storage then
+    if not module or not ns.Storage then
         return false
     end
     if module.id == "suitesettings" then
         return ns.Storage.HasAnyNonDefaultSettings
             and ns.Storage:HasAnyNonDefaultSettings() or false
     end
-    return ns.Storage.HasNonDefaultModuleSettings
-        and ns.Storage:HasNonDefaultModuleSettings(module) or false
+    local members = ModuleMembers(module)
+    for _, member in ipairs(members) do
+        if member.hasSettings and ns.Storage.HasNonDefaultModuleSettings
+            and ns.Storage:HasNonDefaultModuleSettings(member) then
+            return true
+        end
+    end
+    return false
 end
 
 local function MeasureHeaderAction(label)
@@ -636,6 +664,7 @@ local function OpenResetConfirmDialog(module)
         })
         return
     end
+    local members = ModuleMembers(module)
     UI:ShowConfirmDialog({
         title = ns.T("Reset to Defaults", "恢复默认"),
         message = ns.T("Reset all settings on this page to their defaults?",
@@ -644,7 +673,12 @@ local function OpenResetConfirmDialog(module)
         danger = true,
         onConfirm = function()
             if ns.Settings and type(ns.Settings.ResetModuleToDefaults) == "function" then
-                ns:SafeCall("settings:reset:" .. module.id, ns.Settings.ResetModuleToDefaults, ns.Settings, module)
+                for _, member in ipairs(members) do
+                    if member.hasSettings then
+                        ns:SafeCall("settings:reset:" .. member.id, ns.Settings.ResetModuleToDefaults,
+                            ns.Settings, member)
+                    end
+                end
             end
             if UI.UpdateModuleHeaderActions then
                 UI:UpdateModuleHeaderActions(module)
@@ -813,12 +847,8 @@ function UI:RebuildNav()
             button:Hide()
         end
     end
-    local activeGroupKey = nil
     local activeModule = self.activeTab and ns.Registry:GetModule(self.activeTab) or nil
-    if activeModule then
-        local groupInfo = ns.Registry:GetModuleGroup(activeModule)
-        activeGroupKey = groupInfo and groupInfo.key
-    end
+    local activeGroupKey = activeModule and ModuleGroupKey(activeModule) or nil
     for id, button in pairs(self.categoryButtons) do
         self:HighlightButton(button, id == activeCategory)
     end
@@ -827,56 +857,20 @@ function UI:RebuildNav()
     end
 end
 
-function UI:BuildModulePanel(module)
-    if self.tabPanels[module.id] then
-        return self.tabPanels[module.id]
-    end
-    local panel = CreateFrame("Frame", nil, self.content)
-    panel:SetAllPoints(self.content)
-    panel:Hide()
-    self.tabPanels[module.id] = panel
-    module._panel = panel
-
-    local groupModules = GetGroupModules(module)
-    local switcherWidths, switcherWidth = MeasureGroupSwitcher(groupModules)
-    UI:AddPageHeader(panel, {
-        title = module.title or module.id,
-        description = module.description or "",
-        toolbarWidth = switcherWidth > 0 and switcherWidth or nil,
-    })
-    module._header = panel
+local function CreateHeaderActionButtons(panel, actionsOwner, globalReset)
     local toolbarControls = {}
-    if switcherWidth > 0 and panel.toolbar then
-        local buttons = {}
-        for index, sibling in ipairs(groupModules) do
-            local siblingId = sibling.id
-            local button = UI:CreateTabButton(panel.toolbar, {
-                label = sibling.title or siblingId,
-                height = 22,
-                onClick = function()
-                    UI:SelectTab(siblingId)
-                end,
-            })
-            button:SetSize(switcherWidths[index], 22)
-            button:Show()
-            buttons[siblingId] = button
-            toolbarControls[#toolbarControls + 1] = button
-        end
-        module._groupSwitchButtons = buttons
-        UI:RefreshGroupSwitcher(module)
-    end
+    local resetButton, reloadButton
     if panel.toolbar then
-        local globalReset = module.id == "suitesettings"
         local resetLabel = globalReset
             and ns.T("Reset All Defaults", "恢复全部默认")
             or ns.T("Reset to Defaults", "恢复默认")
-        local resetButton = UI:CreateButton(panel.toolbar, {
+        resetButton = UI:CreateButton(panel.toolbar, {
             text = resetLabel,
             width = MeasureHeaderAction(resetLabel),
             height = 22,
             variant = "default",
             onClick = function()
-                OpenResetConfirmDialog(module)
+                OpenResetConfirmDialog(actionsOwner)
             end,
         })
         resetButton:Hide()
@@ -894,11 +888,10 @@ function UI:BuildModulePanel(module)
                     "将此页面的所有设置恢复为默认值。"),
             }
         end)
-        module._headerResetButton = resetButton
         toolbarControls[#toolbarControls + 1] = resetButton
 
         local reloadLabel = ns.T("Reload UI", "重载界面")
-        local reloadButton = UI:CreateButton(panel.toolbar, {
+        reloadButton = UI:CreateButton(panel.toolbar, {
             text = reloadLabel,
             width = MeasureHeaderAction(reloadLabel),
             height = 22,
@@ -920,9 +913,225 @@ function UI:BuildModulePanel(module)
                     count),
             }
         end)
-        module._headerReloadButton = reloadButton
         toolbarControls[#toolbarControls + 1] = reloadButton
     end
+    return toolbarControls, resetButton, reloadButton
+end
+
+function UI:BuildGroupPanel(group)
+    if self.tabPanels[group.key] then
+        return self.tabPanels[group.key], self.tabPanels[group.key]._groupHost
+    end
+    local modules = group.modules or {}
+    local settingsModules = GroupSettingsModules(modules)
+    local groupSettingsKey = tostring(group.key) .. ".settings"
+    local hasViews = GroupHasViews(modules)
+    local globalReset = group.key == "suitesettings"
+
+    local panel = CreateFrame("Frame", nil, self.content)
+    panel:SetAllPoints(self.content)
+    panel:Hide()
+    self.tabPanels[group.key] = panel
+    panel._group = group
+
+    UI:AddPageHeader(panel, {
+        title = group.label or group.key,
+        description = group.description or "",
+    })
+
+    local groupHost = {
+        id = group.key,
+        title = group.label or group.key,
+        description = group.description or "",
+        hasSettings = #settingsModules > 0,
+        configOnly = not hasViews,
+        features = {},
+        views = {},
+        settings = { enabled = {}, options = {}, values = {} },
+        viewState = {},
+        _groupModules = modules,
+        _groupKey = group.key,
+        _groupSettingsKey = groupSettingsKey,
+        _panel = panel,
+        _header = panel,
+    }
+    local toolbarControls, resetButton, reloadButton = CreateHeaderActionButtons(panel, groupHost, globalReset)
+    groupHost._headerResetButton = resetButton
+    groupHost._headerReloadButton = reloadButton
+    groupHost._headerToolbarControls = toolbarControls
+
+    local subEntries = {}
+    for _, member in ipairs(modules) do
+        member._viewContext = member._viewContext or CreateViewContext(member)
+        for index, view in ipairs(member.views or {}) do
+            subEntries[#subEntries + 1] = {
+                key = view.id or (member.id .. ".view" .. index),
+                label = view.title or view.id or member.title,
+                kind = "view",
+                view = view,
+                ownerModule = member,
+            }
+        end
+    end
+    if #settingsModules > 0 then
+        subEntries[#subEntries + 1] = {
+            key = groupSettingsKey,
+            label = ns.T("Settings", "设置"),
+            kind = "settings",
+            ownerModule = settingsModules[1],
+        }
+    end
+
+    local sharedFrames = {}
+    local sharedKeys = {}
+    for _, entry in ipairs(subEntries) do
+        sharedKeys[#sharedKeys + 1] = entry.key
+    end
+    local needsTabBar = #subEntries > 1
+    local subtabButtons
+    if needsTabBar then
+        subtabButtons = UI:CreateSubTabBar(panel, subEntries, function(key)
+            local entry
+            for _, item in ipairs(subEntries) do
+                if item.key == key then
+                    entry = item
+                    break
+                end
+            end
+            local activeModule = UI.activeTab and ns.Registry:GetModule(UI.activeTab) or nil
+            local targetModule = activeModule or modules[1]
+            if entry and entry.kind == "view" and entry.ownerModule then
+                targetModule = entry.ownerModule
+                UI.activeTab = targetModule.id
+                UI.groupLastTab[GroupMemoryKey(targetModule.category, group.key)] = targetModule.id
+                UI:RebuildNav()
+            end
+            UI:ShowModuleSubtab(targetModule, key)
+        end, -UI.Style.spacing.subtabOffset)
+    end
+
+    local hostTop = needsTabBar and -UI.Style.spacing.subtabContentOffset or -UI.Style.spacing.pageHeaderHeight
+    local host = CreateFrame("Frame", nil, panel)
+    host:SetPoint("TOPLEFT", 0, hostTop)
+    host:SetPoint("BOTTOMRIGHT", 0, 0)
+    host:SetWidth(CONTENT_WIDTH)
+
+    panel._groupHost = groupHost
+    panel._contentHost = host
+    panel._subtabEntries = subEntries
+    panel._subtabFrames = sharedFrames
+    panel._subtabKeys = sharedKeys
+    panel._subtabButtons = subtabButtons
+    groupHost._contentHost = host
+    groupHost._subtabEntries = subEntries
+    groupHost._subtabFrames = sharedFrames
+    groupHost._subtabKeys = sharedKeys
+    groupHost._subtabButtons = subtabButtons
+
+    local settingsController, settingsHost
+    for _, entry in ipairs(subEntries) do
+        local page = CreateFrame("Frame", nil, host)
+        page:SetAllPoints(host)
+        page:Hide()
+        sharedFrames[entry.key] = page
+        if entry.kind == "settings" then
+            settingsHost = page
+            local ok, controller = pcall(function()
+                return ns.Settings:RenderModules(page, settingsModules, groupHost)
+            end)
+            if ok then
+                settingsController = controller
+            else
+                UI:CreateLabel(page, {
+                    kind = "bad",
+                    text = ns.T("Failed to build settings: ", "构建设置失败：") .. tostring(controller),
+                    x = 0,
+                    y = -4,
+                })
+            end
+        else
+            local view = entry.view
+            local owner = entry.ownerModule or modules[1]
+            entry.frame = page
+            local ok, err = pcall(view.create, page, owner._viewContext)
+            if not ok then
+                UI:CreateLabel(page, {
+                    kind = "bad",
+                    text = ns.T("Failed to build page: ", "构建页面失败：") .. tostring(err),
+                    x = 0,
+                    y = -4,
+                })
+            end
+        end
+    end
+    groupHost._settingsHost = settingsHost
+    groupHost._settingsController = settingsController
+
+    for _, member in ipairs(modules) do
+        member._groupModules = modules
+        member._groupKey = group.key
+        member._groupSettingsKey = groupSettingsKey
+        member._groupHost = groupHost
+        member._panel = panel
+        member._header = panel
+        member._headerResetButton = resetButton
+        member._headerReloadButton = reloadButton
+        member._headerToolbarControls = toolbarControls
+        member._subtabEntries = subEntries
+        member._subtabKeys = sharedKeys
+        member._subtabFrames = sharedFrames
+        member._subtabButtons = subtabButtons
+        member._contentHost = host
+        member._settingsHost = settingsHost
+        member._settingsController = settingsController
+        local preferred = member._lastSubtab
+        if not preferred or not sharedFrames[preferred] then
+            preferred = nil
+            for _, view in ipairs(member.views or {}) do
+                if view.id and sharedFrames[view.id] then
+                    preferred = view.id
+                    break
+                end
+            end
+            if not preferred and member.hasSettings and sharedFrames[groupSettingsKey] then
+                preferred = groupSettingsKey
+            end
+            preferred = preferred or sharedKeys[1]
+        end
+        member._lastSubtab = preferred
+    end
+    self:UpdateModuleHeaderActions(groupHost)
+    return panel, groupHost
+end
+
+function UI:BuildModulePanel(module)
+    local groupInfo, group = GetModuleGroupInfo(module)
+    if group and #(group.modules or {}) > 1 then
+        return self:BuildGroupPanel(group)
+    end
+    local panelKey = groupInfo and groupInfo.key or module.id
+    if self.tabPanels[panelKey] then
+        return self.tabPanels[panelKey]
+    end
+    local panel = CreateFrame("Frame", nil, self.content)
+    panel:SetAllPoints(self.content)
+    panel:Hide()
+    self.tabPanels[panelKey] = panel
+    module._panel = panel
+    module._groupModules = { module }
+    module._groupKey = panelKey
+    module._groupSettingsKey = tostring(panelKey) .. ".settings"
+    module._groupHost = module
+
+    UI:AddPageHeader(panel, {
+        title = module.title or module.id,
+        description = module.description or "",
+    })
+    module._header = panel
+    local toolbarControls, resetButton, reloadButton =
+        CreateHeaderActionButtons(panel, module, module.id == "suitesettings")
+    module._headerResetButton = resetButton
+    module._headerReloadButton = reloadButton
     module._headerToolbarControls = toolbarControls
 
     local views = module.views or {}
@@ -934,13 +1143,15 @@ function UI:BuildModulePanel(module)
                 label = view.title or view.id or module.title,
                 kind = "view",
                 view = view,
+                ownerModule = module,
             }
         end
         if module.hasSettings then
             subEntries[#subEntries + 1] = {
-                key = module.id .. ".settings",
+                key = module._groupSettingsKey,
                 label = ns.T("Settings", "设置"),
                 kind = "settings",
+                ownerModule = module,
             }
         end
     else
@@ -948,11 +1159,14 @@ function UI:BuildModulePanel(module)
             key = module.id .. ".settings",
             label = ns.T("Settings", "设置"),
             kind = "settings",
+            ownerModule = module,
         }
     end
 
     module._subtabEntries = subEntries
     module._subtabFrames = {}
+    panel._subtabEntries = subEntries
+    panel._subtabFrames = module._subtabFrames
 
     local needsTabBar = #subEntries > 1
     if needsTabBar then
@@ -960,6 +1174,7 @@ function UI:BuildModulePanel(module)
             UI:ShowModuleSubtab(module, key)
         end, -UI.Style.spacing.subtabOffset)
     end
+    panel._subtabButtons = module._subtabButtons
 
     local hostTop = needsTabBar and -UI.Style.spacing.subtabContentOffset or -UI.Style.spacing.pageHeaderHeight
     local host = CreateFrame("Frame", nil, panel)
@@ -967,9 +1182,11 @@ function UI:BuildModulePanel(module)
     host:SetPoint("BOTTOMRIGHT", 0, 0)
     host:SetWidth(CONTENT_WIDTH)
     module._contentHost = host
+    panel._contentHost = host
 
     module._viewContext = CreateViewContext(module)
     module._subtabKeys = {}
+    panel._subtabKeys = module._subtabKeys
 
     for _, entry in ipairs(subEntries) do
         local page = CreateFrame("Frame", nil, host)
@@ -1010,10 +1227,25 @@ function UI:BuildModulePanel(module)
     return panel
 end
 
+local function NormalizeSubtabKey(module, key)
+    local settingsKey = module._groupSettingsKey or ModuleSettingsKey(module)
+    if key == nil or key == "" then
+        return nil
+    end
+    if key == tostring(module.id) .. ".settings" then
+        return settingsKey
+    end
+    if key == module.id .. ".settings" then
+        return settingsKey
+    end
+    return key
+end
+
 function UI:ShowModuleSubtab(module, key)
     if not module or not module._subtabFrames then
         return
     end
+    key = NormalizeSubtabKey(module, key)
     if not module._subtabFrames[key] then
         key = module._subtabKeys and module._subtabKeys[1]
     end
@@ -1022,6 +1254,10 @@ function UI:ShowModuleSubtab(module, key)
     end
     module._lastSubtab = key
     module.activeSubtab = key
+    local panel = module._panel
+    if panel then
+        panel._activeSubtabKey = key
+    end
     if IsInCombat() then
         deferredCombat.subtabModule = module
         deferredCombat.subtabKey = key
@@ -1045,7 +1281,7 @@ function UI:RefreshModuleSubtab(module, key)
     if not module then
         return
     end
-    key = key or module._lastSubtab
+    key = NormalizeSubtabKey(module, key or module._lastSubtab)
     local entry
     for _, item in ipairs(module._subtabEntries or {}) do
         if item.key == key then
@@ -1062,9 +1298,11 @@ function UI:RefreshModuleSubtab(module, key)
         end
     else
         local view = entry.view
+        local owner = entry.ownerModule or module
+        local viewContext = owner._viewContext or module._viewContext
         if entry.frame then
             if view.refresh then
-                ns:SafeCall("view:refresh:" .. tostring(view.id or ""), view.refresh, entry.frame, module._viewContext)
+                ns:SafeCall("view:refresh:" .. tostring(view.id or ""), view.refresh, entry.frame, viewContext)
             elseif entry.frame.refresh then
                 ns:SafeCall("view:refresh:" .. tostring(view.id or ""), entry.frame.refresh, entry.frame)
             end
@@ -1085,17 +1323,19 @@ function UI:SelectCategory(category)
         self:Refresh()
     else
         local firstGroup = groups[1]
-        local target = firstGroup.modules[1]
-        local preferred = self.groupLastTab[GroupMemoryKey(category, firstGroup.key)]
+        local target = firstGroup.modules and firstGroup.modules[1]
+        local preferred = target and self.groupLastTab[GroupMemoryKey(category, firstGroup.key)]
         if preferred then
-            for _, module in ipairs(firstGroup.modules) do
-                if module.id == preferred then
-                    target = module
+            for _, member in ipairs(firstGroup.modules or {}) do
+                if member.id == preferred then
+                    target = member
                     break
                 end
             end
         end
-        self:SelectTab(target.id)
+        if target then
+            self:SelectTab(target.id)
+        end
     end
 end
 
@@ -1111,9 +1351,9 @@ function UI:SelectGroup(groupKey)
     local target = group.modules[1]
     local preferred = self.groupLastTab[GroupMemoryKey(category, groupKey)]
     if preferred then
-        for _, module in ipairs(group.modules) do
-            if module.id == preferred then
-                target = module
+        for _, member in ipairs(group.modules) do
+            if member.id == preferred then
+                target = member
                 break
             end
         end
@@ -1134,23 +1374,37 @@ function UI:SelectTab(id)
     self:EnsureFrame()
     UI:CloseActivePopup()
     UI:ClearFocus()
+    local groupInfo, group = GetModuleGroupInfo(module)
+    local groupKey = group and group.key or groupInfo and groupInfo.key or module.id
+    if group then
+        self.groupLastTab[GroupMemoryKey(module.category, groupKey)] = id
+    end
     self.activeCategory = module.category
     self.activeTab = id
-    local groupInfo = ns.Registry:GetModuleGroup(module)
-    if groupInfo then
-        self.groupLastTab[GroupMemoryKey(module.category, groupInfo.key)] = id
-    end
     for otherID, panel in pairs(self.tabPanels) do
-        if otherID ~= id then
+        if otherID ~= groupKey then
             panel:Hide()
         end
     end
     local panel = self:BuildModulePanel(module)
     self:RebuildNav()
     panel:Show()
-    self:RefreshGroupSwitcher(module)
-    if module._lastSubtab then
-        self:ShowModuleSubtab(module, module._lastSubtab)
+    local groupPanel = self.tabPanels[groupKey]
+    local preferredKey = module._lastSubtab
+    if #(module.views or {}) == 0 and module.hasSettings then
+        preferredKey = module._groupSettingsKey or ModuleSettingsKey(module)
+    elseif groupPanel and groupPanel._activeSubtabKey and module.views then
+        -- If this module owns the view currently shown in the shared panel,
+        -- keep it; otherwise fall back to this module's own last/default view.
+        for _, view in ipairs(module.views) do
+            if view.id == groupPanel._activeSubtabKey then
+                preferredKey = groupPanel._activeSubtabKey
+                break
+            end
+        end
+    end
+    if preferredKey then
+        self:ShowModuleSubtab(module, preferredKey)
     end
     return true
 end
@@ -1172,7 +1426,8 @@ function UI:Refresh()
     end
     local module = ns.Registry:GetModule(self.activeTab)
     if module then
-        self:RefreshModuleSubtab(module, module._lastSubtab)
+        local activeKey = module._panel and module._panel._activeSubtabKey or module._lastSubtab
+        self:RefreshModuleSubtab(module, activeKey)
     end
 end
 
@@ -1258,19 +1513,19 @@ function UI:OpenSettings(moduleId)
     if not module then
         return false
     end
+    local settingsKey = module._groupSettingsKey or ModuleSettingsKey(module)
     if IsInCombat() then
         deferredCombat.tab = module.id
         deferredCombat.visibility = "show"
         if module.hasSettings then
             deferredCombat.subtabModule = module
-            deferredCombat.subtabKey = module.id .. ".settings"
+            deferredCombat.subtabKey = settingsKey
         end
         EnsureCombatDefer()
         return true
     end
     self:OpenTab(module.id)
     if module.hasSettings then
-        local settingsKey = module.id .. ".settings"
         if module._subtabFrames and module._subtabFrames[settingsKey] then
             self:ShowModuleSubtab(module, settingsKey)
         end

@@ -138,35 +138,49 @@ standard WoW primitives, generated textures and built-in textures/atlases:
 
 - **Beam**: legacy-inspired layered additive light pillar built from generated
   textures (inspired by the pre-refactor waypoint beacon, no copied assets):
-  - `addons/WarbandMate/media/waypoint_beam.tga` (128x512 wide feathered glow,
-    fading smoothly to alpha 0 at the top) drives two additive layers on the
-    500 px beam (bottom `-25`): 160 px outer glow @ 0.22 and 96 px outer pillar
-    @ 0.26.
-  - `addons/WarbandMate/media/waypoint_core.tga` (64x512 narrow warm core)
-    drives the 40 px core @ 0.36.
-  - No full-height non-fading or vertically tiled/`REPEAT` wave layer is used:
-    such a layer kept a visible bright rectangular column and hard top edge.
+  - `addons/WarbandMate/media/waypoint_beam.tga` (128x512 soft tapered beam,
+    broad feathered gradient tapering slightly upward and fading smoothly to
+    alpha 0 at the top) drives two additive layers on the 500 px beam (bottom
+    `-25`): 128 px outer glow @ 0.36 and 80 px pillar @ 0.30.
+  - `addons/WarbandMate/media/waypoint_core.tga` (64x512 soft-edged warm core,
+    regenerated with `(1-u^2)^2.2` falloff) drives the 30 px core @ 0.18.
+  - No full-height non-fading or vertically tiled/`REPEAT` wave layer is used.
+    TGA textures are bottom-up (desc=8): the bottom row is stored first and
+    the top row must have alpha 0 (tested directly on raw rows).
   - `addons/WarbandMate/media/waypoint_flare.tga` (128x128 circular soft-glow
-    with zero-alpha edges) renders a 104x56 bloom centered near the diamond
-    base (21 px above the beam bottom, marker y = -4) @ 0.26 with gentle pulse
+    with zero-alpha edges) renders a 78x36 bloom centered near the diamond
+    base (21 px above the beam bottom, marker y = -4) @ 0.07 with gentle pulse
     so it no longer extends into the footer text.
-  - Two round soft-glow dots using `addons/WarbandMate/media/waypoint_glow.tga`
-    (24 px `beamPulse` @ 1.0 and 12 px `beamSpark` @ 0.82) travel bottom-to-top
-    over 2.8 s, resetting with `ClearAllPoints` before each `SetPoint`.
-  `SetBeamColor("#RRGGBB"|{r,g,b})` recolors beam layers, flare, moving dots and
-  icon halos/plate together (core/pulse/plate lightened, spark mixed toward
-  white).
+  - Two faint wide warm wisps using `waypoint_flare.tga` (32 px `beamPulse`
+    @ 0.14 and 18 px `beamSpark` @ 0.09, beam tinted, not white-core) travel
+    upward inside the visible part of the pillar (`12..372 px`) over 4.2 s
+    with a `sin^1.6` fade to 0 at both ends, resetting with `ClearAllPoints`
+    before each `SetPoint`, so they blend into the beam rather than looking
+    like discrete bright orbs.
+  `SetBeamColor("#RRGGBB"|{r,g,b})` recolors beam layers, flare, moving wisps
+  and icon halos/plate together (core/plate lightened).
 - **Icon**: compact 46 px root with a simplified diamond: two centered
-  elliptical flare halo layers (88/64 px @ 0.18/0.23 using generated
-  `waypoint_flare.tga`), a
-  compact rotated 26 px dark outline, rotated 24 px deep dark `surfaceInset`
-  fill at 98% opacity, and a 34 px additive beveled diamond rim/plate using
-  generated `waypoint_plate.tga` @ 0.62 so the diamond edges glow subtly and
-  blend into the beam base; the context icon sits centered at its compact size
-  (default 20 x 20 built-in texture `Interface\Icons\INV_Misc_Map_01`, or an
-  atlas/mipmap-configured texture passed via `SetContextIcon`). An atlas path
-  that `C_Texture.GetAtlasInfo` reports as unknown falls back to that built-in
-  map texture instead of rendering a missing-icon question mark.
+  elliptical flare halo layers on the `BACKGROUND` draw layer (52/34 px
+  @ 0.03/0.04 using generated `waypoint_flare.tga`) so they never wash out the
+  opaque fill, a compact rotated 26 px dark outline, rotated 24 px deep dark
+  `surfaceInset` fill at 97% opacity, and a 40 px additive beveled diamond
+  rim/plate using generated `waypoint_plate.tga` @ 0.32 with a shortened
+  outer bloom (rim at radius 0.85, glow sigma 0.04, edge alpha 0). The plate
+  texture's interior and all edges are alpha 0 (rim only), so the dark diamond fill and
+  center icon stay readable at long range. The context icon sits centered on
+  the `OVERLAY` layer (created after the ARTWORK rim plate; do not use
+  `HIGHLIGHT`, which did not render on this plain frame) at its compact size
+  (default 20 x 20 shipped texture
+  `Interface\AddOns\WarbandMate\media\waypoint_marker.tga`, or an atlas icon
+  passed via `SetContextIcon`). Atlas context icons are kept intact, including
+  the `UI-QuestPoi-QuestBangTurnIn` question mark for completed quests
+  (`WOW-058`). `SetAtlas` is used when `C_Texture.GetAtlasInfo` returns a valid
+  table with positive width/height; only invalid/missing atlas specs fall back
+  to the shipped marker texture. Explicit `kind = "texture"` paths are sampled
+  directly. On
+  `PLAYER_ENTERING_WORLD`, the saved waypoint is not forced over an active
+  supertracked scenario task / world quest / map pin (`ApplyTrackedPin`
+  returns `false, "supertracked"` so map scenario tracking is preserved).
 - **Distance modes (waypoint companion)**: WaypointUI-aligned thresholds
   `pinpointDistance` (default 325 yd, range 50-500) and `hideDistance`
   (default 25 yd, range 1-100). Above `pinpointDistance` the marker uses beam
@@ -187,8 +201,8 @@ standard WoW primitives, generated textures and built-in textures/atlases:
   `title`, `showBeam`, `showIcon`, `showInfo`, `beamColor`.
 - **Fields**: `frame.container`, `frame.animation`, `frame.beam`,
   `frame.beamBackground`, `frame.beamGlow`, `frame.beamOuter`, `frame.beamCore`,
-  `frame.beamFX`, `frame.beamFlare`, `frame.beamPulse`,
-  `frame.beamSpark`, `frame.pulse` (beam FX alias), `frame.icon`,
+  `frame.beamFX`, `frame.beamFlare`, `frame.beamPulse`, `frame.beamSpark`,
+  `frame.pulse` (beam FX alias), `frame.icon`,
   `frame.iconGlow`, `frame.iconGlowLayers`, `frame.iconPlate`, `frame.iconBorder`,
   `frame.iconBackground`, `frame.iconFill`, `frame.iconImage`,
   `frame.glow` (icon alias), `frame.info` (footer), `frame.title`,
@@ -205,8 +219,11 @@ standard WoW primitives, generated textures and built-in textures/atlases:
   visible, the caller hides the custom icon/info/target frame and enables
   native arrow mode: all marker frames drop below the native frame level so the
   beam renders behind the native path-type icon without changing its height.
-  `OnShow` replays a self-drawn fade/beam/icon pop intro; `OnUpdate` scrolls
-  the wave shimmer, moves the pulse dots and gently pulses the flare/halo.
+  `OnShow` replays a self-drawn fade/beam/icon pop intro; `OnUpdate` moves the
+  pulse wisps upward and gently pulses the base flare and icon halo by
+  modulating `SetVertexColor(..., baseAlpha * pulse)` instead of calling
+  `Texture:SetAlpha` (the latter overrides the tint alpha in the client and
+  made every pulse layer render near full opacity).
 
 ## Content component: `UI:CreateColorCell(parent, opts)`
 

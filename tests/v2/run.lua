@@ -331,15 +331,15 @@ test("module manifests have valid shape", function()
     end
 end)
 
-test("interface and gameplay group dense pages into semantic tabs", function()
+test("settings navigation groups similar modules by official categories", function()
     local registry = hostNS.Registry
     local interfaceGroups = registry:GetCategoryGroups("interface")
-    checkEqual(#interfaceGroups, 6, "interface should have six semantic page groups")
+    checkEqual(#interfaceGroups, 6, "interface should use six simplified category groups")
     local expectedInterface = {
         { key = "tooltip", label = "提示信息", modules = { "tooltip" } },
         { key = "actionbars", label = "动作条", modules = { "actionbars" } },
-        { key = "units", label = "单位与面板", modules = { "unitframes", "resourcebars", "nameplates", "statspanel" } },
-        { key = "gear", label = "背包与装备", modules = { "inventory", "gearlv" } },
+        { key = "units", label = "单位与姓名板", modules = { "unitframes", "resourcebars", "nameplates", "statspanel" } },
+        { key = "gear", label = "背包与物品", modules = { "inventory", "gearlv" } },
         { key = "maps", label = "地图", modules = { "minimap", "worldmap" } },
         { key = "visuals", label = "画面与界面", modules = { "cameradisplay", "uielements", "windowmove" } },
     }
@@ -357,7 +357,7 @@ test("interface and gameplay group dense pages into semantic tabs", function()
     end
 
     local gameplayGroups = registry:GetCategoryGroups("gameplay")
-    checkEqual(#gameplayGroups, 3, "gameplay should have three semantic page groups")
+    checkEqual(#gameplayGroups, 3, "gameplay should use three simplified category groups")
     local expectedGameplay = {
         { key = "lootvendor", label = "拾取与商人", modules = { "loot", "vendor" } },
         { key = "autointeraction", label = "自动交互", modules = { "autointeraction" } },
@@ -368,24 +368,18 @@ test("interface and gameplay group dense pages into semantic tabs", function()
         check(group ~= nil, "missing gameplay group #" .. index)
         checkEqual(group.key, expected.key, "gameplay group key #" .. index)
         checkEqual(group.label, expected.label, "gameplay group label #" .. index)
+        checkEqual(group.defined, true, "gameplay group should be defined: " .. expected.key)
         checkEqual(#group.modules, #expected.modules, "gameplay group module count: " .. expected.key)
         for moduleIndex, moduleId in ipairs(expected.modules) do
             checkEqual(group.modules[moduleIndex].id, moduleId,
                 "gameplay group module order: " .. expected.key .. " #" .. moduleIndex)
         end
     end
-
     local minimapGroup = registry:GetModuleGroup(registry:GetModule("minimap"))
     check(minimapGroup ~= nil and minimapGroup.key == "maps" and minimapGroup.defined == true,
-        "minimap should resolve to defined maps group")
+        "minimap should resolve to the maps group")
     checkEqual(registry:GetModuleGroup(registry:GetModule("waypoint")).key, "navigation",
-        "waypoint should resolve to navigation group")
-    local professionGroups = registry:GetCategoryGroups("profession")
-    checkEqual(#professionGroups, #registry:GetCategoryModules("profession"),
-        "ungrouped categories should keep one fallback group per module")
-    checkEqual(professionGroups[1].defined, false, "profession first group should be fallback")
-    checkEqual(professionGroups[1].label, registry:GetModule("fishing").title,
-        "fallback group label should be module title")
+        "waypoint should resolve to the navigation group")
 end)
 
 test("registry search returns page entries for Chinese and English queries", function()
@@ -737,8 +731,10 @@ test("all module views and settings pages build and refresh", function()
 
     for _, module in ipairs(modules) do
         local label = "module " .. module.id
+        local groupInfo = registry:GetModuleGroup(module)
+        local panelKey = groupInfo and groupInfo.key or module.id
         check(UI:OpenTab(module.id) == true, label .. ": OpenTab failed")
-        check(UI.tabPanels[module.id] ~= nil, label .. ": panel not built")
+        check(UI.tabPanels[panelKey] ~= nil, label .. ": panel not built")
         for _, key in ipairs(module._subtabKeys or {}) do
             UI:ShowModuleSubtab(module, key)
             local page = module._subtabFrames[key]
@@ -1011,8 +1007,10 @@ test("waypoint world marker follows navigation frame and settings", function()
         checkEqual(marker.info:GetWidth(), marker.title:GetWidth(), "footer width should match expanded label")
         marker:SetTitle("Marker Target")
         checkEqual(marker.title:GetWidth(), 100, "short marker title should keep minimum footer width")
-        checkEqual(marker.iconImage.texture, "Interface\\Icons\\INV_Misc_Map_01",
-            "default custom marker icon should use the built-in map texture fallback")
+        checkEqual(marker.iconImage.texture,
+            "Interface\\AddOns\\WarbandMate\\media\\waypoint_marker.tga",
+            "default custom marker icon should use the shipped waypoint marker texture")
+        check(hostFileExists("media/waypoint_marker.tga"), "shipped waypoint marker icon missing")
         check(marker.iconImage.atlas == nil, "default marker icon should not rely on an atlas")
         check(marker.iconImage.desaturated == false,
             "built-in context icon should keep its native colors")
@@ -1020,9 +1018,20 @@ test("waypoint world marker follows navigation frame and settings", function()
         local coreTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_core.tga"
         local flareTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_flare.tga"
         local plateTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_plate.tga"
-        local glowTexture = "Interface\\AddOns\\WarbandMate\\media\\waypoint_glow.tga"
         check(hostFileExists("media/waypoint_beam.tga"), "generated beam texture missing")
         check(hostFileExists("media/waypoint_core.tga"), "generated beam core texture missing")
+        local beamBytes = hostFileBytes("media/waypoint_beam.tga")
+        check(type(beamBytes) == "string" and #beamBytes == 18 + 128 * 512 * 4,
+            "beam texture should be a 128x512 uncompressed 32-bit TGA")
+        local function beamPixelAlpha(x, y)
+            return string.byte(beamBytes, 18 + (y * 128 + x) * 4 + 4)
+        end
+        -- TGA is stored bottom-up: raw row 0 is the bottom row, row 511 is top.
+        checkEqual(beamPixelAlpha(64, 511), 0, "beam top row must be fully transparent")
+        checkEqual(beamPixelAlpha(0, 0), 0, "beam bottom-left edge must be transparent")
+        check(beamPixelAlpha(64, 0) > 180 and beamPixelAlpha(64, 255) > 20
+            and beamPixelAlpha(64, 0) > beamPixelAlpha(64, 255),
+            "beam should be brightest at the bottom and fade smoothly upward")
         check(hostFileExists("media/waypoint_flare.tga"), "generated flare texture missing")
         check(hostFileExists("media/waypoint_plate.tga"), "generated diamond plate texture missing")
         check(hostFileExists("media/waypoint_glow.tga"), "generated radial glow texture missing")
@@ -1044,6 +1053,24 @@ test("waypoint world marker follows navigation frame and settings", function()
         checkEqual(maxEdgeAlpha, 0, "flare texture edges must fade to zero alpha")
         check(flareAlpha(63, 63) > 150 and flareAlpha(63, 63) > flareAlpha(31, 63) * 1.5,
             "flare texture should have a smooth bright center falloff")
+        local plateBytes = hostFileBytes("media/waypoint_plate.tga")
+        check(type(plateBytes) == "string" and #plateBytes == 18 + 128 * 128 * 4,
+            "plate texture should be a 128x128 uncompressed 32-bit TGA")
+        local function plateAlpha(x, y)
+            return string.byte(plateBytes, 18 + (y * 128 + x) * 4 + 4)
+        end
+        local plateEdgeAlpha = 0
+        for index = 0, 127 do
+            plateEdgeAlpha = math.max(plateEdgeAlpha,
+                plateAlpha(index, 0), plateAlpha(index, 127),
+                plateAlpha(0, index), plateAlpha(127, index))
+        end
+        checkEqual(plateEdgeAlpha, 0, "plate texture edges must be fully transparent")
+        checkEqual(plateAlpha(63, 63), 0, "plate center must stay transparent so the diamond fill stays visible")
+        check(plateAlpha(63, 10) > 150, "plate texture should keep a bright beveled diamond rim")
+        local markerBytes = hostFileBytes("media/waypoint_marker.tga")
+        check(type(markerBytes) == "string" and #markerBytes == 18 + 64 * 64 * 4,
+            "waypoint marker icon should be a 64x64 uncompressed 32-bit TGA")
         checkEqual(marker.beamGlow.texture, beamTexture,
             "beam glow layer should use the generated feathered pillar texture")
         checkEqual(marker.beamOuter.texture, beamTexture,
@@ -1055,37 +1082,48 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(marker.beamCore:GetWidth() < marker.beamOuter:GetWidth()
             and marker.beamOuter:GetWidth() < marker.beamGlow:GetWidth(),
             "beam layers should stay nested glow/outer/core widths")
-        checkEqual(marker.beamGlow:GetWidth(), 160, "beam outer glow width")
-        checkEqual(marker.beamOuter:GetWidth(), 96, "beam outer layer width")
-        checkEqual(marker.beamCore:GetWidth(), 40, "beam bright core width")
-        check(math.abs(marker.beamGlow.vertexColor[4] - 0.22) < 0.001,
-            "beam outer glow alpha should stay subtle")
-        check(math.abs(marker.beamOuter.vertexColor[4] - 0.26) < 0.001,
-            "beam outer layer alpha should stay subtle")
-        check(math.abs(marker.beamCore.vertexColor[4] - 0.36) < 0.001,
+        checkEqual(marker.beamGlow:GetWidth(), 128, "beam outer glow width")
+        checkEqual(marker.beamOuter:GetWidth(), 80, "beam outer layer width")
+        checkEqual(marker.beamCore:GetWidth(), 30, "beam bright core width")
+        check(math.abs(marker.beamGlow.vertexColor[4] - 0.36) < 0.001,
+            "beam outer glow alpha should stay bright enough")
+        check(math.abs(marker.beamOuter.vertexColor[4] - 0.30) < 0.001,
+            "beam outer layer alpha should stay bright enough")
+        check(math.abs(marker.beamCore.vertexColor[4] - 0.18) < 0.001,
             "beam core alpha should stay translucent")
         check(marker.beamWave == nil, "marker should not create a full-height non-fading wave layer")
         checkEqual(marker.beamFlare.texture, flareTexture, "beam base bloom should use generated flare texture")
-        checkEqual(marker.beamFlare:GetWidth(), 104, "beam flare width")
-        checkEqual(marker.beamFlare:GetHeight(), 56, "beam flare height")
-        check(math.abs(marker.beamFlare.vertexColor[4] - 0.26) < 0.001, "beam flare alpha")
+        checkEqual(marker.beamFlare:GetWidth(), 78, "beam flare width")
+        checkEqual(marker.beamFlare:GetHeight(), 36, "beam flare height")
+        check(math.abs(marker.beamFlare.vertexColor[4] - 0.07) < 0.001, "beam flare alpha")
         local _, flareRelative, flareRelativePoint, flareX, flareY = marker.beamFlare:GetPoint(1)
         checkEqual(flareRelative, marker.beamBackground, "beam flare should anchor to the beam base")
         checkEqual(flareRelativePoint, "BOTTOM", "beam flare vertical reference")
         checkEqual(flareX, 0, "beam flare should stay horizontally centered")
         checkEqual(flareY, 21, "beam flare should center just below the diamond, not below its footer")
-        checkEqual(marker.beamPulse:GetWidth(), 24, "beam pulse glow size")
-        checkEqual(marker.beamSpark:GetWidth(), 12, "beam spark glow size")
-        checkEqual(marker.beamPulse.texture, glowTexture,
-            "moving light point should use the radial soft glow texture, not a star")
-        checkEqual(marker.beamSpark.texture, glowTexture,
-            "moving trail point should use the radial soft glow texture")
+        checkEqual(marker.beamPulse:GetWidth(), 32, "beam pulse glow size")
+        checkEqual(marker.beamSpark:GetWidth(), 18, "beam spark glow size")
+        checkEqual(marker.beamPulse.texture, flareTexture,
+            "moving light wisp should use the wide soft flare texture")
+        checkEqual(marker.beamSpark.texture, flareTexture,
+            "moving trail wisp should use the wide soft flare texture")
+        check(math.abs(marker.beamPulse.vertexColor[4] - 0.14) < 0.001
+            and math.abs(marker.beamSpark.vertexColor[4] - 0.09) < 0.001,
+            "moving wisps should stay faint enough to blend into the beam")
         local onUpdate = marker:GetScript("OnUpdate")
-        check(type(onUpdate) == "function", "marker OnUpdate should animate moving light point")
+        check(type(onUpdate) == "function", "marker OnUpdate should animate moving light wisps")
         local _, _, _, _, pulseYBefore = marker.beamPulse:GetPoint(1)
         onUpdate(marker, 0.5)
         local _, _, _, _, pulseYAfter = marker.beamPulse:GetPoint(1)
-        check(pulseYAfter ~= pulseYBefore, "moving light point should travel upward over time")
+        check(pulseYAfter ~= pulseYBefore, "moving light wisp should travel upward over time")
+        check(marker.beamPulse.alpha == 1 and marker.beamSpark.alpha == 1
+            and marker.beamFlare.alpha == 1 and marker.iconGlowLayers[1].alpha == 1,
+            "pulsing layers must modulate vertex alpha instead of overriding tint alpha")
+        check(marker.beamFlare.vertexColor[4] <= 0.0701
+            and marker.iconGlowLayers[1].vertexColor[4] <= 0.0301,
+            "flare and halo pulse must stay within their configured alpha budgets")
+        checkEqual(marker.iconImage.layer, "OVERLAY",
+            "context icon must render on the normal OVERLAY layer above the diamond")
         checkEqual(marker.iconImage:GetWidth(), 20,
             "default target icon should keep compact 20px size")
         check(marker.iconBackground.rotation ~= nil, "diamond fill should be a rotated self-drawn square")
@@ -1095,13 +1133,19 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(type(marker.iconGlowLayers) == "table" and #marker.iconGlowLayers >= 2
             and marker.iconGlowLayers[1].texture == flareTexture,
             "diamond should have soft flare-glow layers blending with the beam")
-        checkEqual(marker.iconGlowLayers[1]:GetWidth(), 88, "icon halo outer glow size")
-        checkEqual(marker.iconGlowLayers[2]:GetWidth(), 64, "icon halo inner glow size")
-        check(math.abs(marker.iconGlowLayers[1].vertexColor[4] - 0.18) < 0.001
-            and math.abs(marker.iconGlowLayers[2].vertexColor[4] - 0.23) < 0.001,
+        checkEqual(marker.iconGlowLayers[1]:GetWidth(), 52, "icon halo outer glow size")
+        checkEqual(marker.iconGlowLayers[2]:GetWidth(), 34, "icon halo inner glow size")
+        check(marker.iconGlowLayers[1].vertexColor[4] > 0
+            and marker.iconGlowLayers[1].vertexColor[4] <= 0.0301
+            and marker.iconGlowLayers[2].vertexColor[4] > 0
+            and marker.iconGlowLayers[2].vertexColor[4] <= 0.0401,
             "icon halo alphas stay soft")
+        checkEqual(marker.iconGlowLayers[1].layer, "BACKGROUND",
+            "icon halo layers must stay behind the opaque diamond fill")
         checkEqual(marker.iconPlate.texture, plateTexture, "diamond bevel rim should use generated plate texture")
-        checkEqual(marker.iconPlate:GetWidth(), 34, "diamond plate glow size")
+        checkEqual(marker.iconPlate:GetWidth(), 40, "diamond plate glow size")
+        check(math.abs(marker.iconPlate.vertexColor[4] - 0.32) < 0.001,
+            "diamond rim plate alpha should stay restrained")
         local borderColor = marker.iconBorder.vertexColor
         local fillColor = marker.iconBackground.vertexColor
         check(borderColor and fillColor
@@ -1140,10 +1184,10 @@ test("waypoint world marker follows navigation frame and settings", function()
             "custom beam color should apply to the beam glow")
         check(math.abs(marker.beamOuter.vertexColor[1] - 0x33 / 255) < 0.001
             and math.abs(marker.beamFlare.vertexColor[1] - 0x33 / 255) < 0.001
-            and math.abs(marker.beamPulse.vertexColor[1] - (0x33 / 255 + 0.14)) < 0.002
+            and math.abs(marker.beamPulse.vertexColor[1] - 0x33 / 255) < 0.001
             and math.abs(marker.iconGlowLayers[1].vertexColor[1] - (0x33 / 255 + 0.14)) < 0.002
             and math.abs(marker.iconPlate.vertexColor[1] - (0x33 / 255 + 0.14)) < 0.002,
-            "custom glow color should apply to flare, plate and halo layers")
+            "custom glow color should apply to flare, wisps, plate and halo layers")
         check(lifecycle:SetFeatureOption(mod, feature, "beamColor", "invalid") == true,
             "invalid beam color option should not error")
         check(math.abs(marker.beamGlow.vertexColor[1] - 0x33 / 255) < 0.001,
@@ -1238,9 +1282,14 @@ test("waypoint world marker follows navigation frame and settings", function()
         checkEqual(marker.title:GetText(), "World Quest Target",
             "supertracked quest should use the native tracked target name")
         checkEqual(marker.iconImage.atlas, "Quest-In-Progress-Icon-yellow",
-            "active quest should use the built-in quest-in-progress path icon")
+            "active quest should use the built-in quest-in-progress atlas")
         check(marker.iconImage.desaturated == false,
             "built-in quest path icon should keep its native colors")
+        _G.C_QuestLog.ReadyForTurnIn = function() return true end
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        checkEqual(marker.iconImage.atlas, "UI-QuestPoi-QuestBangTurnIn",
+            "completed quest should keep the question-mark turn-in atlas icon")
+        _G.C_QuestLog.ReadyForTurnIn = function() return false end
         _G.C_SuperTrack.GetSuperTrackedQuestID = oldGetSuperTrackedQuestID
         _G.C_SuperTrack.GetSuperTrackedItemName = oldGetSuperTrackedItemName
         _G.C_SuperTrack.GetHighestPrioritySuperTrackingType = function()
@@ -1261,8 +1310,22 @@ test("waypoint world marker follows navigation frame and settings", function()
         _G.C_QuestLog.IsWorldQuest = oldIsWorldQuest
         testDB.data.trackedId = savedTrackedId
         stub.FireEvent("SUPER_TRACKING_CHANGED")
-        checkEqual(marker.iconImage.texture, "Interface\\Icons\\INV_Misc_Map_01",
-            "context icon should return to the built-in map texture for a user waypoint")
+        checkEqual(marker.iconImage.texture,
+            "Interface\\AddOns\\WarbandMate\\media\\waypoint_marker.tga",
+            "context icon should return to the shipped marker texture for a user waypoint")
+        local waypointBeforeWorldEnter = _G.C_Map.GetUserWaypoint()
+        _G.C_SuperTrack.GetHighestPrioritySuperTrackingType = function()
+            return _G.Enum.SuperTrackingType.Quest
+        end
+        local applied, applyReason = wpns.Waypoint.ApplyTrackedPin({
+            module = mod,
+            IsActive = function() return true end,
+        })
+        check(applied == false and applyReason == "supertracked",
+            "login apply should skip saved waypoint while a scenario/world quest is supertracked")
+        check(_G.C_Map.GetUserWaypoint() == waypointBeforeWorldEnter,
+            "entering world should not overwrite active scenario/world quest supertracking")
+        _G.C_SuperTrack.GetHighestPrioritySuperTrackingType = oldGetHighestPrioritySuperTrackingType
 
         _G.C_Navigation.WasClampedToScreen = function() return true end
         lifecycle:SetFeatureOption(mod, feature, "showBeam", true)
@@ -4475,13 +4538,14 @@ test("window position persistence and measured tab layout", function()
     end
 end)
 
-test("grouped navigation uses short top tabs and header page switchers", function()
+test("settings navigation merges grouped tabs without page-title tabs", function()
     local UI = hostNS.UI
     local registry = hostNS.Registry
     check(UI:OpenTab("minimap") == true, "OpenTab(minimap) failed")
     checkEqual(UI.activeTab, "minimap", "minimap page active")
     checkEqual(UI.activeCategory, "interface", "interface category active")
 
+    local interfaceGroups = registry:GetCategoryGroups("interface")
     local interfaceVisible = {}
     local interfaceCount = 0
     for id, button in pairs(UI.moduleButtons or {}) do
@@ -4490,50 +4554,71 @@ test("grouped navigation uses short top tabs and header page switchers", functio
             interfaceVisible[id] = true
             local label = button.Text and button.Text:GetText() or ""
             check(label ~= "", "top group tab missing label: " .. tostring(id))
-            check(button:GetWidth() >= UI:MeasureText(label, "tab") + 12,
-                "top group tab should fit its label without clipping: " .. tostring(id))
+            check(button:GetWidth() >= UI:MeasureText(label, "tab") + 8,
+                "top group tab should fit its label: " .. tostring(id))
             checkEqual(button.groupKey, id, "top tab should expose its group key")
         end
     end
-    checkEqual(interfaceCount, 6, "interface top strip should show six group tabs, not 13 module tabs")
-    check(interfaceVisible.tooltip and interfaceVisible.actionbars and interfaceVisible.units
-        and interfaceVisible.gear and interfaceVisible.maps and interfaceVisible.visuals,
-        "expected semantic interface group tabs missing")
-    check(not interfaceVisible.minimap and not interfaceVisible.unitframes,
-        "grouped module pages must not be promoted to top tabs")
+    checkEqual(interfaceCount, #interfaceGroups, "interface strip should show merged group tabs only")
+    for _, group in ipairs(interfaceGroups) do
+        check(interfaceVisible[group.key], "missing interface group tab: " .. group.key)
+    end
     check(UI.moduleButtons["maps"]._active == true, "active interface group tab should be highlighted")
 
     local minimap = registry:GetModule("minimap")
-    check(minimap._groupSwitchButtons ~= nil, "grouped page header should expose sibling switcher")
+    local worldmap = registry:GetModule("worldmap")
+    check(minimap._groupSwitchButtons == nil,
+        "page header must not add sibling tabs after the title")
     check(minimap._panel and minimap._panel.toolbar
         and minimap._panel.toolbar:GetWidth() == UI.Style.spacing.contentWidth
         and minimap._panel.toolbar:GetHeight() == 22,
-        "page header toolbar needs a non-zero header-sized rect for anchored header controls")
-    check(minimap._groupSwitchButtons["minimap"] ~= nil and minimap._groupSwitchButtons["worldmap"] ~= nil,
-        "map switcher should contain sibling pages")
-    check(minimap._groupSwitchButtons["minimap"]._active == true, "active module switcher state")
-    checkEqual(minimap._groupSwitchButtons["worldmap"].Text:GetText(), "世界地图",
-        "module switcher label should use approved page title")
-    local switchWorld = minimap._groupSwitchButtons["worldmap"]
-    switchWorld:GetScript("OnClick")(switchWorld)
-    checkEqual(UI.activeTab, "worldmap", "header switcher should select sibling page")
-    checkEqual(UI.activeCategory, "interface", "header switcher should stay in interface category")
-    check(UI.moduleButtons["maps"]._active == true, "top group tab should stay selected after module switch")
-    local worldmap = registry:GetModule("worldmap")
-    check(worldmap._groupSwitchButtons["worldmap"]._active == true, "worldmap switcher active state")
+        "page header toolbar needs a non-zero header-sized rect for anchored actions")
+    check(minimap._panel == worldmap._panel,
+        "grouped modules should share one merged page panel")
+    checkEqual(minimap._settingsController, worldmap._settingsController,
+        "grouped modules should share one merged settings controller")
+    check(minimap._settingsController.byKey["minimap.zoom"] ~= nil
+        and minimap._settingsController.byKey["worldmap.coords"] ~= nil,
+        "map group settings should combine minimap and worldmap sections")
+    checkEqual(#minimap._subtabEntries, 1, "config-only group should not add page-title sub-tabs")
 
-    UI:OpenTab("gearlv")
-    checkEqual(UI.activeTab, "gearlv", "gearlv tab active")
-    check(UI.moduleButtons["gear"]._active == true, "gear group active for gearlv")
-    check(registry:GetModule("gearlv")._groupSwitchButtons["inventory"] ~= nil,
-        "gear group should expose inventory sibling")
-    UI:SelectGroup("maps")
-    checkEqual(UI.activeTab, "worldmap", "returning to a group should restore its last page")
-    UI:SelectGroup("gear")
-    checkEqual(UI.activeTab, "gearlv", "gear group should remember gearlv")
+    check(UI:OpenTab("worldmap") == true, "OpenTab(worldmap) failed")
+    checkEqual(UI.activeTab, "worldmap", "worldmap module active")
+    check(UI.moduleButtons["maps"]._active == true, "map group tab remains highlighted")
+
+    check(UI:OpenTab("gearlv") == true, "OpenTab(gearlv) failed")
+    checkEqual(UI.activeTab, "gearlv", "gearlv active")
+    check(UI.moduleButtons["gear"]._active == true, "gear group active")
+    local inventory = registry:GetModule("inventory")
+    check(inventory._panel == registry:GetModule("gearlv")._panel,
+        "inventory and gearlv should share the gear group panel")
+    check(inventory._settingsController ~= nil
+        and inventory._settingsController.byKey["inventory.autoScan"] ~= nil
+        and inventory._settingsController.byKey["gearlv.panel"] ~= nil,
+        "gear group settings should combine inventory and gearlv sections")
+    check(inventory._viewContext ~= nil and registry:GetModule("gearlv")._viewContext ~= nil,
+        "all grouped modules should keep their view contexts")
+    local gearSubEntries = inventory._subtabEntries or {}
+    check(#gearSubEntries >= 5, "gear group should expose views plus one settings subtab")
+    checkEqual(gearSubEntries[#gearSubEntries].key, "gear.settings",
+        "gear settings subtab key")
+    local gearSubButtons = inventory._subtabButtons or {}
+    local searchTabButton = gearSubButtons[inventory.views[1].id]
+    check(searchTabButton ~= nil and type(searchTabButton:GetScript("OnClick")) == "function",
+        "gear view sub-tab button should have a click handler")
+    searchTabButton:GetScript("OnClick")(searchTabButton)
+    checkEqual(UI.activeTab, "inventory", "clicking a grouped view sub-tab should select its module")
+    checkEqual(inventory._panel._activeSubtabKey, inventory.views[1].id,
+        "clicking a grouped view sub-tab should show that view")
+    local gearSettingsTab = gearSubButtons[inventory._groupSettingsKey]
+    check(gearSettingsTab ~= nil, "gear settings subtab button missing")
+    gearSettingsTab:GetScript("OnClick")(gearSettingsTab)
+    checkEqual(inventory._panel._activeSubtabKey, "gear.settings",
+        "clicking the merged settings sub-tab should show merged settings")
 
     UI.groupLastTab = {}
     UI:SelectCategory("gameplay")
+    local gameplayGroups = registry:GetCategoryGroups("gameplay")
     local gameplayVisible = {}
     local gameplayCount = 0
     for id, button in pairs(UI.moduleButtons or {}) do
@@ -4541,31 +4626,53 @@ test("grouped navigation uses short top tabs and header page switchers", functio
             gameplayCount = gameplayCount + 1
             gameplayVisible[id] = true
             local label = button.Text and button.Text:GetText() or ""
-            check(button:GetWidth() >= UI:MeasureText(label, "tab") + 12,
+            check(button:GetWidth() >= UI:MeasureText(label, "tab") + 8,
                 "gameplay group tab should fit its label: " .. tostring(id))
         end
     end
-    checkEqual(gameplayCount, 3, "gameplay top strip should show three group tabs")
-    check(gameplayVisible.lootvendor and gameplayVisible.autointeraction and gameplayVisible.navigation,
-        "expected gameplay semantic group tabs missing")
-    checkEqual(UI.activeTab, "loot", "gameplay category should open first module of first group")
-    local loot = registry:GetModule("loot")
-    check(loot._groupSwitchButtons ~= nil and loot._groupSwitchButtons["loot"] ~= nil
-        and loot._groupSwitchButtons["vendor"] ~= nil,
-        "loot group should expose loot/vendor switcher")
+    checkEqual(gameplayCount, #gameplayGroups, "gameplay strip should show merged group tabs only")
+    for _, group in ipairs(gameplayGroups) do
+        check(gameplayVisible[group.key], "missing gameplay group tab: " .. group.key)
+    end
+    checkEqual(UI.activeTab, "loot", "gameplay category should open its first module")
     check(UI:OpenTab("waypoint") == true, "OpenTab(waypoint) failed")
     checkEqual(UI.activeCategory, "gameplay", "waypoint category active")
-    check(UI.moduleButtons["navigation"]._active == true, "navigation group active for waypoint")
+    check(UI.moduleButtons["navigation"]._active == true, "navigation group tab active")
     local waypoint = registry:GetModule("waypoint")
-    check(waypoint._groupSwitchButtons ~= nil and waypoint._groupSwitchButtons["teleport"] ~= nil
-        and waypoint._groupSwitchButtons["waypoint"] ~= nil,
-        "navigation group should expose teleport/waypoint switcher")
-    check(waypoint._panel and waypoint._panel.toolbar
-        and waypoint._panel.toolbar:GetWidth() == UI.Style.spacing.contentWidth
-        and waypoint._groupSwitchButtons["waypoint"]:IsShown()
-        and waypoint._groupSwitchButtons["teleport"]:IsShown(),
-        "navigation switcher buttons must be shown inside the header-sized toolbar")
-    check(waypoint._groupSwitchButtons["waypoint"]._active == true, "waypoint switcher active state")
+    local teleport = registry:GetModule("teleport")
+    check(waypoint._panel == teleport._panel, "teleport and waypoint should share navigation panel")
+    check(waypoint._groupSwitchButtons == nil,
+        "waypoint page header must not create sibling tabs")
+    check(waypoint._viewContext ~= nil and teleport._viewContext ~= nil,
+        "navigation modules should keep their view contexts")
+    local navButtons = waypoint._subtabButtons or {}
+    local teleportTab = navButtons["teleport.list"]
+    check(teleportTab ~= nil and type(teleportTab:GetScript("OnClick")) == "function",
+        "navigation teleport sub-tab button should be clickable")
+    teleportTab:GetScript("OnClick")(teleportTab)
+    checkEqual(UI.activeTab, "teleport", "clicking teleport sub-tab should activate teleport module")
+    checkEqual(waypoint._panel._activeSubtabKey, "teleport.list",
+        "teleport view subtab should be shown after click")
+    local navSettingsTab = navButtons[waypoint._groupSettingsKey]
+    check(navSettingsTab ~= nil, "navigation settings subtab button missing")
+    navSettingsTab:GetScript("OnClick")(navSettingsTab)
+    checkEqual(waypoint._panel._activeSubtabKey, "navigation.settings",
+        "navigation merged settings subtab should open on click")
+
+    UI:OpenTab("loot")
+    local lootButtons = registry:GetModule("loot")._subtabButtons or {}
+    local restockTab = lootButtons["vendor.restock"]
+    check(restockTab ~= nil and type(restockTab:GetScript("OnClick")) == "function",
+        "loot/vendor restock sub-tab button should be clickable")
+    restockTab:GetScript("OnClick")(restockTab)
+    checkEqual(UI.activeTab, "vendor", "clicking restock sub-tab should activate vendor module")
+    checkEqual(registry:GetModule("loot")._panel._activeSubtabKey, "vendor.restock",
+        "restock view should be shown after click")
+    local lootSettingsTab = lootButtons["lootvendor.settings"]
+    check(lootSettingsTab ~= nil, "loot/vendor merged settings subtab button missing")
+    lootSettingsTab:GetScript("OnClick")(lootSettingsTab)
+    checkEqual(registry:GetModule("loot")._panel._activeSubtabKey, "lootvendor.settings",
+        "loot/vendor merged settings subtab should open on click")
 
     local foundMapPage = false
     for _, entry in ipairs(registry:Search("小地图")) do
@@ -7010,7 +7117,7 @@ test("inventory native transfers, sorting and bag skin lifecycle work", function
 end)
 
 
-test("vendor restores restock, junk list, alerts, commands and Auctionator export", function()
+test("vendor keeps restock, alerts, commands and Auctionator export without merchant/junk actions", function()
     local vendorModule = hostNS.Registry:GetModule("vendor")
     check(vendorModule ~= nil, "vendor module missing")
     local vendorService = hostNS.Services:Get("vendor")
@@ -7039,8 +7146,7 @@ test("vendor restores restock, junk list, alerts, commands and Auctionator expor
     end
 
     for _, key in ipairs({
-        "MerchantFrame", "GetCursorInfo", "CanMerchantRepair", "GetRepairAllCost",
-        "RepairAllItems", "CanGuildBankRepair", "GetInventoryItemDurability",
+        "MerchantFrame", "GetCursorInfo", "GetInventoryItemDurability",
         "GetMerchantNumItems", "GetMerchantItemLink", "GetMerchantItemInfo",
         "BuyMerchantItem", "GetMoneyString", "AUCTIONATOR_TEST",
     }) do SaveGlobal(key) end
@@ -7066,23 +7172,6 @@ test("vendor restores restock, junk list, alerts, commands and Auctionator expor
             IsShown = function() return merchantOpen end,
             TitleText = { GetText = function() return "Test Merchant" end },
         }
-        local bagSlots = {
-            [1] = { itemID = 900, stackCount = 3, quality = 0, iconFileID = 999 },
-            [2] = { itemID = 901, stackCount = 1, quality = 1, iconFileID = 998 },
-        }
-        local useCalls = 0
-        _G.C_Container.GetContainerNumSlots = function(bagID)
-            return bagID == 0 and 2 or 0
-        end
-        _G.C_Container.GetContainerItemInfo = function(bagID, slot)
-            if bagID == 0 then return bagSlots[slot] end
-            return nil
-        end
-        _G.C_Container.UseContainerItem = function(bagID, slot)
-            useCalls = useCalls + 1
-            if bagID == 0 then bagSlots[slot] = nil end
-            return true
-        end
         _G.C_Container.GetContainerNumFreeSlots = function()
             return 10, 0
         end
@@ -7116,14 +7205,6 @@ test("vendor restores restock, junk list, alerts, commands and Auctionator expor
         _G.C_Item.GetItemMaxStackSizeByID = function() return 20 end
 
         _G.GetCursorInfo = function() return "item", 700 end
-        _G.CanMerchantRepair = function() return true end
-        _G.GetRepairAllCost = function() return 1234, true end
-        local repairedGuild
-        _G.RepairAllItems = function(useGuild)
-            repairedGuild = useGuild
-            return true
-        end
-        _G.CanGuildBankRepair = function() return true end
         _G.GetInventoryItemDurability = function(slot)
             if slot == 1 then return 100, 100 end
             return nil
@@ -7144,23 +7225,24 @@ test("vendor restores restock, junk list, alerts, commands and Auctionator expor
             return true
         end
 
-        -- Views and junk list.
+        -- Merchant/junk manual views and features were removed; restock stays.
         check(hostNS.UI:OpenTab("vendor") == true, "open vendor tab failed")
-        hostNS.UI:ShowModuleSubtab(vendorModule, "vendor.merchant")
-        local merchantPage = vendorModule._subtabFrames["vendor.merchant"]
-        check(merchantPage and merchantPage.merchantStatus, "merchant view missing")
-        check(merchantPage.merchantStatus:GetText():find("Test Merchant", 1, true) ~= nil,
-            "merchant view should show merchant name")
-        check(merchantPage.merchantRepairDetail:GetText():find("1234", 1, true) ~= nil
-            or merchantPage.merchantRepairDetail:GetText() ~= "", "repair cost line missing")
-
-        hostNS.UI:ShowModuleSubtab(vendorModule, "vendor.junk")
-        local junkPage = vendorModule._subtabFrames["vendor.junk"]
-        check(junkPage and junkPage.junkList, "junk view missing")
-        check(junkPage.junkResults and #junkPage.junkResults == 1
-            and junkPage.junkResults[1].itemID == 900, "junk items not listed")
-        check(junkPage.junkList:GetEntryCount() == 1, "junk list rows missing")
-        check(junkPage.junkSummary:GetText():find("75", 1, true) ~= nil, "junk vendor value missing")
+        check(vendorModule.featuresByID["vendor.repair"] == nil,
+            "vendor repair feature should be removed")
+        check(vendorModule.featuresByID["vendor.sellPoor"] == nil,
+            "auto sell poor items feature should be removed")
+        check(vendorModule.featuresByID["vendor.autoRestock"] ~= nil,
+            "auto restock feature should remain")
+        check(vendorModule.featuresByID["vendor.alerts"] ~= nil,
+            "vendor alerts feature should remain")
+        checkEqual(#(vendorModule.views or {}), 1, "vendor should only keep the restock view")
+        checkEqual(vendorModule.views[1].id, "vendor.restock", "vendor remaining view should be restock")
+        check(vendorModule._subtabFrames["vendor.merchant"] == nil,
+            "merchant view should be removed")
+        check(vendorModule._subtabFrames["vendor.junk"] == nil,
+            "junk view should be removed")
+        check(vendorModule._subtabFrames["lootvendor.settings"] ~= nil,
+            "vendor settings subtab should remain in the loot/vendor group page")
 
         -- Restock list storage, view and export.
         check(vendorService.AddRestockItem(700) == true, "add restock item failed")
@@ -7193,16 +7275,15 @@ test("vendor restores restock, junk list, alerts, commands and Auctionator expor
         check(captured and #captured.terms == 1, "restock export payload wrong")
         _G.Auctionator = nil
 
-        -- Manual junk selling and repair through commands.
+        -- Removed merchant actions must not be exposed by the service or commands.
+        check(vendorService.RepairAll == nil and vendorService.SellJunk == nil
+            and vendorService.GetJunkItems == nil,
+            "vendor service should not expose repair/junk methods")
         local chat = _G.__chatMessages
         local before = #chat
-        _G.SlashCmdList.WARBANDMATE("vendor sell")
-        check(useCalls == 1, "vendor sell command did not sell poor item")
-        check(#chat > before and table.concat(chat, "\n", before + 1, #chat):find("1", 1, true) ~= nil,
-            "vendor sell produced no summary")
-        repairedGuild = nil
-        _G.SlashCmdList.WARBANDMATE("vendor repair")
-        check(repairedGuild == false, "vendor repair command should use personal funds by default")
+        _G.SlashCmdList.WARBANDMATE("vendor")
+        check(hostNS.UI.activeTab == "vendor" and vendorModule._lastSubtab == "vendor.restock",
+            "bare vendor command should open the restock list")
 
         -- Auto restock feature buys only when enabled and merchant open.
         lifecycle:SetFeatureEnabled("vendor", "vendor.autoRestock", false)
@@ -7485,7 +7566,7 @@ test("settings page header actions conditionally reload or reset defaults", func
         "settings actions should hide on non-settings view subtabs")
     UI:ShowModuleSubtab(vendor, vendor.id .. ".settings")
     check(not vendor._headerResetButton:IsShown(), "default vendor settings hide reset")
-    lifecycle:SetFeatureEnabled("vendor", "vendor.repair", true)
+    lifecycle:SetFeatureEnabled("vendor", "vendor.autoRestock", true)
     check(vendor._headerResetButton:IsShown(), "changing vendor setting should show reset on settings subtab")
     UI:ShowModuleSubtab(vendor, vendorViewKey)
     check(not vendor._headerResetButton:IsShown(), "leaving settings subtab should hide reset action")

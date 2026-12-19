@@ -1714,26 +1714,22 @@ function UI:CreateWorldMarker(parent, opts)
     local BEAM_CORE_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_core.tga"
     local FLARE_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_flare.tga"
     local PLATE_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_plate.tga"
-    local GLOW_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_glow.tga"
-    local DEFAULT_CONTEXT_TEXTURE = "Interface\\Icons\\INV_Misc_Map_01"
+    local DEFAULT_CONTEXT_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_marker.tga"
     local DEFAULT_ICON_SIZE = 20
     local color = self:GetColor("waypoint")
     local surface = self:GetColor("surfacePanel")
-    local BEAM_GLOW_WIDTH = 160
-    local BEAM_OUTER_WIDTH = 96
-    local BEAM_CORE_WIDTH = 40
-    local BEAM_GLOW_ALPHA = 0.22
-    local BEAM_OUTER_ALPHA = 0.26
-    local BEAM_CORE_ALPHA = 0.36
-    local BEAM_FLARE_WIDTH = 104
-    local BEAM_FLARE_HEIGHT = 56
+    local BEAM_GLOW_WIDTH = 128
+    local BEAM_OUTER_WIDTH = 80
+    local BEAM_CORE_WIDTH = 30
+    local BEAM_GLOW_ALPHA = 0.36
+    local BEAM_OUTER_ALPHA = 0.30
+    local BEAM_CORE_ALPHA = 0.18
+    local BEAM_FLARE_WIDTH = 78
+    local BEAM_FLARE_HEIGHT = 36
     local BEAM_FLARE_OFFSET = 21
-    local BEAM_FLARE_ALPHA = 0.26
+    local BEAM_FLARE_ALPHA = 0.07
     local function LightenColor(r, g, b, amount)
         return math.min(1, r + amount), math.min(1, g + amount), math.min(1, b + amount)
-    end
-    local function MixWithWhite(r, g, b, amount)
-        return r + (1 - r) * amount, g + (1 - g) * amount, b + (1 - b) * amount
     end
     local function ParseBeamColor(value)
         if type(value) == "table" then
@@ -1806,10 +1802,6 @@ function UI:CreateWorldMarker(parent, opts)
             pcall(texture.SetBlendMode, texture, blendMode)
         end
     end
-    local function StyleSoftGlow(texture, r, g, b, a, blendMode)
-        StyleGlowTexture(texture, GLOW_TEXTURE, r, g, b, a, blendMode)
-    end
-
     local frame = CreateFrame("Frame", opts.name, parent)
     frame:SetSize(WAYPOINT_SIZE, WAYPOINT_SIZE)
     if frame.SetFrameStrata then
@@ -1882,19 +1874,21 @@ function UI:CreateWorldMarker(parent, opts)
     local beamFX = CreateFrame("Frame", nil, beam)
     beamFX:SetAllPoints(beam)
     SetLevel(beamFX, baseLevel + 2)
-    local sparkR, sparkG, sparkB = MixWithWhite(color[1], color[2], color[3], 0.55)
+    -- Soft wide warm wisps (flare texture, not the bright center glow) that
+    -- travel inside the visible part of the pillar and fade to zero at both
+    -- ends so they blend into the beam instead of reading as white orbs.
     local beamPulse = beamFX:CreateTexture(nil, "ARTWORK")
-    beamPulse:SetSize(24, 24)
+    beamPulse:SetSize(32, 32)
     if beamPulse.SetPoint then
-        pcall(beamPulse.SetPoint, beamPulse, "CENTER", beamFX, "BOTTOM", 0, 8)
+        pcall(beamPulse.SetPoint, beamPulse, "CENTER", beamFX, "BOTTOM", 0, 12)
     end
-    StyleSoftGlow(beamPulse, coreColor[1], coreColor[2], coreColor[3], 1.0, "ADD")
+    StyleGlowTexture(beamPulse, FLARE_TEXTURE, color[1], color[2], color[3], 0.14, "ADD")
     local beamSpark = beamFX:CreateTexture(nil, "ARTWORK")
-    beamSpark:SetSize(12, 12)
+    beamSpark:SetSize(18, 18)
     if beamSpark.SetPoint then
-        pcall(beamSpark.SetPoint, beamSpark, "CENTER", beamFX, "BOTTOM", 0, -8)
+        pcall(beamSpark.SetPoint, beamSpark, "CENTER", beamFX, "BOTTOM", 0, 8)
     end
-    StyleSoftGlow(beamSpark, sparkR, sparkG, sparkB, 0.82, "ADD")
+    StyleGlowTexture(beamSpark, FLARE_TEXTURE, color[1], color[2], color[3], 0.09, "ADD")
 
     -- Self-drawn context icon: elliptical flare halo + compact dark diamond
     -- with a beveled additive plate rim + native-sized built-in atlas icon.
@@ -1903,11 +1897,13 @@ function UI:CreateWorldMarker(parent, opts)
     SetLevel(icon, baseLevel + 5)
     local iconGlowLayers = {}
     local glowSpecs = {
-        { size = 88, alpha = 0.18 },
-        { size = 64, alpha = 0.23 },
+        { size = 52, alpha = 0.03 },
+        { size = 34, alpha = 0.04 },
     }
     for _, spec in ipairs(glowSpecs) do
-        local layer = icon:CreateTexture(nil, "ARTWORK")
+        -- BACKGROUND draw layer guarantees the additive halo stays behind the
+        -- opaque dark diamond fill instead of washing it out.
+        local layer = icon:CreateTexture(nil, "BACKGROUND")
         layer:SetSize(spec.size, spec.size)
         layer:SetPoint("CENTER", icon, "CENTER", 0, 0)
         StyleGlowTexture(layer, FLARE_TEXTURE,
@@ -1938,10 +1934,10 @@ function UI:CreateWorldMarker(parent, opts)
     end
     local iconFill = iconBackground
     local iconPlate = icon:CreateTexture(nil, "ARTWORK")
-    iconPlate:SetSize(34, 34)
+    iconPlate:SetSize(40, 40)
     iconPlate:SetPoint("CENTER", icon, "CENTER", 0, 0)
     StyleGlowTexture(iconPlate, PLATE_TEXTURE,
-        coreColor[1], coreColor[2], coreColor[3], 0.62, "ADD")
+        coreColor[1], coreColor[2], coreColor[3], 0.32, "ADD")
     local iconImage = icon:CreateTexture(nil, "OVERLAY")
     iconImage:SetSize(DEFAULT_ICON_SIZE, DEFAULT_ICON_SIZE)
     iconImage:SetPoint("CENTER", icon, "CENTER", 0, 0)
@@ -2134,46 +2130,55 @@ function UI:CreateWorldMarker(parent, opts)
             pcall(beamPulse.ClearAllPoints, beamPulse)
         end
         if beamPulse.SetPoint then
-            pcall(beamPulse.SetPoint, beamPulse, "CENTER", beamFX, "BOTTOM", 0, 8)
+            pcall(beamPulse.SetPoint, beamPulse, "CENTER", beamFX, "BOTTOM", 0, 12)
         end
         if beamSpark.ClearAllPoints then
             pcall(beamSpark.ClearAllPoints, beamSpark)
         end
         if beamSpark.SetPoint then
-            pcall(beamSpark.SetPoint, beamSpark, "CENTER", beamFX, "BOTTOM", 0, -8)
+            pcall(beamSpark.SetPoint, beamSpark, "CENTER", beamFX, "BOTTOM", 0, 8)
         end
     end
     local function UpdateMotion(elapsed)
         motionTime = motionTime + elapsed
         if frame.beamVisible then
-            local function UpdatePulse(texture, phase)
+            local beamColor = frame.beamColor or color
+            local br, bg, bb = beamColor[1], beamColor[2], beamColor[3]
+            local cr, cg, cb = LightenColor(br, bg, bb, 0.14)
+            -- Modulate vertex alpha directly: Texture:SetAlpha overrides the
+            -- tint alpha in the client and made the wisps/halos far brighter
+            -- than their configured values.
+            local function UpdatePulse(texture, phase, baseAlpha)
                 local p = phase % 1
-                local y = 8 + p * 496
+                local y = 12 + p * 360
                 if texture.ClearAllPoints then
                     pcall(texture.ClearAllPoints, texture)
                 end
                 if texture.SetPoint then
                     pcall(texture.SetPoint, texture, "CENTER", beamFX, "BOTTOM", 0, y)
                 end
-                if texture.SetAlpha then
-                    local fade = math.max(0.10, math.sin(math.pi * p))
-                    pcall(texture.SetAlpha, texture, math.min(1, fade * 1.15))
+                if texture.SetVertexColor then
+                    local fade = math.max(0.0, math.sin(math.pi * p)) ^ 1.6
+                    pcall(texture.SetVertexColor, texture, br, bg, bb, baseAlpha * fade)
                 end
             end
-            local phase = motionTime / 2.8
-            UpdatePulse(beamPulse, phase)
+            local phase = motionTime / 4.2
+            UpdatePulse(beamPulse, phase, 0.14)
             local sparkPhase = phase - 0.045
             if sparkPhase < 0 then
                 sparkPhase = sparkPhase + 1
             end
-            UpdatePulse(beamSpark, sparkPhase)
-            if beamFlare and beamFlare.SetAlpha then
-                pcall(beamFlare.SetAlpha, beamFlare, 0.88 + 0.12 * math.sin(motionTime * 2.6 + 1.1))
+            UpdatePulse(beamSpark, sparkPhase, 0.09)
+            if beamFlare and beamFlare.SetVertexColor then
+                local pulse = 0.88 + 0.12 * math.sin(motionTime * 2.6 + 1.1)
+                pcall(beamFlare.SetVertexColor, beamFlare, br, bg, bb, BEAM_FLARE_ALPHA * pulse)
             end
             for index, layer in ipairs(iconGlowLayers) do
-                if layer.SetAlpha then
-                    pcall(layer.SetAlpha, layer,
-                        0.88 + 0.12 * math.sin(motionTime * 2.0 + 0.5 + index * 0.4))
+                local spec = glowSpecs[index]
+                if layer.SetVertexColor then
+                    local pulse = 0.88 + 0.12 * math.sin(motionTime * 2.0 + 0.5 + index * 0.4)
+                    pcall(layer.SetVertexColor, layer, cr, cg, cb,
+                        (spec and spec.alpha or 0.03) * pulse)
                 end
             end
         end
@@ -2217,9 +2222,14 @@ function UI:CreateWorldMarker(parent, opts)
         spec = spec or {}
         local kind = spec.kind == "texture" and "texture" or "atlas"
         local path = type(spec.path) == "string" and spec.path ~= "" and spec.path or DEFAULT_CONTEXT_TEXTURE
-        if kind == "atlas" and type(C_Texture) == "table" and type(C_Texture.GetAtlasInfo) == "function" then
+        local atlasInfo = nil
+        if kind == "atlas" and type(C_Texture) == "table"
+            and type(C_Texture.GetAtlasInfo) == "function" then
             local ok, info = pcall(C_Texture.GetAtlasInfo, path)
-            if ok and info == nil then
+            if ok and type(info) == "table" and tonumber(info.width) and tonumber(info.height)
+                and tonumber(info.width) > 0 and tonumber(info.height) > 0 then
+                atlasInfo = info
+            else
                 kind = "texture"
                 path = DEFAULT_CONTEXT_TEXTURE
             end
@@ -2238,14 +2248,10 @@ function UI:CreateWorldMarker(parent, opts)
                 if texture.SetAtlas then
                     pcall(texture.SetAtlas, texture, path, true)
                 end
-                if type(C_Texture) == "table" and type(C_Texture.GetAtlasInfo) == "function" then
-                    local ok, info = pcall(C_Texture.GetAtlasInfo, path)
-                    if ok and type(info) == "table" then
-                        local atlasWidth, atlasHeight = tonumber(info.width), tonumber(info.height)
-                        if atlasWidth and atlasHeight and atlasWidth > 0 and atlasHeight > 0 then
-                            width, height = atlasWidth, atlasHeight
-                        end
-                    end
+                local atlasWidth, atlasHeight = tonumber(atlasInfo and atlasInfo.width),
+                    tonumber(atlasInfo and atlasInfo.height)
+                if atlasWidth and atlasHeight and atlasWidth > 0 and atlasHeight > 0 then
+                    width, height = atlasWidth, atlasHeight
                 end
             elseif texture.SetTexture then
                 pcall(texture.SetTexture, texture, path)
@@ -2272,18 +2278,17 @@ function UI:CreateWorldMarker(parent, opts)
             return self
         end
         local cr, cg, cb = LightenColor(r, g, b, 0.14)
-        local sr, sg, sb = MixWithWhite(r, g, b, 0.55)
         TintTexture(self.beamGlow, r, g, b, BEAM_GLOW_ALPHA)
         TintTexture(self.beamOuter, r, g, b, BEAM_OUTER_ALPHA)
         TintTexture(self.beamCore, cr, cg, cb, BEAM_CORE_ALPHA)
         TintTexture(self.beamFlare, r, g, b, BEAM_FLARE_ALPHA)
-        TintTexture(self.beamPulse, cr, cg, cb, 1.0)
-        TintTexture(self.beamSpark, sr, sg, sb, 0.82)
+        TintTexture(self.beamPulse, r, g, b, 0.14)
+        TintTexture(self.beamSpark, r, g, b, 0.09)
         for index, layer in ipairs(self.iconGlowLayers or {}) do
             local spec = glowSpecs[index]
-            TintTexture(layer, cr, cg, cb, spec and spec.alpha or 0.18)
+            TintTexture(layer, cr, cg, cb, spec and spec.alpha or 0.03)
         end
-        TintTexture(self.iconPlate, cr, cg, cb, 0.62)
+        TintTexture(self.iconPlate, cr, cg, cb, 0.32)
         self.beamColor = { r, g, b }
         return self
     end
@@ -6477,24 +6482,22 @@ function UI:AddPageHeader(parent, opts)
         y = 0,
     })
     parent.titleText = title
-    local reserved = (opts.toolbarWidth or 0) + 12
+    local headerWidth = opts.width or self.Style.spacing.contentWidth
     if opts.description and opts.description ~= "" then
         local desc = self:CreateLabel(parent, {
             kind = "secondary",
             text = opts.description,
             x = 0,
             y = -26,
-            width = math.max(150, (opts.width or self.Style.spacing.contentWidth) - reserved),
+            width = math.max(150, headerWidth),
         })
         self:StyleText(desc, "muted")
         parent.descriptionText = desc
     end
-    local headerWidth = opts.width or self.Style.spacing.contentWidth
     local toolbar = CreateFrame("Frame", nil, parent)
     toolbar:SetPoint("TOPRIGHT", parent, "TOPLEFT", headerWidth, 3)
-    -- Keep a real header-sized rect: a single-anchor frame left at width 0
-    -- does not render its right-anchored toolbar controls reliably, which
-    -- hid grouped page switchers and header actions in the live client.
+    -- Keep a real header-sized rect so right-anchored header actions
+    -- (reset/reload buttons) render reliably in the live client.
     toolbar:SetSize(headerWidth, opts.toolbarHeight or 22)
     toolbar.controls = {}
     parent.toolbar = toolbar

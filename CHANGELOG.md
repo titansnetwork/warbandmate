@@ -1,6 +1,253 @@
 # Changelog
 
-## Unreleased - 2026-12-19
+## Unreleased - 2026-12-20
+
+### Fix unclickable sub-tabs in merged settings groups
+
+- **Reported issue**: after merging tabs into groups, some tab clicks had no
+  effect.
+- **Root cause**: the merged group's sub-tab callback called nonexistent
+  `UI:GetModule(UI.activeTab)` instead of `ns.Registry:GetModule(...)`, so
+  clicking any sub-tab inside merged groups (gear views/settings,
+  teleport/waypoint views/settings, loot/vendor views/settings) raised an
+  error before showing the page.
+- **Fix**: resolve the active module through `ns.Registry:GetModule`; added
+  regression tests that actually click grouped sub-tab buttons for gear,
+  navigation and loot/vendor and assert active module + shown subtab.
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 8 -Full`
+  (SavedVariables 2026-12-20 00:11:49) showed no Lua errors, `blocked` or
+  `forbidden` entries.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261220-001426.zip`); use `/reload` in game.
+
+### Merge Interface/Gameplay tabs into simplified official-style groups
+
+- **Reported issue**: Interface and Gameplay had too many scattered top tabs;
+  many pages contained only 3-4 settings yet occupied a whole page. Tabs should
+  follow official-style classification with simplified names and grouped
+  settings inside one tab, without bringing back page-title sibling tabs.
+- **Grouped navigation**: Interface now has 6 simplified tabs (提示信息 /
+  动作条 / 单位与姓名板 / 背包与物品 / 地图 / 画面与界面) and Gameplay has 3
+  (拾取与商人 / 自动交互 / 导航); sparse categories still use one tab per
+  module. Page headers keep only title, description and reset/reload actions.
+- **Merged settings pages**: `Settings:RenderModules` combines config-only
+  module settings into one scroll with module section headers and existing
+  feature-group headers (no per-module sub-tabs). Groups with views (背包与物品,
+  拾取与商人, 导航) merge their views into the group page's normal sub-tab bar
+  plus one merged `设置` sub-tab. Group reset resets all member modules.
+- **Compatibility**: module ids, `/wm <id>` commands, storage slices, view
+  modules, search deep links and settings highlighting remain per module;
+  `UI:OpenTab(moduleId)` opens its group page and appropriate view/settings
+  sub-tab, `UI:OpenSettings(moduleId)` highlights the module's controls.
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 6 -Full`
+  (SavedVariables 2026-12-19 23:45:51) showed no Lua errors, `blocked` or
+  `forbidden` entries.
+- **Docs/tests**: updated `UI_STANDARD.md`, `CONTRACT.md`, `TERMINOLOGY.md`,
+  `ARCHITECTURE.md`; tests verify group tabs, label fit, shared panels/settings
+  controllers, merged control indices, view contexts and no header tabs.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-235903.zip`); use `/reload` in game.
+
+### Trim Vendor module to automation, restock list and settings
+
+- **Reported request**: Loot & Vendor should be automation-focused; remove the
+  manual Merchant function (repair gear, sell gray items), remove the Junk
+  Items feature/view; keep Restock List, Vendor settings, Recent Loot and Loot
+  settings.
+- **Vendor cleanup**: removed views `vendor.merchant` and `vendor.junk`,
+  features `vendor.repair` and `vendor.sellPoor`, manual repair/sell service
+  methods (`RepairAll`, `SellJunk`, `GetJunkCount`, `GetJunkItems`) and their
+  commands/helpers. Vendor now exposes only the `补货清单` view plus automatic
+  `设置` subtab; `vendor.autoRestock` and `vendor.alerts` settings remain.
+  `/wm vendor` now opens the restock list; `/wm vendor restock ...` unchanged.
+  Loot module (recent loot + settings) is unchanged.
+- **Docs/tests**: updated `ARCHITECTURE.md`; tests now assert removed
+  features/views/service methods are gone while restock, auto-restock, alerts,
+  Auctionator export and loot views/settings still work.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-234524.zip`); use `/reload` in game.
+
+### Flatten settings navigation: one top tab per module, no page-title tabs
+
+- **Reported issue**: sibling page tabs/switchers added after the page title
+  (`小地图 | 世界地图`, `传送 | 路径点`) felt unfriendly; settings pages should
+  be organized directly.
+- **Navigation cleanup**: every module now gets one top tab in its category
+  (including dense `interface` / `gameplay` categories); removed semantic
+  page-group bundling (`CATEGORY_GROUPS`), the page-header sibling switcher
+  buttons, group memory and `SelectGroup`. Page headers keep only title,
+  description and right-side reset/reload actions.
+- **Docs/tests**: updated `UI_STANDARD.md`, `CONTRACT.md`, `TERMINOLOGY.md`,
+  `ARCHITECTURE.md` and `WOW_API_NOTES.md` (`WOW-045`); tests verify flat
+  module tabs, label fit, no `_groupSwitchButtons`, direct tab switching and
+  flat search paths.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-234300.zip`); use `/reload` in game.
+
+### Brighten beam and restore quest atlas icons
+
+- **Reported issue**: beam should be a bit brighter; user clarified that the
+  yellow question mark is the completed-quest icon and must not be changed.
+- **Beam**: raised layer alphas to 0.36/0.30/0.18 (128/80/30 px), keeping the
+  corrected top-alpha-0 texture and vertex-alpha pulses.
+- **Icons (`WOW-058`)**: reverted the forced marker-pin override; valid atlas
+  icons render via `SetAtlas` again (including
+  `UI-QuestPoi-QuestBangTurnIn` question mark for completed quests,
+  `Quest-In-Progress-Icon-yellow`, `Navigation-Tombstone-Icon`, world quests
+  and vignettes). Only an invalid/missing atlas (GetAtlasInfo fails or returns
+  non-table / non-positive size) falls back to the shipped marker texture.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass; updated `docs/v2/COMPONENTS.md` and
+  `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-233452.zip`); use `/reload` in game.
+
+### Fix pulse alpha override and vignette question-mark icon fallback
+
+- **Why the last tuning didn't change the picture (`WOW-055`)**: `OnUpdate`
+  called `Texture:SetAlpha(0.88..1.0)` on the flare, halos, wisps and sparks,
+  which overrides their `SetVertexColor` alpha in the client; all configured
+  low alphas were ignored and those layers stayed near full opacity. Pulses
+  now modulate `SetVertexColor(r,g,b, baseAlpha * fade)` directly and never
+  call `SetAlpha`. Beam lowered to 128/80/30 px @ 0.26/0.22/0.13, wisps to
+  32/18 px @ 0.14/0.09; flare/halo/plate values stay at the toned-down budget.
+- **Question-mark center icon (`WOW-056`)**: `vignetteID == 0` was treated as
+  a real vignette and `VignetteKill` atlas / failed `GetAtlasInfo` calls could
+  render `?`; now vignette only when `>0` and uses the shipped
+  `waypoint_marker.tga`, and atlas validation requires a table with positive
+  width/height or falls back to the shipped marker texture.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass; updated `docs/v2/COMPONENTS.md` and
+  `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-230843.zip`); use `/reload` in game.
+
+### Tone down beam, moving wisps and diamond glow spread
+
+- **Reported issues**: beam became too solid/bright on bright backgrounds,
+  the moving wisps were too opaque (large bright blob), and the diamond glow
+  spread too far / was too strong.
+- **Fixes (`WOW-054`)**: beam layers lowered to 128/80/30 px
+  @ 0.32/0.27/0.16 and base flare to 78x36 @ 0.07; moving wisps reduced to
+  32/18 px @ 0.08/0.05; `waypoint_plate.tga` regenerated with a shorter outer
+  bloom (rim sigma 0.024, outer sigma 0.04, outer alpha 26) and shown at 0.32;
+  diamond halos shortened/faded to 52/34 px @ 0.03/0.04.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass; updated `docs/v2/COMPONENTS.md` and
+  `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-224213.zip`); use `/reload` in game.
+
+### Blend moving light points into the waypoint beam
+
+- **Reported issue**: moving light points read as two detached bright white
+  orbs above the beam instead of being integrated with the pillar.
+- **Fix (`WOW-053`)**: swapped the hard-centered `waypoint_glow.tga` dots for
+  wide soft `waypoint_flare.tga` warm wisps tinted with the beam color
+  (40/24 px @ 0.18/0.12, no white core); travel is limited to the visible
+  pillar section (`12..372 px`) over 4.2 s with a `sin^1.6` fade to 0 at both
+  ends. Beam, flare, diamond, icon and footer remain unchanged.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass; updated `docs/v2/COMPONENTS.md` and
+  `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-222211.zip`); use `/reload` in game.
+
+### Strengthen waypoint beam visibility
+
+- **Reported issue**: after restoring the marker icon and moving light dots,
+  the user reported everything else was fine but the beam was still too faint.
+- **Beam (`WOW-052`)**: regenerated `waypoint_beam.tga`/`waypoint_core.tga`
+  with a gentler vertical falloff (`t^1.15`/`t^1.25`, still alpha 0 at top and
+  brightest at bottom); beam layers strengthened to 132/84/32 px
+  @ 0.44/0.38/0.24. Flare, diamond, marker icon, moving dots and footer
+  unchanged.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass; updated `docs/v2/COMPONENTS.md` and
+  `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-220649.zip`); use `/reload` in game.
+
+### Restore waypoint marker icon and moving light points, strengthen beam
+
+- **Reported issues**: latest screenshot showed the diamond marker with no
+  center icon, no moving light points, and a beam that was too weak; diamond
+  rim/footer were fine.
+- **Icon (`WOW-051`)**: `iconImage` had been moved to the `HIGHLIGHT` texture
+  layer, which did not render on this plain marker frame; moved it back to the
+  last-created `OVERLAY` layer so the shipped `waypoint_marker.tga` / context
+  atlas draws above the dark diamond.
+- **Moving dots + beam**: restored `beamFX`/`beamPulse` (22 px @ 0.60) and
+  `beamSpark` (11 px @ 0.42) using `waypoint_glow.tga` with upward motion and
+  beam color tinting; strengthened the corrected soft beam to
+  124/76/30 px @ 0.30/0.26/0.16 while retaining top alpha 0 orientation.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass; updated `docs/v2/COMPONENTS.md` and
+  `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-215245.zip`); use `/reload` in game.
+
+### Soften waypoint beam and preserve active scenario-task tracking on login
+
+- **Reported issues**: first screenshot showed a hard thin vertical line with
+  two isolated bright orbs; the follow-up screenshot showed a wide pink-white
+  curtain with a hard rectangular top edge (`WOW-050`). The TGA generator used
+  the wrong vertical orientation for bottom-up TGAs, putting bright alpha at
+  the top edge, and the widened layers were too strong on bright backgrounds.
+  Map scenario tasks could also lose tracking because entering the world
+  applied the saved waypoint over the active supertracked scenario task.
+- **Beam (`WOW-048`, `WOW-050`)**: fixed bottom-up TGA generation so
+  `waypoint_beam.tga`/`waypoint_core.tga` have alpha 0 on the top row and
+  brightest at the bottom; layers now use 110/68/24 px @ 0.18/0.16/0.08, base
+  flare 90x42 @ 0.10, icon halos 64/40 px @ 0.05/0.06 and plate @ 0.42.
+  Removed `beamFX`, `beamPulse` and `beamSpark` orb layers (and tint/update
+  code) so the beam is a clean soft column; `OnUpdate` still pulses flare/halo.
+- **Scenario tracking (`WOW-049`)**: `ApplyTrackedPin` now checks priority
+  supertracking type, supertracked quest ID and `GetSuperTrackedContent`; if
+  a scenario task / world quest / map pin is active it skips setting the saved
+  waypoint (`false, "supertracked"`) so `PLAYER_ENTERING_WORLD` cannot replace
+  the user's map tracking.
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  (SavedVariables 2026-12-19 21:24:28) showed no Lua errors, `blocked` or
+  `forbidden` entries.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass; updated `docs/v2/COMPONENTS.md` and
+  `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-214747.zip`); use `/reload` in game.
+
+### Keep waypoint diamond readable at long range and replace missing icon fallback
+
+- **Reported issue**: at 4413 yd the marker base rendered as a saturated white
+  bloom that completely hid the diamond, with a `?` icon in the center.
+- **Glow budget**: beam layers lowered to 160/96/40 px @ 0.16/0.20/0.28,
+  base bloom to 96x46 @ 0.16 at the `+21` anchor, moving dots to
+  0.55/0.40, and icon halos to 76/52 px @ 0.10/0.12.
+- **Diamond visibility (`WOW-047`)**: icon halos moved to the `BACKGROUND`
+  draw layer so the opaque dark diamond fill always renders above them;
+  regenerated `waypoint_plate.tga` with alpha 0 across the interior and all
+  edges (beveled rim only) and display it at 40 px @ 0.50 on the `OVERLAY`
+  layer; icon image moved to `HIGHLIGHT`.
+- **Default icon**: added shipped 64x64 `media/waypoint_marker.tga` (map pin)
+  and use it as the default context icon and invalid-atlas fallback instead
+  of an external icon path that could render as a question mark.
+- **Runtime log check**: `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  (SavedVariables 2026-12-19 20:18:05) showed no Lua errors, `blocked` or
+  `forbidden` entries.
+- **Verification**: `python scripts\check_v2.py` and `lua tests\v2\run.lua`
+  (67/67) pass, with regression assertions for plate transparency/rim, icon
+  draw layers, shipped default texture and new glow sizes/alphas. Updated
+  `docs/v2/COMPONENTS.md` and `docs/v2/WOW_API_NOTES.md`.
+- **Deployment**: deployed via `tools\deploy.ps1` (backup
+  `backups\AddOns-20261219-202210.zip`); use `/reload` in game.
 
 ### Widen waypoint beam and fix diamond halo size/position
 

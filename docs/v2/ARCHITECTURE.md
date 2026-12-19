@@ -58,14 +58,14 @@ part of a v2 build.
   module manifests automatically register `/wm <module-id>` plus extra
   `commands` entries. `HandleSlash` resolves aliases and calls handlers safely.
 - **Registry**: stores modules in definition order, normalizes defaults,
-  optional manifest `group` keys and category group lookups
-  (`GetCategoryGroups` / `GetCategoryGroup` / `GetModuleGroup`; modules without
-  a matching group definition fall back to their own one-page group), rejects
-  duplicate module/feature ids, computes `configOnly` / `hasSettings`,
-  builds per-module control lists from custom `controls` and generated
-  `feature`/`option` controls, prepares settings storage (`Prepare`) and builds
-  a searchable index (`Search`, with grouped page paths such as
-  `界面 › 地图 › 小地图`).
+  resolves optional manifest `group` keys to simplified page groups
+  (`GetCategoryGroups` / `GetCategoryGroup` / `GetModuleGroup`; sparse
+  categories fall back to one group per module), rejects duplicate
+  module/feature ids, computes `configOnly` / `hasSettings`, builds per-module
+  control lists from custom `controls` and generated `feature`/`option`
+  controls, prepares settings storage (`Prepare`) and builds a searchable
+  index (`Search`, with grouped page paths such as `界面 › 地图` and control
+  paths `界面 › 地图 › 小地图 › 设置项`).
 - **Lifecycle**: creates per-feature contexts (`CreateContext`) and enables /
   disables modules and features. `ctx` provides event registration, timers,
   `HookGlobal`, `HookScript`, cleanup callbacks, option access, DB/settings,
@@ -126,12 +126,16 @@ part of a v2 build.
   the host-owned `CreateLevelingBar` floating XP panel) and data resolvers.
 - `UI/Window.lua` owns the single `WarbandMateFrame` window:
   - bottom category strip (from `ns.CATEGORY_ORDER`),
-  - top page-group strip for the active category: dense `interface`/`gameplay`
-    categories show semantic groups (6 interface, 3 gameplay) instead of every
-    tiny config module; ungrouped categories fall back to one tab per module,
-  - fixed-height content viewport; each module panel has a page header (with a
-    compact sibling-page switcher in its toolbar when its group has multiple
-    modules) and a sub-tab bar when it has multiple views/settings.
+  - top group tab strip for the active category: 6 simplified `interface`
+    groups (提示信息/动作条/单位与姓名板/背包与物品/地图/画面与界面) and 3
+    `gameplay` groups (拾取与商人/自动交互/导航); sparse categories keep one
+    tab per module, with no page-header sibling tabs/switchers,
+  - fixed-height content viewport; grouped tabs share one page: config-only
+    settings are merged into one scroll with module/feature section headers
+    (`Settings:RenderModules`), while grouped views share the normal sub-tab
+    bar with one merged `设置` sub-tab. Page headers hold title, description
+    and right-side reset/reload actions only; grouped reset resets every
+    module in the group.
 - `BuildModulePanel` creates:
   - one sub-tab per manifest `view` (`kind = "view"`, calls `view.create`
     with a view context), and
@@ -223,9 +227,12 @@ part of a v2 build.
   summaries, account-wide currency aggregation, structured search filters,
   price-backed shopping estimates, Auctionator list export, native container
   transfer/sort actions and the opt-in simplified native bag skin.
-- The host `vendor` module restores auto restock (opt-in), junk list view,
-  durability/bag-space alerts (opt-in), restock-list Auctionator export and
-  `/wm vendor` subcommands; auto repair/junk selling remain opt-in defaults.
+- The host `vendor` module focuses on automation: restock list view and
+  Auctionator export, auto restock (opt-in), and durability/bag-space alerts
+  (opt-in) plus `/wm vendor restock ...` commands. Manual merchant actions
+  (repair, selling poor/gray items) and the junk view/feature were removed;
+  the module keeps its restock view and automatic settings subtab. Loot keeps
+  its recent-loot view and settings subtab.
 - Existing v2 contracts are preserved: manifest features/options use stable IDs,
   all new UI uses host components, all reads are guarded against secret values,
   and no third-party add-on is required for any feature.

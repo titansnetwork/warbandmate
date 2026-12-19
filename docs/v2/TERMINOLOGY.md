@@ -8,7 +8,7 @@ user-visible text.
 | Concept | Term (en / zh) | Meaning |
 |---|---|---|
 | Navigation group | category / 分类 | One of the categories below; drives bottom category strip and manifest `category`. |
-| Page group | group / 页面分组 | Optional manifest `group` key that bundles related module pages under one shared top tab in dense categories; the active module is selected by the page-header sibling switcher. |
+| Page group | group / 页面分组 | Optional manifest `group` key merging related module pages under one simplified top tab; grouped config-only settings render as grouped sections in one page, and page headers never add sibling tabs. |
 | Module page | page / module / 页面、模块 | A `DefineModule` manifest entry with an id used by `/wm <id>`. |
 | View sub-tab | view / 视图子页 | A manifest `views[]` entry with its own `create` (and optional `refresh`) rendered inside the module page. |
 | Settings sub-tab | settings / 设置 | Automatic last sub-tab rendered by `Settings/Renderer.lua` when `hasSettings` is true. |
@@ -37,28 +37,30 @@ fallback; manifest authors must use the keys above.
 
 ## Page groups
 
-The bottom categories stay broad and official-aligned. Dense categories
-(`interface`, `gameplay`) keep the top strip readable by bundling related
-module pages into semantic groups:
+The bottom categories stay broad and official-aligned. Dense `interface` and
+`gameplay` categories merge similar small modules under simplified official
+group tabs so there are not a dozen tiny pages:
 
-- each group is one top tab (short label, single row);
-- multi-module groups show a compact tab-style sibling switcher in the active
-  module's page header;
+- each group is one top tab/page; page headers never add sibling tabs or
+  switchers after the title;
+- config-only grouped modules merge their settings into one scroll, grouped by
+  module title and their feature `group` section headers;
+- grouped modules with views expose all their views as the page's sub-tabs
+  plus one merged `设置` sub-tab;
 - module ids, `/wm <id>` commands, settings storage, views/sub-tabs and search
-  deep links stay per module;
-- pages without a matching group entry keep one fallback top tab per module.
+  deep links stay per module (search paths use `分类 › 分组 › 模块`).
 
-| Category | Key | English | 中文 | Modules |
+| Category | Key | 中文 | English | Modules |
 |---|---|---|---|---|
-| `interface` | `tooltip` | Tooltips | 提示信息 | `tooltip` |
-| `interface` | `actionbars` | Action Bars | 动作条 | `actionbars` |
-| `interface` | `units` | Units & Panels | 单位与面板 | `unitframes`, `resourcebars`, `nameplates`, `statspanel` |
-| `interface` | `gear` | Bags & Gear | 背包与装备 | `inventory`, `gearlv` |
-| `interface` | `maps` | Maps | 地图 | `minimap`, `worldmap` |
-| `interface` | `visuals` | Display & UI | 画面与界面 | `cameradisplay`, `uielements`, `windowmove` |
-| `gameplay` | `lootvendor` | Loot & Vendors | 拾取与商人 | `loot`, `vendor` |
-| `gameplay` | `autointeraction` | Auto Interaction | 自动交互 | `autointeraction` |
-| `gameplay` | `navigation` | Navigation | 导航 | `teleport`, `waypoint` |
+| `interface` | `tooltip` | 提示信息 | Tooltips | `tooltip` |
+| `interface` | `actionbars` | 动作条 | Action Bars | `actionbars` |
+| `interface` | `units` | 单位与姓名板 | Units & Nameplates | `unitframes`, `resourcebars`, `nameplates`, `statspanel` |
+| `interface` | `gear` | 背包与物品 | Bags & Items | `inventory`, `gearlv` |
+| `interface` | `maps` | 地图 | Maps | `minimap`, `worldmap` |
+| `interface` | `visuals` | 画面与界面 | Display & Interface | `cameradisplay`, `uielements`, `windowmove` |
+| `gameplay` | `lootvendor` | 拾取与商人 | Loot & Vendors | `loot`, `vendor` |
+| `gameplay` | `autointeraction` | 自动交互 | Auto Interaction | `autointeraction` |
+| `gameplay` | `navigation` | 导航 | Navigation | `teleport`, `waypoint` |
 
 ## Approved page titles and ids
 

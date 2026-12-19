@@ -376,22 +376,39 @@ end
 ns.CATEGORY_ORDER = CATEGORY_ORDER
 ns.CATEGORY_LABELS = CATEGORY_LABELS
 
--- Semantic page groups for dense categories. Categories with few or large
--- pages keep the fallback one-module-per-tab behavior; modules without a
--- matching group entry fall back to their own id/title.
+-- Official-style page groups for dense categories. Each group is one top tab;
+-- grouped settings are merged inside that tab (never page-header sibling tabs).
 local CATEGORY_GROUPS = {
     interface = {
-        { key = "tooltip", en = "Tooltips", zh = "提示信息", order = 10 },
-        { key = "actionbars", en = "Action Bars", zh = "动作条", order = 20 },
-        { key = "units", en = "Units & Panels", zh = "单位与面板", order = 30 },
-        { key = "gear", en = "Bags & Gear", zh = "背包与装备", order = 40 },
-        { key = "maps", en = "Maps", zh = "地图", order = 50 },
-        { key = "visuals", en = "Display & UI", zh = "画面与界面", order = 60 },
+        { key = "tooltip", en = "Tooltips", zh = "提示信息", order = 10,
+          descEn = "Tooltip content, cursor placement and fade behavior.",
+          descZh = "提示信息内容、鼠标位置与淡出行为。" },
+        { key = "actionbars", en = "Action Bars", zh = "动作条", order = 20,
+          descEn = "Action bar appearance, text, hotkeys and range highlighting.",
+          descZh = "动作条外观、文字、快捷键与射程高亮。" },
+        { key = "units", en = "Units & Nameplates", zh = "单位与姓名板", order = 30,
+          descEn = "Unit frames, resource bars, nameplates and the stats panel.",
+          descZh = "单位框架、资源条、姓名板与属性面板。" },
+        { key = "gear", en = "Bags & Items", zh = "背包与物品", order = 40,
+          descEn = "Inventory tools and item level overlays.",
+          descZh = "背包工具与物品等级显示。" },
+        { key = "maps", en = "Maps", zh = "地图", order = 50,
+          descEn = "Minimap controls and world map options.",
+          descZh = "小地图控制与世界地图选项。" },
+        { key = "visuals", en = "Display & Interface", zh = "画面与界面", order = 60,
+          descEn = "Camera, display effects, interface elements and window movement.",
+          descZh = "镜头、画面效果、界面元素与窗口移动。" },
     },
     gameplay = {
-        { key = "lootvendor", en = "Loot & Vendors", zh = "拾取与商人", order = 10 },
-        { key = "autointeraction", en = "Auto Interaction", zh = "自动交互", order = 20 },
-        { key = "navigation", en = "Navigation", zh = "导航", order = 30 },
+        { key = "lootvendor", en = "Loot & Vendors", zh = "拾取与商人", order = 10,
+          descEn = "Auto loot, recent loot, restock list, vendor alerts and merchant automation.",
+          descZh = "自动拾取、最近拾取、补货清单、商人提醒与自动化。" },
+        { key = "autointeraction", en = "Auto Interaction", zh = "自动交互", order = 20,
+          descEn = "Automatic summon, resurrect, release, confirm and invite prompts.",
+          descZh = "自动召唤、复活、释放灵魂、确认与邀请提示。" },
+        { key = "navigation", en = "Navigation", zh = "导航", order = 30,
+          descEn = "Teleport locations, waypoints and the in-world navigation marker.",
+          descZh = "传送地点、路径点与世界内导航标记。" },
     },
 }
 
@@ -419,6 +436,16 @@ local function GroupLabel(spec)
         return ns.T(spec.en or spec.zh or spec.key, spec.zh or spec.en or spec.key)
     end
     return spec.en or spec.zh or spec.key
+end
+
+local function GroupDescription(spec)
+    if not spec then
+        return ""
+    end
+    if ns.T then
+        return ns.T(spec.descEn or "", spec.descZh or spec.descEn or "")
+    end
+    return spec.descEn or ""
 end
 
 local Registry = {}
@@ -565,6 +592,7 @@ function Registry:GetModuleGroup(module)
         return {
             key = spec.key,
             label = GroupLabel(spec),
+            description = GroupDescription(spec),
             order = tonumber(spec.order) or 100,
             defined = true,
         }
@@ -572,6 +600,7 @@ function Registry:GetModuleGroup(module)
     return {
         key = module.id,
         label = module.title or module.id,
+        description = module.description or "",
         order = tonumber(module.order) or 100,
         defined = false,
     }
@@ -625,6 +654,7 @@ function Registry:GetCategoryGroups(category)
             group = {
                 key = key,
                 label = info and info.label or module.title or module.id,
+                description = info and info.description or module.description or "",
                 order = info and info.order or 100,
                 defined = info and info.defined or false,
                 category = category,

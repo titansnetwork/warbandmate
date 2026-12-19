@@ -172,13 +172,23 @@ function Renderer:ResetAllToDefaults()
 end
 
 function Renderer:RenderModule(container, module)
+    return self:RenderModules(container, { module }, module)
+end
+
+function Renderer:RenderModules(container, modules, displayModule)
     local UI = ns.UI
+    modules = type(modules) == "table" and modules or {}
+    local module = displayModule or modules[1]
+    if not module then
+        return nil
+    end
     local topOffset = container.renderTopOffset or 0
-    module.viewState = module.viewState or {}
-    local settingsStatus = module.viewState.settings
+    local viewStateOwner = module
+    viewStateOwner.viewState = viewStateOwner.viewState or {}
+    local settingsStatus = viewStateOwner.viewState.settings
     if type(settingsStatus) ~= "table" then
         settingsStatus = {}
-        module.viewState.settings = settingsStatus
+        viewStateOwner.viewState.settings = settingsStatus
     end
     local scroll, content = UI:CreateScrollFrame(container, {
         width = 900,
@@ -189,8 +199,13 @@ function Renderer:RenderModule(container, module)
     scroll:SetPoint("TOPLEFT", 0, topOffset)
     scroll:SetPoint("BOTTOMRIGHT", -20, 0)
 
+    local function ControlOwner(control)
+        return control and control._ownerModule or module
+    end
+
     local controller = {
         module = module,
+        settingsModules = modules,
         entries = {},
         byKey = {},
         container = container,
@@ -350,7 +365,7 @@ function Renderer:RenderModule(container, module)
         entry.get = opts.get
         entry.set = opts.set
         entry.getEnabled = function()
-            return IsParentEnabled(controller, entry) and not IsControlDisabled(module, entry.control)
+            return IsParentEnabled(controller, entry) and not IsControlDisabled(ControlOwner(entry.control), entry.control)
         end
         RegisterEntry(entry, control)
         AddSettingTooltip(row, entry, { checkbox })
@@ -444,6 +459,7 @@ function Renderer:RenderModule(container, module)
             entry.dropdown = dropdown
             entry.choices = choices
         elseif ctype == "input" then
+            local owner = ControlOwner(control)
             local edit
             edit = UI:CreateInput(row, {
                 x = controlX,
@@ -458,7 +474,7 @@ function Renderer:RenderModule(container, module)
                         return
                     end
                     if type(opts.validate) == "function" then
-                        local ok, valid, message = pcall(opts.validate, module, text)
+                        local ok, valid, message = pcall(opts.validate, owner, text)
                         if not ok or valid == false then
                             local msg = type(message) == "string" and message
                                 or (not ok and tostring(valid))
@@ -478,7 +494,7 @@ function Renderer:RenderModule(container, module)
             entry.input = edit
         end
         entry.getEnabled = function()
-            return IsParentEnabled(controller, entry) and not IsControlDisabled(module, entry.control)
+            return IsParentEnabled(controller, entry) and not IsControlDisabled(ControlOwner(entry.control), entry.control)
         end
         RegisterEntry(entry, control)
         AddSettingTooltip(row, entry, { entry.slider, entry.dropdown, entry.input })
@@ -487,7 +503,8 @@ function Renderer:RenderModule(container, module)
     end
 
     local function RenderControl(control)
-        if IsControlHidden(module, control) then
+        local owner = ControlOwner(control)
+        if IsControlHidden(owner, control) then
             return nil
         end
         local ctype = control.type
@@ -502,15 +519,15 @@ function Renderer:RenderModule(container, module)
                 toggleSide = feature.toggleSide,
                 defaultSide = "before",
                 get = function()
-                    return GetFeatureSetting(module, feature)
+                    return GetFeatureSetting(owner, feature)
                 end,
                 set = function(value)
-                    SetFeatureSetting(module, feature, value)
+                    SetFeatureSetting(owner, feature, value)
                 end,
                 onChange = function(value)
-                    SetFeatureSetting(module, feature, value)
-                    if module.OnSettingsChanged then
-                        ns:SafeCall("module:settings:" .. module.id, module.OnSettingsChanged, module, feature.id, value)
+                    SetFeatureSetting(owner, feature, value)
+                    if owner.OnSettingsChanged then
+                        ns:SafeCall("module:settings:" .. owner.id, owner.OnSettingsChanged, owner, feature.id, value)
                     end
                 end,
             })
@@ -519,10 +536,10 @@ function Renderer:RenderModule(container, module)
             local option = control.option
             local optionType = control.optionType
             local function getter()
-                return GetOptionSetting(module, feature, option)
+                return GetOptionSetting(owner, feature, option)
             end
             local function setter(value)
-                SetOptionSetting(module, feature, option, value)
+                SetOptionSetting(owner, feature, option, value)
             end
             if optionType == "boolean" then
                 return BuildToggle(control, {
@@ -559,10 +576,10 @@ function Renderer:RenderModule(container, module)
             }, optionType)
         elseif ctype == "boolean" then
             local getter = function()
-                return GetCustomValue(module, control)
+                return GetCustomValue(owner, control)
             end
             local setter = function(value)
-                SetCustomValue(module, control, value)
+                SetCustomValue(owner, control, value)
             end
             return BuildToggle(control, {
                 key = control.key,
@@ -635,7 +652,7 @@ function Renderer:RenderModule(container, module)
             })
             local function RunButtonAction()
                 if control.onClick then
-                    ns:SafeCall("settings:button:" .. tostring(control.key), control.onClick, module)
+                    ns:SafeCall("settings:button:" .. tostring(control.key), control.onClick, owner)
                     if ns.Reload then
                         ns.Reload:Evaluate()
                     end
@@ -653,7 +670,7 @@ function Renderer:RenderModule(container, module)
                     local confirm = control.confirm
                     local confirmSpec
                     if type(confirm) == "function" then
-                        local ok, result = pcall(confirm, module)
+                        local ok, result = pcall(confirm, owner)
                         if ok then
                             confirmSpec = result
                         end
@@ -695,7 +712,7 @@ function Renderer:RenderModule(container, module)
             }
             entry.tooltip = SettingTooltip(control.name or control.key, control.description)
             entry.getEnabled = function()
-                return IsParentEnabled(controller, entry) and not IsControlDisabled(module, entry.control)
+                return IsParentEnabled(controller, entry) and not IsControlDisabled(ControlOwner(entry.control), entry.control)
             end
             RegisterEntry(entry, control)
             AddSettingTooltip(row, entry, { button })
@@ -703,17 +720,17 @@ function Renderer:RenderModule(container, module)
             return entry
         elseif ctype == "slider" or ctype == "select" or ctype == "input" then
             local function getter()
-                if control.get then return control.get(module) end
-                return GetCustomValue(module, control)
+                if control.get then return control.get(owner) end
+                return GetCustomValue(owner, control)
             end
             local function setter(value)
                 if control.set then
-                    control.set(module, value)
-                    if module.OnSettingsChanged then
-                        ns:SafeCall("module:settings:" .. module.id, module.OnSettingsChanged, module)
+                    control.set(owner, value)
+                    if owner.OnSettingsChanged then
+                        ns:SafeCall("module:settings:" .. owner.id, owner.OnSettingsChanged, owner)
                     end
                 else
-                    SetCustomValue(module, control, value)
+                    SetCustomValue(owner, control, value)
                 end
                 if ns.Reload then
                     ns.Reload:Evaluate()
@@ -740,8 +757,33 @@ function Renderer:RenderModule(container, module)
         end
     end
 
-    for _, control in ipairs(module._controls or {}) do
-        RenderControl(control)
+    local composite = #modules > 1
+    for _, owner in ipairs(modules) do
+        if composite then
+            RenderControl({
+                type = "header",
+                name = owner.title or owner.id,
+                key = owner.id .. ".__moduleHeader",
+            })
+        end
+        local controls = owner._controls or {}
+        for index, raw in ipairs(controls) do
+            if composite and index == 1 and raw.type == "header"
+                and raw.name == (owner.title or owner.id) then
+                -- Avoid a duplicate header when the module's first feature
+                -- group has the same label as the module title.
+            else
+                local control = raw
+                if composite or raw._ownerModule ~= nil then
+                    control = {}
+                    for key, value in pairs(raw) do
+                        control[key] = value
+                    end
+                    control._ownerModule = owner
+                end
+                RenderControl(control)
+            end
+        end
     end
 
     y = y - 14
@@ -839,7 +881,7 @@ function Renderer:RenderModule(container, module)
                 self.scroll:UpdateScrollBar()
             end
         end
-        RefreshHeaderActions(module)
+        RefreshHeaderActions(viewStateOwner)
     end
 
     function controller:Highlight(controlId)

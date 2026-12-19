@@ -61,7 +61,7 @@ All code must be Lua 5.1 compatible (Retail WoW) and also parse under Lua 5.4.
   api = 1,
   title = "背包与物品", description = "…",
   category = "interface",               -- character|profession|interface|gameplay|social|quests|settings
-  group = "gear",                       -- optional semantic page group (see TERMINOLOGY.md)
+  group = "gear",                       -- optional simplified page group (see TERMINOLOGY.md)
   order = 10,
   keywords = { "背包", "inventory", "items" },
   savedVariable = "WarbandMate_InventoryDB",  -- optional for companions
@@ -112,12 +112,14 @@ All code must be Lua 5.1 compatible (Retail WoW) and also parse under Lua 5.4.
 
 - Module with `views`: view subtabs + automatic last `设置` subtab when `hasSettings`.
 - Module without `views`: config-only page; settings auto-rendered full width.
-- Optional `group` selects a host-defined semantic page group in dense categories
-  (`interface`, `gameplay`): related modules share one top tab and the active
-  module's page header exposes a compact sibling switcher. Module ids,
-  `/wm <id>` commands, settings slices, views/sub-tabs and search deep links stay
-  unchanged. Categories without matching group definitions keep one top tab per
-  module; group definitions live in `TERMINOLOGY.md`.
+- Optional `group` selects a host-defined simplified page group in dense
+  categories (`interface`, `gameplay`): grouped modules share one top tab/page,
+  config-only module settings are merged into grouped sections in one settings
+  page, and modules with views contribute sub-tabs plus one merged settings
+  sub-tab. Page headers never add sibling page tabs/switchers. Module ids,
+  `/wm <id>` commands, settings slices, views/sub-tabs and search deep links
+  stay per module; reset on a merged page resets all modules in the group.
+  Feature `group` remains the inner settings section header.
 - Custom control default storage: `module.settings.values[key]`.
 - Feature state storage: `module.settings.enabled[feature.id]`; option storage:
   `module.settings.options[feature.id][option.key]`.

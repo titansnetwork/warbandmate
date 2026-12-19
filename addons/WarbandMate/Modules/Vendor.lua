@@ -32,16 +32,6 @@ local function IsFeatureActive(featureId)
     return enabled and enabled[featureId] == true or false
 end
 
-local function GetFeatureOption(featureId, key, default)
-    local module = GetVendorModule()
-    local options = module and module.settings and module.settings.options
-    local values = options and options[featureId]
-    if type(values) == "table" and values[key] ~= nil then
-        return values[key]
-    end
-    return default
-end
-
 local function FormatMoney(copper)
     copper = math.floor(tonumber(copper) or 0)
     if type(GetMoneyString) == "function" then
@@ -71,52 +61,6 @@ local function InCombat()
     end
     local ok, value = pcall(InCombatLockdown)
     return ok and value and true or false
-end
-
-local function GetMerchantName()
-    if not IsMerchantOpen() then
-        return nil
-    end
-    local frame = _G.MerchantFrame
-    local title = frame and frame.TitleText and frame.TitleText.GetText and frame.TitleText:GetText()
-    if type(title) == "string" and title ~= "" then
-        return title
-    end
-    if type(UnitName) == "function" then
-        local ok, name = pcall(UnitName, "npc")
-        if ok and type(name) == "string" and name ~= "" then
-            return name
-        end
-    end
-    return nil
-end
-
-local function GetContainerAPI()
-    if C_Container
-        and type(C_Container.GetContainerNumSlots) == "function"
-        and type(C_Container.GetContainerItemInfo) == "function"
-        and type(C_Container.UseContainerItem) == "function" then
-        return C_Container
-    end
-    return nil
-end
-
-local function ForEachBagItem(callback)
-    local container = GetContainerAPI()
-    if not container then
-        return
-    end
-    local maxBag = tonumber(NUM_BAG_SLOTS) or 4
-    for bag = 0, maxBag do
-        local okSlots, slots = pcall(container.GetContainerNumSlots, bag)
-        slots = okSlots and tonumber(slots) or 0
-        for slot = 1, slots do
-            local okInfo, info = pcall(container.GetContainerItemInfo, bag, slot)
-            if okInfo and type(info) == "table" and info.itemID and not info.isLocked then
-                callback(bag, slot, info)
-            end
-        end
-    end
 end
 
 local function GetItemDisplay(itemID)
@@ -212,118 +156,6 @@ local function GetCursorItemID()
         end
     end
     return Extract(first) or Extract(second)
-end
-
--- Junk items -----------------------------------------------------------------
-local function GetJunkItems()
-    local list = {}
-    ForEachBagItem(function(bag, slot, info)
-        if info.quality == 0 then
-            local name, quality, icon, sellPrice = GetItemDisplay(info.itemID)
-            list[#list + 1] = {
-                itemID = info.itemID,
-                name = name,
-                quality = quality,
-                icon = info.iconFileID or icon,
-                quantity = tonumber(info.stackCount or info.quantity) or 1,
-                bag = bag,
-                slot = slot,
-                sellPrice = sellPrice,
-            }
-        end
-    end)
-    table.sort(list, function(a, b)
-        if a.name ~= b.name then
-            return tostring(a.name) < tostring(b.name)
-        end
-        return (a.itemID or 0) < (b.itemID or 0)
-    end)
-    return list
-end
-
-local function CountPoorItems()
-    local count = 0
-    ForEachBagItem(function(_, _, info)
-        if info.quality == 0 then
-            count = count + 1
-        end
-    end)
-    return count
-end
-
-local function GetJunkSummary()
-    local items = GetJunkItems()
-    local value = 0
-    for _, item in ipairs(items) do
-        value = value + (tonumber(item.sellPrice) or 0) * (tonumber(item.quantity) or 1)
-    end
-    return items, value
-end
-
-local function SellPoorItems()
-    local container = GetContainerAPI()
-    if not container or not IsMerchantOpen() then
-        return 0
-    end
-    if InCombat() then
-        return 0
-    end
-    local sold = 0
-    ForEachBagItem(function(bag, slot, info)
-        if info.quality == 0 then
-            local ok = pcall(container.UseContainerItem, bag, slot)
-            if ok then
-                sold = sold + 1
-            end
-        end
-    end)
-    return sold
-end
-
-local function RepairEquipment(useGuildFunds)
-    if InCombat() then
-        return false, "combat"
-    end
-    if type(RepairAllItems) ~= "function" then
-        return false, "RepairAllItems unavailable"
-    end
-    if type(CanMerchantRepair) == "function" then
-        local ok, canRepair = pcall(CanMerchantRepair)
-        if ok and canRepair == false then
-            return false, "cannot_repair"
-        end
-    end
-    local useGuild = false
-    if useGuildFunds then
-        if type(CanGuildBankRepair) == "function" then
-            local ok, allowed = pcall(CanGuildBankRepair)
-            useGuild = ok and allowed and true or false
-        end
-    end
-    local ok, err = pcall(RepairAllItems, useGuild)
-    if ok then
-        return true
-    end
-    return false, err
-end
-
-local function GetRepairSummary()
-    if not IsMerchantOpen() then
-        return 0, false
-    end
-    if type(GetRepairAllCost) == "function" then
-        local ok, cost, canRepair = pcall(GetRepairAllCost)
-        if ok then
-            return tonumber(cost) or 0, canRepair == true
-        end
-    end
-    if type(CanMerchantRepair) == "function" then
-        local ok, canRepair = pcall(CanMerchantRepair)
-        if ok then
-            return 0, canRepair == true
-        end
-    end
-    return 0, true
 end
 
 -- Restock list ---------------------------------------------------------------
@@ -573,9 +405,7 @@ local function CheckWarnings(ctx, silent)
 end
 
 -- UI views -------------------------------------------------------------------
-local refreshMerchantView
 local refreshRestockView
-local refreshJunkView
 
 local function OpenVendorSubtab(key)
     local api = ns.API
@@ -585,305 +415,12 @@ local function OpenVendorSubtab(key)
     local module = ns.Registry and ns.Registry:GetModule("vendor") or nil
     local ui = ns.UI
     local map = {
-        merchant = "vendor.merchant",
-        junk = "vendor.junk",
         restock = "vendor.restock",
         settings = "vendor.settings",
     }
     if module and ui and type(ui.ShowModuleSubtab) == "function" then
-        pcall(ui.ShowModuleSubtab, ui, module, map[key] or "vendor.merchant")
+        pcall(ui.ShowModuleSubtab, ui, module, map[key] or "vendor.restock")
     end
-end
-
-local function CreateMerchantView(panel, ctx)
-    local UI = ns.UI
-    local infoPanel = UI:CreatePanel(panel, {
-        width = 468,
-        height = 84,
-        x = 0,
-        y = 0,
-        variant = "panel",
-    })
-    local status = UI:CreateLabel(infoPanel, {
-        kind = "value",
-        text = "",
-        x = 12,
-        y = -12,
-        width = 444,
-        align = "left",
-    })
-    local detail = UI:CreateLabel(infoPanel, {
-        kind = "secondary",
-        text = "",
-        color = "muted",
-        x = 12,
-        y = -34,
-        width = 444,
-        align = "left",
-    })
-    local repairDetail = UI:CreateLabel(infoPanel, {
-        kind = "secondary",
-        text = "",
-        color = "muted",
-        x = 12,
-        y = -56,
-        width = 444,
-        align = "left",
-    })
-
-    local function RefreshView()
-        if IsMerchantOpen() then
-            local name = GetMerchantName()
-            if name then
-                status:SetText(string.format(ns.T("Merchant open: %s", "商人已打开：%s"), name))
-            else
-                status:SetText(ns.T("Merchant open", "商人已打开"))
-            end
-        else
-            status:SetText(ns.T("No merchant open", "未打开商人界面"))
-        end
-        local junk, value = GetJunkSummary()
-        detail:SetText(string.format(
-            ns.T("Poor items in bags: %d (vendor value: %s)",
-                "背包中粗糙品质物品：%d 件（商人价值：%s）"),
-            #junk, FormatMoney(value)))
-        if IsMerchantOpen() then
-            local cost, canRepair = GetRepairSummary()
-            if canRepair then
-                repairDetail:SetText(string.format(ns.T("Repair cost: %s", "修理费用：%s"),
-                    FormatMoney(cost)))
-            else
-                repairDetail:SetText(ns.T("This merchant cannot repair.", "该商人不能修理。"))
-            end
-        else
-            repairDetail:SetText("")
-        end
-    end
-
-    local refreshButton = UI:CreateButton(panel, {
-        text = ns.T("Refresh", "刷新"),
-        width = 80,
-        height = 22,
-        point = "TOPRIGHT",
-        relativePoint = "TOPRIGHT",
-        x = -24,
-        y = -2,
-        onClick = function()
-            RefreshView()
-        end,
-    })
-
-    local repairButton = UI:CreateButton(panel, {
-        text = ns.T("Repair", "修理装备"),
-        width = 96,
-        height = 22,
-        point = "TOPRIGHT",
-        relativeTo = refreshButton,
-        relativePoint = "TOPLEFT",
-        x = -8,
-        y = 0,
-        onClick = function()
-            if not IsMerchantOpen() then
-                ctx:Print(ns.T("Open a merchant first.", "请先打开商人界面。"))
-                return
-            end
-            if InCombat() then
-                ctx:Print(ns.T("Cannot do that in combat.", "战斗中不能执行该操作。"))
-                return
-            end
-            local useGuild = GetFeatureOption("vendor.repair", "guildFunds", false) and true or false
-            local ok, err = RepairEquipment(useGuild)
-            if ok then
-                ctx:Print(ns.T("Equipment repaired.", "已修理装备。"))
-            elseif err == "cannot_repair" then
-                ctx:Print(ns.T("This merchant cannot repair.", "该商人不能修理。"))
-            elseif err == "combat" then
-                ctx:Print(ns.T("Cannot do that in combat.", "战斗中不能执行该操作。"))
-            elseif err and err ~= "RepairAllItems unavailable" then
-                ctx:LogError(tostring(err))
-            end
-            RefreshView()
-        end,
-    })
-    panel.merchantRepairButton = repairButton
-    panel.repairButton = repairButton
-
-    local sellButton = UI:CreateButton(panel, {
-        text = ns.T("Sell Poor Items", "出售灰色物品"),
-        width = 124,
-        height = 22,
-        point = "TOPRIGHT",
-        relativeTo = repairButton,
-        relativePoint = "TOPLEFT",
-        x = -8,
-        y = 0,
-        onClick = function()
-            if not IsMerchantOpen() then
-                ctx:Print(ns.T("Open a merchant first.", "请先打开商人界面。"))
-                return
-            end
-            if InCombat() then
-                ctx:Print(ns.T("Cannot do that in combat.", "战斗中不能执行该操作。"))
-                return
-            end
-            local sold = SellPoorItems()
-            ctx:Print(string.format(ns.T("Sold %d poor items.", "已出售 %d 件粗糙品质物品。"), sold))
-            RefreshView()
-        end,
-    })
-    panel.merchantSellButton = sellButton
-
-    panel.merchantStatus = status
-    panel.merchantDetail = detail
-    panel.merchantRepairDetail = repairDetail
-    panel.refresh = RefreshView
-    refreshMerchantView = RefreshView
-    RefreshView()
-end
-
-local function CreateJunkView(panel, ctx)
-    local UI = ns.UI
-    local summary = UI:CreateLabel(panel, {
-        kind = "muted",
-        text = "",
-        x = 0,
-        y = -6,
-        width = 700,
-        wrap = false,
-    })
-    panel.junkSummary = summary
-
-    local refreshButton = UI:CreateButton(panel, {
-        text = ns.T("Refresh", "刷新"),
-        width = 84,
-        height = 24,
-        point = "TOPRIGHT",
-        relativePoint = "TOPRIGHT",
-        x = -24,
-        y = 0,
-        onClick = function()
-            if refreshJunkView then
-                refreshJunkView()
-            end
-        end,
-    })
-    panel.junkRefreshButton = refreshButton
-
-    local sellButton = UI:CreateButton(panel, {
-        text = ns.T("Sell Poor Items", "出售灰色物品"),
-        width = 124,
-        height = 24,
-        point = "TOPRIGHT",
-        relativeTo = refreshButton,
-        relativePoint = "TOPLEFT",
-        x = -8,
-        y = 0,
-        onClick = function()
-            if not IsMerchantOpen() then
-                ctx:Print(ns.T("Open a merchant first.", "请先打开商人界面。"))
-                return
-            end
-            if InCombat() then
-                ctx:Print(ns.T("Cannot do that in combat.", "战斗中不能执行该操作。"))
-                return
-            end
-            local sold = SellPoorItems()
-            ctx:Print(string.format(ns.T("Sold %d poor items.", "已出售 %d 件粗糙品质物品。"), sold))
-            local merchant = GetVendorModule() and GetVendorModule()._subtabFrames
-            if merchant and merchant["vendor.merchant"] and merchant["vendor.merchant"].refresh then
-                pcall(merchant["vendor.merchant"].refresh, merchant["vendor.merchant"])
-            end
-            if RefreshView then
-                RefreshView()
-            end
-        end,
-    })
-    panel.junkSellButton = sellButton
-
-    local listHolder = UI:CreatePanel(panel, {
-        variant = "transparent",
-        anchor = {
-            { "TOPLEFT", panel, "TOPLEFT", 0, -34 },
-            { "BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0 },
-        },
-    })
-    panel.junkHolder = listHolder
-
-    local listView = UI:CreateList(listHolder, {
-        rowHeight = 28,
-        rowWidth = 900,
-        rightInset = 24,
-        emptyText = ns.T("No poor-quality items in your bags.", "背包里没有粗糙品质物品。"),
-        onBind = function(row, entry)
-            if not row.itemButton then
-                row.itemButton = UI:CreateItemButton(row, {
-                    size = 18,
-                    showCount = false,
-                    point = "LEFT",
-                    relativePoint = "LEFT",
-                    x = 8,
-                    y = 0,
-                })
-                row.nameText = UI:CreateLabel(row, {
-                    kind = "value",
-                    text = "",
-                    point = "LEFT",
-                    relativePoint = "LEFT",
-                    x = 38,
-                    y = 0,
-                    width = 540,
-                    wrap = false,
-                })
-                row.quantityText = UI:CreateLabel(row, {
-                    kind = "value",
-                    text = "",
-                    point = "RIGHT",
-                    relativePoint = "RIGHT",
-                    x = -116,
-                    y = 0,
-                    width = 100,
-                    align = "right",
-                    wrap = false,
-                })
-                row.valueText = UI:CreateLabel(row, {
-                    kind = "accent",
-                    text = "",
-                    point = "RIGHT",
-                    relativePoint = "RIGHT",
-                    x = -8,
-                    y = 0,
-                    width = 110,
-                    align = "right",
-                    wrap = false,
-                })
-            end
-            if entry then
-                row.itemButton:SetItem({
-                    id = entry.itemID,
-                    name = entry.name,
-                    icon = entry.icon,
-                    quality = entry.quality,
-                    count = entry.quantity,
-                })
-                row.nameText:SetText(tostring(entry.name or ""))
-                row.quantityText:SetText("x" .. tostring(entry.quantity or 1))
-                row.valueText:SetText(FormatMoney((tonumber(entry.sellPrice) or 0) * (tonumber(entry.quantity) or 1)))
-            end
-        end,
-    })
-    panel.junkList = listView
-
-    RefreshView = function()
-        local items, value = GetJunkSummary()
-        panel.junkResults = items
-        listView:SetData(items)
-        summary:SetText(string.format(
-            ns.T("Poor items: %d · vendor value: %s", "粗糙品质物品：%d 件 · 商人价值：%s"),
-            #items, FormatMoney(value)))
-    end
-    panel.refresh = RefreshView
-    refreshJunkView = RefreshView
-    RefreshView()
 end
 
 local function CreateRestockView(panel, ctx)
@@ -1104,48 +641,10 @@ end
 -- Commands & service ---------------------------------------------------------
 local function RunVendorCommand(rest)
     local raw = (tostring(rest or ""):gsub("^%s+", ""):gsub("%s+$", ""))
-    local lower = string.lower(raw)
     local command, arg = raw:match("^(%S+)%s*(.-)$")
     command = command and string.lower(command) or ""
     if command == "" or command == "open" then
-        OpenVendorSubtab("merchant")
-        return
-    end
-    if command == "junk" then
-        OpenVendorSubtab("junk")
-        return
-    end
-    if command == "repair" then
-        if not IsMerchantOpen() then
-            Print(ns.T("Open a merchant first.", "请先打开商人界面。"))
-            return
-        end
-        if InCombat() then
-            Print(ns.T("Cannot do that in combat.", "战斗中不能执行该操作。"))
-            return
-        end
-        local useGuild = GetFeatureOption("vendor.repair", "guildFunds", false) and true or false
-        local ok, reason = RepairEquipment(useGuild)
-        if ok then
-            Print(ns.T("Equipment repaired.", "已修理装备。"))
-        elseif reason == "cannot_repair" then
-            Print(ns.T("This merchant cannot repair.", "该商人不能修理。"))
-        else
-            Print(ns.T("Could not repair equipment.", "无法修理装备。"))
-        end
-        return
-    end
-    if command == "sell" then
-        if not IsMerchantOpen() then
-            Print(ns.T("Open a merchant first.", "请先打开商人界面。"))
-            return
-        end
-        if InCombat() then
-            Print(ns.T("Cannot do that in combat.", "战斗中不能执行该操作。"))
-            return
-        end
-        local sold = SellPoorItems()
-        Print(string.format(ns.T("Sold %d poor items.", "已出售 %d 件粗糙品质物品。"), sold))
+        OpenVendorSubtab("restock")
         return
     end
     if command == "restock" then
@@ -1217,22 +716,10 @@ local function RunVendorCommand(rest)
             "用法：/wm vendor restock [add|remove <物品ID>|clear|list|export|buy]"))
         return
     end
-    OpenVendorSubtab("merchant")
+    OpenVendorSubtab("restock")
 end
 
 local VendorService = {
-    RepairAll = function(useGuildFunds)
-        return RepairEquipment(useGuildFunds == true)
-    end,
-    SellJunk = function()
-        return SellPoorItems()
-    end,
-    GetJunkCount = function()
-        return CountPoorItems()
-    end,
-    GetJunkItems = function()
-        return GetJunkItems()
-    end,
     IsMerchantOpen = function()
         return IsMerchantOpen()
     end,
@@ -1268,64 +755,14 @@ ns.API:DefineModule({
     id = "vendor",
     api = 1,
     title = ns.T("Vendor", "商人"),
-    description = ns.T("Auto repair, selling poor items, restock list and container alerts.",
-        "自动修理、出售粗糙品质物品、补货清单与背包提醒。"),
+    description = ns.T("Restock list, automatic restocking and container/durability alerts.",
+        "补货清单、自动补货以及背包与耐久提醒。"),
     category = "gameplay",
     group = "lootvendor",
     order = 20,
-    keywords = { "vendor", "merchant", "repair", "sell", "restock", "junk", "商人", "修理", "出售", "补货", "垃圾" },
+    keywords = { "vendor", "merchant", "restock", "alerts", "商人", "补货", "提醒" },
     owns = {},
     features = {
-        {
-            id = "vendor.repair",
-            group = ns.T("Merchant", "商人"),
-            order = 10,
-            name = ns.T("Auto Repair", "自动修理"),
-            description = ns.T("Automatically repair all equipment when a merchant window opens.",
-                "打开商人界面时自动修理全部装备。"),
-            default = false,
-            keywords = { "vendor", "repair", "merchant", "商人", "修理" },
-            options = {
-                {
-                    key = "guildFunds",
-                    type = "boolean",
-                    default = false,
-                    name = ns.T("Prefer Guild Funds", "优先使用公会资金"),
-                    description = ns.T("Use guild funds when the guild allows repairs, otherwise use personal gold.",
-                        "公会允许修理时优先使用公会资金，否则使用个人金币。"),
-                },
-            },
-            activate = function(ctx)
-                ctx:RegisterEvent("MERCHANT_SHOW", function()
-                    if not IsMerchantOpen() or InCombat() then
-                        return
-                    end
-                    local ok, err = RepairEquipment(ctx:GetOption("guildFunds") and true or false)
-                    if not ok and err and err ~= "RepairAllItems unavailable"
-                        and err ~= "cannot_repair" and err ~= "combat" then
-                        ctx:LogError(tostring(err))
-                    end
-                end)
-            end,
-        },
-        {
-            id = "vendor.sellPoor",
-            group = ns.T("Merchant", "商人"),
-            order = 20,
-            name = ns.T("Sell Poor Items Automatically", "自动出售粗糙品质物品"),
-            description = ns.T("Automatically sell unlocked poor-quality items in your bags when a merchant window opens. A manual sell button is also available on the Merchant view.",
-                "打开商人界面时自动出售背包中未锁定的粗糙品质物品；商人页面也提供手动出售按钮。"),
-            default = false,
-            keywords = { "vendor", "sell", "poor", "gray", "merchant", "商人", "出售", "粗糙" },
-            activate = function(ctx)
-                ctx:RegisterEvent("MERCHANT_SHOW", function()
-                    if not IsMerchantOpen() or InCombat() then
-                        return
-                    end
-                    SellPoorItems()
-                end)
-            end,
-        },
         {
             id = "vendor.autoRestock",
             group = ns.T("Merchant", "商人"),
@@ -1406,32 +843,6 @@ ns.API:DefineModule({
     },
     views = {
         {
-            id = "vendor.merchant",
-            title = ns.T("Merchant", "商人"),
-            keywords = { "merchant", "vendor", "repair", "sell", "商人", "修理", "出售" },
-            create = function(panel, ctx)
-                CreateMerchantView(panel, ctx)
-            end,
-            refresh = function(panel, ctx)
-                if panel and type(panel.refresh) == "function" then
-                    panel.refresh()
-                end
-            end,
-        },
-        {
-            id = "vendor.junk",
-            title = ns.T("Junk Items", "灰色物品"),
-            keywords = { "junk", "poor", "sell", "gray", "垃圾", "粗糙", "出售" },
-            create = function(panel, ctx)
-                CreateJunkView(panel, ctx)
-            end,
-            refresh = function(panel, ctx)
-                if panel and type(panel.refresh) == "function" then
-                    panel.refresh()
-                end
-            end,
-        },
-        {
             id = "vendor.restock",
             title = ns.T("Restock List", "补货清单"),
             keywords = { "restock", "buy", "list", "补货", "清单" },
@@ -1448,9 +859,9 @@ ns.API:DefineModule({
     commands = {
         {
             id = "vendor",
-            usage = "/wm vendor [repair|sell|junk|restock [add|remove <itemID>|clear|list|export|buy]]",
-            help = ns.T("Open the Vendor page or run vendor/restock actions.",
-                "打开商人页面，或执行修理、出售、补货等操作。"),
+            usage = "/wm vendor [restock [add|remove <itemID>|clear|list|export|buy]]",
+            help = ns.T("Open the vendor restock list or run restock actions.",
+                "打开商人的补货清单页，或执行补货操作。"),
             run = RunVendorCommand,
         },
     },
