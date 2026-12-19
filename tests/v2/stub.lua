@@ -1520,6 +1520,13 @@ _G.C_Navigation = PermissiveNamespace({
 _G.SuperTrackedFrame = {
     navFrame = nil,
     shown = true,
+    alpha = 1,
+    IsShown = function(self)
+        return self.shown and true or false
+    end,
+    GetAlpha = function(self)
+        return self.alpha or 1
+    end,
     SetTargetAlphaForState = function(self, state, alpha)
         _G.__navStateAlphas[state] = alpha
         return self

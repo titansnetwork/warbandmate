@@ -2,6 +2,61 @@
 
 ## Unreleased - 2026-12-18
 
+### Waypoint marker visual redesign and native-arrow duplicate avoidance
+
+- **Runtime log check**: re-ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before the visual edits; SavedVariables was `2026-12-19 01:47:55` (user
+  reloaded after the previous comparison/screenshot) and still held only
+  historical `blocked` entries from older builds, with no new waypoint errors.
+- **Visual redesign**: replaced the flat solid beam and opaque black label box
+  with a layered additive light pillar: generated `media/waypoint_beam.tga`,
+  `waypoint_beam_core.tga`, `waypoint_pulse.tga` and `waypoint_glow.tga`
+  gradients, added an animated travelling pulse plus subtle icon glow, and
+  changed the name/distance to outlined world text without a panel background.
+  Icon size is 40 px, beam 56×320 px, text width 240 px.
+- **No duplicate native text/icon**: when `hideNativeArrow` is off and
+  `SuperTrackedFrame` is actually visible (`IsShown()` and alpha > 0.05), the
+  custom icon/glow/name/distance now hide and only the soft beam stays behind
+  the native arrow; if the native arrow is hidden or visually invisible
+  (alpha ≤ 0.05), the full custom marker is shown as fallback. When
+  `hideNativeArrow` is on (default), the native arrow stays hidden and the full
+  restyled custom marker is used.
+- **Tests & docs**: extended the waypoint marker regression to cover adaptive
+  icon/beam visibility and native alpha fallback; updated
+  `docs/v2/COMPONENTS.md` and `WOW-015`. `python scripts\check_v2.py` passes
+  (64 Lua files) and `lua tests\v2\run.lua` reports 59/59 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-014911.zip`. Use `/reload` in game and verify both
+  `隐藏原生导航箭头` on and off.
+
+### Quest automation: hold Shift to pause instead of requiring Shift
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`
+  before edits; SavedVariables was still `2026-12-19 01:31:33` with only
+  historical pre-fix `blocked` entries from older builds; no new quest/automation
+  errors were recorded. Re-check after `/reload`.
+- **Shift behavior fixed**: `quest.autoAccept` and `quest.autoTurnIn` previously
+  exposed `requireShift` ("Hold Shift for Automation", default off), so holding
+  Shift while talking to an NPC did not suppress auto interaction. Replaced it
+  with `pauseWithShift` ("Hold Shift to Pause Automation / 按住 Shift 暂停自动交互",
+  default on): quest auto-accept, auto turn-in, gossip selection and quest
+  greeting selection now skip while Shift is held and run normally when Shift
+  is released. Turning the option off restores unconditional automation.
+- **Latent auto-select bug fixed**: the local `SelectAvailableQuest` helper
+  shadowed the Blizzard global `SelectAvailableQuest` API, so selecting an
+  available quest from `QUEST_GREETING`/gossip recursively called itself instead
+  of the game API. Renamed the helper to `AutoSelectAvailableQuest`; NPC quest
+  auto-accept now correctly selects available quests. Also made
+  `IsShiftKeyDown` reads `pcall`-safe.
+- **Tests**: added regression
+  `quest automation pauses while Shift is held and resumes when released`
+  covering auto accept, quest greeting selection, auto turn-in, Shift pause and
+  disabling `pauseWithShift`. `python scripts\check_v2.py` passes (64 Lua files)
+  and `lua tests\v2\run.lua` reports 59/59 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-014503.zip`. Use `/reload` in game, then talk to a
+  quest NPC with Shift held/not held and re-check the runtime log.
+
 ### Waypoint in-world marker, native navigation fallback and settings expansion
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 15 -Full`

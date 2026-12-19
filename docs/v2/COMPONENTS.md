@@ -107,17 +107,22 @@ features.
 
 Host-owned world-space marker frame used by the waypoint companion. It lives
 behind the normal UI (`BACKGROUND` strata by default), ignores mouse input and
-is anchored to a dynamic world/navigation region at runtime.
+is anchored to a dynamic world/navigation region at runtime. The visual stack is
+a soft additive light beam (tall gradient + bright core + travelling pulse), a
+radial glow, the tracked waypoint icon and outlined name/distance labels without
+a heavy opaque box.
 
 - **Options**: `name`, `point`/`relativeTo`/`relativePoint`/`x`/`y`, `strata`,
   `atlas` (default `Waypoint-MapPin-Tracked`), `icon` fallback texture,
-  `iconSize` (36), `beamWidth` (18), `beamHeight` (180), `beamAlpha` (0.32),
-  `infoWidth` (190), `infoHeight` (38), `title`, `showBeam`, `showInfo`.
-- **Fields**: `frame.icon`, `frame.beam`, `frame.info`, `frame.title`,
-  `frame.distance`.
+  `iconSize` (40), `beamWidth` (56), `beamHeight` (320), `beamAlpha` (0.72),
+  `glowSize`, `infoWidth` (240), `infoHeight` (34), `title`, `showBeam`,
+  `showIcon`, `showInfo`. Uses self-owned TGA gradients under
+  `addons/WarbandMate/media/waypoint_*.tga`.
+- **Fields**: `frame.icon`, `frame.beam`, `frame.beamCore`, `frame.pulse`,
+  `frame.glow`, `frame.info`, `frame.title`, `frame.distance`.
 - **Methods**: `SetTitle(text)`, `SetDistance(text)`, `SetBeamShown(shown)`,
-  `SetInfoShown(shown)`, `AnchorTo(region)` (re-anchors center to a navigation
-  region or hides when nil), `SetMarkerScale(0.5..2)`,
+  `SetIconShown(shown)`, `SetInfoShown(shown)`, `AnchorTo(region)` (re-anchors
+  center to a navigation region or hides when nil), `SetMarkerScale(0.5..2)`,
   `SetMarkerAlpha(0.2..1)`.
 
 ## Content component: `UI:CreateColorCell(parent, opts)`

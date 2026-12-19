@@ -826,6 +826,29 @@ local function IsWaypointSuperTracked()
     return true
 end
 
+local function IsNativeArrowVisible()
+    local frame = GetSuperTrackedFrame()
+    if not frame then
+        return false
+    end
+    if type(frame.IsShown) == "function" then
+        local ok, shown = pcall(frame.IsShown, frame)
+        if ok and not shown then
+            return false
+        end
+    elseif frame.shown == false then
+        return false
+    end
+    if type(frame.GetAlpha) == "function" then
+        local ok, alpha = pcall(frame.GetAlpha, frame)
+        local value = ok and SafeNumber(alpha) or nil
+        if value and value <= 0.05 then
+            return false
+        end
+    end
+    return true
+end
+
 local function RefreshWorldMarker(ctx)
     local module = ctx and ctx.module
     local frame = worldMarker.frame
@@ -863,12 +886,15 @@ local function RefreshWorldMarker(ctx)
     frame:SetMarkerScale(SafeNumber(GetOption(ctx, "markerScale", 1)) or 1)
     frame:SetMarkerAlpha(SafeNumber(GetOption(ctx, "markerAlpha", 1)) or 1)
     frame:SetBeamShown(OptionEnabled(ctx, "showBeam", true))
-    frame:SetInfoShown(OptionEnabled(ctx, "showInfo", true))
-    if OptionEnabled(ctx, "hideNativeArrow", true) then
+    local hideNative = OptionEnabled(ctx, "hideNativeArrow", true)
+    if hideNative then
         SetNativeArrowHidden(true)
     else
         SetNativeArrowHidden(false)
     end
+    local nativeVisible = (not hideNative) and IsNativeArrowVisible()
+    frame:SetIconShown(not nativeVisible)
+    frame:SetInfoShown((not nativeVisible) and OptionEnabled(ctx, "showInfo", true))
     frame:AnchorTo(navFrame)
     frame:SetTitle(waypoint.title or L.WM_WP_NONE)
     local distance = ReadNavigationDistance()

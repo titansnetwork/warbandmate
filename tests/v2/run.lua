@@ -862,6 +862,7 @@ test("waypoint world marker follows navigation frame and settings", function()
     local oldSetShown = oldSuperTracked.SetShown
     local oldHide = oldSuperTracked.Hide
     local oldShown = oldSuperTracked.shown
+    local oldAlpha = oldSuperTracked.alpha
     local oldNav = oldSuperTracked.navFrame
     local wasEnabled = mod.settings and mod.settings.enabled and mod.settings.enabled["waypoint.nativePin"]
 
@@ -918,6 +919,21 @@ test("waypoint world marker follows navigation frame and settings", function()
         check(math.abs(marker:GetScale() - 1.5) < 0.001, "marker scale option should apply live")
         check(math.abs(marker:GetAlpha() - 0.5) < 0.001, "marker alpha option should apply live")
         check(_G.SuperTrackedFrame.shown == true, "native navigation arrow should restore when option is off")
+        check(marker.icon:IsShown() == false and marker.glow:IsShown() == false,
+            "custom icon/glow should hide while a visible native arrow is used")
+        check(marker.beam:IsShown() == false and marker.pulse:IsShown() == false,
+            "beam layers should obey showBeam option")
+
+        _G.SuperTrackedFrame.alpha = 0
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker.icon:IsShown() == true,
+            "custom icon should appear when native arrow is visually invisible")
+        _G.SuperTrackedFrame.alpha = 1
+        lifecycle:SetFeatureOption(mod, feature, "showBeam", true)
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker.beam:IsShown() == true, "beam should reappear when enabled")
+        check(marker.icon:IsShown() == false,
+            "custom icon should hide again when native arrow is visible")
 
         lifecycle:SetFeatureOption(mod, feature, "showWorldMarker", false)
         check(marker:IsShown() == false, "showWorldMarker off should hide custom marker")
@@ -937,6 +953,7 @@ test("waypoint world marker follows navigation frame and settings", function()
     oldSuperTracked.SetShown = oldSetShown
     oldSuperTracked.Hide = oldHide
     oldSuperTracked.shown = oldShown
+    oldSuperTracked.alpha = oldAlpha
     oldSuperTracked.navFrame = oldNav
     _G.SuperTrackedFrame = oldSuperTracked
     if markerBefore == nil then
@@ -951,6 +968,163 @@ test("waypoint world marker follows navigation frame and settings", function()
     if wasEnabled ~= nil then
         pcall(lifecycle.SetFeatureEnabled, lifecycle, "waypoint", "waypoint.nativePin", wasEnabled == true)
     end
+    if not ok then
+        error(err, 0)
+    end
+end)
+
+test("quest automation pauses while Shift is held and resumes when released", function()
+    local ns = hostNS
+    local lifecycle = ns.Lifecycle
+    local mod = ns.Registry:GetModule("quest")
+    check(mod ~= nil, "quest module missing")
+    local acceptFeature, turnInFeature
+    for _, feature in ipairs(mod.features or {}) do
+        if feature.id == "quest.autoAccept" then
+            acceptFeature = feature
+        elseif feature.id == "quest.autoTurnIn" then
+            turnInFeature = feature
+        end
+    end
+    check(acceptFeature ~= nil and turnInFeature ~= nil, "quest automation features missing")
+    for _, feature in ipairs({ acceptFeature, turnInFeature }) do
+        local found
+        for _, option in ipairs(feature.options or {}) do
+            if option.key == "pauseWithShift" then
+                found = option
+                break
+            end
+            check(option.key ~= "requireShift", "old requireShift option should be removed")
+        end
+        check(found ~= nil and found.default == true, "pauseWithShift option missing for " .. feature.id)
+    end
+
+    local oldShift = _G.IsShiftKeyDown
+    local oldAccept = rawget(_G, "AcceptQuest")
+    local oldConfirm = rawget(_G, "ConfirmAcceptQuest")
+    local oldAutoAccept = rawget(_G, "QuestGetAutoAccept")
+    local oldAutoAck = rawget(_G, "AcknowledgeAutoAcceptQuest")
+    local oldClose = rawget(_G, "CloseQuest")
+    local oldQuestID = rawget(_G, "GetQuestID")
+    local oldFlagsPVP = rawget(_G, "QuestFlagsPVP")
+    local oldQuestFrame = rawget(_G, "QuestFrame")
+    local oldQuestInfo = rawget(_G, "QuestInfoFrame")
+    local oldChoices = rawget(_G, "GetNumQuestChoices")
+    local oldMoney = rawget(_G, "GetQuestMoneyToGet")
+    local oldReward = rawget(_G, "GetQuestReward")
+    local oldAvailableNum = rawget(_G, "GetNumAvailableQuests")
+    local oldAvailableInfo = rawget(_G, "GetAvailableQuestInfo")
+    local oldSelectAvailable = rawget(_G, "SelectAvailableQuest")
+    local oldActiveNum = rawget(_G, "GetNumActiveQuests")
+    local oldActiveTitle = rawget(_G, "GetActiveTitle")
+    local oldSelectActive = rawget(_G, "SelectActiveQuest")
+    local oldCompletable = rawget(_G, "IsQuestCompletable")
+    local oldComplete = rawget(_G, "CompleteQuest")
+    local oldQuestLog = _G.C_QuestLog
+    local oldRepeatable = oldQuestLog and rawget(oldQuestLog, "IsRepeatableQuest")
+    local oldTrivial = oldQuestLog and rawget(oldQuestLog, "IsQuestTrivial")
+    local oldAccount = oldQuestLog and rawget(oldQuestLog, "IsQuestFlaggedCompletedOnAccount")
+
+    local shiftDown = false
+    local accepted, rewarded, availableSelected, completed = 0, 0, 0, 0
+    _G.IsShiftKeyDown = function() return shiftDown end
+    _G.AcceptQuest = function() accepted = accepted + 1 end
+    _G.ConfirmAcceptQuest = function() accepted = accepted + 1 end
+    _G.QuestGetAutoAccept = function() return false end
+    _G.AcknowledgeAutoAcceptQuest = function() end
+    _G.CloseQuest = function() end
+    _G.GetQuestID = function() return 4242 end
+    _G.QuestFlagsPVP = function() return false end
+    _G.QuestFrame = { autoQuest = false }
+    _G.QuestInfoFrame = {}
+    _G.GetNumQuestChoices = function() return 1 end
+    _G.GetQuestMoneyToGet = function() return 0 end
+    _G.GetQuestReward = function() rewarded = rewarded + 1 end
+    _G.GetNumAvailableQuests = function() return 1 end
+    _G.GetAvailableQuestInfo = function() return false, 0, false, nil, 4242 end
+    _G.SelectAvailableQuest = function() availableSelected = availableSelected + 1 end
+    _G.GetNumActiveQuests = function() return 0 end
+    _G.GetActiveTitle = function() return nil, false end
+    _G.SelectActiveQuest = function() end
+    _G.IsQuestCompletable = function() return false end
+    _G.CompleteQuest = function() completed = completed + 1 end
+    _G.C_QuestLog.IsRepeatableQuest = function() return false end
+    _G.C_QuestLog.IsQuestTrivial = function() return false end
+    _G.C_QuestLog.IsQuestFlaggedCompletedOnAccount = function() return false end
+
+    local ok, err = xpcall(function()
+        lifecycle:SetFeatureEnabled("quest", "quest.autoAccept", false)
+        lifecycle:SetFeatureEnabled("quest", "quest.autoTurnIn", false)
+        _G.__cvars.autoQuestProgress = "0"
+        check(lifecycle:SetFeatureEnabled("quest", "quest.autoAccept", true) == true,
+            "enable auto accept failed")
+        check(lifecycle:SetFeatureEnabled("quest", "quest.autoTurnIn", true) == true,
+            "enable auto turn in failed")
+
+        stub.FireEvent("QUEST_DETAIL", 4242)
+        stub.FireEvent("QUEST_GREETING")
+        stub.FireEvent("QUEST_COMPLETE")
+        stub.FlushTimers()
+        checkEqual(accepted, 1, "auto accept should run without Shift")
+        checkEqual(availableSelected, 1, "gossip quest selection should run without Shift")
+        checkEqual(rewarded, 1, "auto turn in should run without Shift")
+
+        accepted, rewarded, availableSelected = 0, 0, 0
+        shiftDown = true
+        stub.FireEvent("QUEST_DETAIL", 4242)
+        stub.FireEvent("QUEST_GREETING")
+        stub.FireEvent("QUEST_COMPLETE")
+        stub.FlushTimers()
+        checkEqual(accepted, 0, "Shift should pause auto accept")
+        checkEqual(availableSelected, 0, "Shift should pause gossip quest selection")
+        checkEqual(rewarded, 0, "Shift should pause auto turn in")
+
+        lifecycle:SetFeatureOption(mod, acceptFeature, "pauseWithShift", false)
+        lifecycle:SetFeatureOption(mod, turnInFeature, "pauseWithShift", false)
+        stub.FireEvent("QUEST_DETAIL", 4242)
+        stub.FireEvent("QUEST_COMPLETE")
+        stub.FlushTimers()
+        checkEqual(accepted, 1, "disabling pauseWithShift should allow Shift automation")
+        checkEqual(rewarded, 1, "disabling pauseWithShift should allow Shift turn in")
+
+        shiftDown = false
+        accepted, rewarded = 0, 0
+        stub.FireEvent("QUEST_DETAIL", 4242)
+        stub.FireEvent("QUEST_COMPLETE")
+        stub.FlushTimers()
+        checkEqual(accepted, 1, "auto accept should still run with Shift up")
+        checkEqual(rewarded, 1, "auto turn in should still run with Shift up")
+    end, debug.traceback)
+
+    pcall(lifecycle.SetFeatureEnabled, lifecycle, "quest", "quest.autoAccept", false)
+    pcall(lifecycle.SetFeatureEnabled, lifecycle, "quest", "quest.autoTurnIn", false)
+    _G.IsShiftKeyDown = oldShift
+    rawset(_G, "AcceptQuest", oldAccept)
+    rawset(_G, "ConfirmAcceptQuest", oldConfirm)
+    rawset(_G, "QuestGetAutoAccept", oldAutoAccept)
+    rawset(_G, "AcknowledgeAutoAcceptQuest", oldAutoAck)
+    rawset(_G, "CloseQuest", oldClose)
+    rawset(_G, "GetQuestID", oldQuestID)
+    rawset(_G, "QuestFlagsPVP", oldFlagsPVP)
+    rawset(_G, "QuestFrame", oldQuestFrame)
+    rawset(_G, "QuestInfoFrame", oldQuestInfo)
+    rawset(_G, "GetNumQuestChoices", oldChoices)
+    rawset(_G, "GetQuestMoneyToGet", oldMoney)
+    rawset(_G, "GetQuestReward", oldReward)
+    rawset(_G, "GetNumAvailableQuests", oldAvailableNum)
+    rawset(_G, "GetAvailableQuestInfo", oldAvailableInfo)
+    rawset(_G, "SelectAvailableQuest", oldSelectAvailable)
+    rawset(_G, "GetNumActiveQuests", oldActiveNum)
+    rawset(_G, "GetActiveTitle", oldActiveTitle)
+    rawset(_G, "SelectActiveQuest", oldSelectActive)
+    rawset(_G, "IsQuestCompletable", oldCompletable)
+    rawset(_G, "CompleteQuest", oldComplete)
+    if oldQuestLog then
+        rawset(oldQuestLog, "IsRepeatableQuest", oldRepeatable)
+        rawset(oldQuestLog, "IsQuestTrivial", oldTrivial)
+        rawset(oldQuestLog, "IsQuestFlaggedCompletedOnAccount", oldAccount)
+    end
+    ns.Storage:ResetModuleSettings(mod)
     if not ok then
         error(err, 0)
     end

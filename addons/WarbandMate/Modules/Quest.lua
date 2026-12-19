@@ -83,7 +83,11 @@ local function IsAccountCompleted(questID)
 end
 
 local function IsShiftHeld()
-    return type(IsShiftKeyDown) == "function" and IsShiftKeyDown() and true or false
+    if type(IsShiftKeyDown) ~= "function" then
+        return false
+    end
+    local ok, down = pcall(IsShiftKeyDown)
+    return ok and down and true or false
 end
 
 local function GetQuestModule()
@@ -99,14 +103,15 @@ local function ModuleFeatureEnabled(featureID)
     return type(enabled) == "table" and enabled[featureID] == true
 end
 
-local function ShouldRun(ctx, requireShift)
+local function ShouldRun(ctx)
     if not ctx or not ctx:IsActive() then
         return false
     end
     if ctx:IsCombat() then
         return false
     end
-    if requireShift and not IsShiftHeld() then
+    local pauseWithShift = ctx:GetOption("pauseWithShift")
+    if pauseWithShift ~= false and IsShiftHeld() then
         return false
     end
     return true
@@ -151,8 +156,8 @@ local function ShouldAcceptQuest(ctx, questID, info)
     return true
 end
 
-local function AcceptCurrentQuest(ctx, requireShift)
-    if not ShouldRun(ctx, requireShift) then
+local function AcceptCurrentQuest(ctx)
+    if not ShouldRun(ctx) then
         return
     end
     local autoAccepted = false
@@ -188,8 +193,8 @@ local function AcceptCurrentQuest(ctx, requireShift)
     end
 end
 
-local function ConfirmAccept(ctx, questID, requireShift)
-    if not ShouldRun(ctx, requireShift) then
+local function ConfirmAccept(ctx, questID)
+    if not ShouldRun(ctx) then
         return
     end
     local id = CleanNumber(questID)
@@ -222,8 +227,8 @@ local function HasCompletedActiveQuest()
     return false
 end
 
-local function SelectCompletedActiveQuest(ctx, requireShift)
-    if not ShouldRun(ctx, requireShift) or type(GetNumActiveQuests) ~= "function" then
+local function SelectCompletedActiveQuest(ctx)
+    if not ShouldRun(ctx) or type(GetNumActiveQuests) ~= "function" then
         return false
     end
     local count, countOk = ReadNumberFunc(GetNumActiveQuests, 0)
@@ -243,8 +248,8 @@ local function SelectCompletedActiveQuest(ctx, requireShift)
     return false
 end
 
-local function SelectAvailableQuest(ctx, requireShift)
-    if not ShouldRun(ctx, requireShift) or type(GetNumAvailableQuests) ~= "function" then
+local function AutoSelectAvailableQuest(ctx)
+    if not ShouldRun(ctx) or type(GetNumAvailableQuests) ~= "function" then
         return false
     end
     local count, countOk = ReadNumberFunc(GetNumAvailableQuests, 0)
@@ -267,8 +272,8 @@ local function SelectAvailableQuest(ctx, requireShift)
     return false
 end
 
-local function CompleteReward(ctx, requireShift)
-    if not ShouldRun(ctx, requireShift) then
+local function CompleteReward(ctx)
+    if not ShouldRun(ctx) then
         return
     end
     local choices, choicesOk = ReadNumberFunc(GetNumQuestChoices, 0)
@@ -288,8 +293,8 @@ local function CompleteReward(ctx, requireShift)
     end
 end
 
-local function CompleteProgress(ctx, requireShift)
-    if not ShouldRun(ctx, requireShift) then
+local function CompleteProgress(ctx)
+    if not ShouldRun(ctx) then
         return
     end
     local completable, completableOk = CallSingle(IsQuestCompletable)
@@ -305,8 +310,8 @@ local function CompleteProgress(ctx, requireShift)
     end
 end
 
-local function SelectGossipActive(ctx, requireShift)
-    if not ShouldRun(ctx, requireShift) then
+local function SelectGossipActive(ctx)
+    if not ShouldRun(ctx) then
         return false
     end
     local gossip = C_GossipInfo
@@ -330,8 +335,8 @@ local function SelectGossipActive(ctx, requireShift)
     return false
 end
 
-local function SelectGossipAvailable(ctx, requireShift)
-    if not ShouldRun(ctx, requireShift) then
+local function SelectGossipAvailable(ctx)
+    if not ShouldRun(ctx) then
         return false
     end
     local gossip = C_GossipInfo
@@ -354,8 +359,8 @@ local function SelectGossipAvailable(ctx, requireShift)
     return false
 end
 
-local function SelectSingleGossipOption(ctx, requireShift)
-    if not ShouldRun(ctx, requireShift) then
+local function SelectSingleGossipOption(ctx)
+    if not ShouldRun(ctx) then
         return false
     end
     local gossip = C_GossipInfo
@@ -488,50 +493,50 @@ WarbandMateAPI:DefineModule({
                     description = ns.T("Do not auto accept non-repeatable quests that this account has already completed.", "不自动接受本账号已经完成过的非重复任务。"),
                 },
                 {
-                    key = "requireShift",
+                    key = "pauseWithShift",
                     type = "boolean",
-                    default = false,
-                    name = ns.T("Hold Shift for Automation", "按住 Shift 才自动交互"),
-                    description = ns.T("Only run quest automation while Shift is held.", "仅在按住 Shift 时执行任务辅助。"),
+                    default = true,
+                    name = ns.T("Hold Shift to Pause Automation", "按住 Shift 暂停自动交互"),
+                    description = ns.T("Skip quest automation while Shift is held so you can read or choose dialogue manually.", "按住 Shift 时暂停自动接受/交付任务，方便手动查看或选择对话。"),
                 },
             },
             activate = function(ctx)
                 ctx:RegisterEvent("QUEST_DETAIL", function(event, questID)
-                    if not ShouldRun(ctx, ctx:GetOption("requireShift")) then
+                    if not ShouldRun(ctx) then
                         return
                     end
                     Delay(ctx, function()
-                        AcceptCurrentQuest(ctx, ctx:GetOption("requireShift"))
+                        AcceptCurrentQuest(ctx)
                     end)
                 end)
                 ctx:RegisterEvent("QUEST_ACCEPT_CONFIRM", function(event, questID)
-                    if not ShouldRun(ctx, ctx:GetOption("requireShift")) then
+                    if not ShouldRun(ctx) then
                         return
                     end
                     Delay(ctx, function()
-                        ConfirmAccept(ctx, questID, ctx:GetOption("requireShift"))
+                        ConfirmAccept(ctx, questID)
                     end)
                 end)
                 ctx:RegisterEvent("QUEST_GREETING", function()
-                    if not ShouldRun(ctx, ctx:GetOption("requireShift")) then
+                    if not ShouldRun(ctx) then
                         return
                     end
                     Delay(ctx, function()
                         if ModuleFeatureEnabled("quest.autoTurnIn") and HasCompletedActiveQuest() then
                             return
                         end
-                        SelectAvailableQuest(ctx, ctx:GetOption("requireShift"))
+                        AutoSelectAvailableQuest(ctx)
                     end)
                 end)
                 ctx:RegisterEvent("GOSSIP_SHOW", function()
-                    if not ShouldRun(ctx, ctx:GetOption("requireShift")) then
+                    if not ShouldRun(ctx) then
                         return
                     end
                     Delay(ctx, function()
                         if ModuleFeatureEnabled("quest.autoTurnIn") and HasCompletedActiveQuest() then
                             return
                         end
-                        SelectGossipAvailable(ctx, ctx:GetOption("requireShift"))
+                        SelectGossipAvailable(ctx)
                     end)
                 end)
             end,
@@ -553,49 +558,49 @@ WarbandMateAPI:DefineModule({
                     description = ns.T("Select a gossip option only when the NPC offers exactly one option and the game marks it as safe to auto-select.", "仅当 NPC 只提供一个选项且游戏标记为可安全自动选择时自动选择。"),
                 },
                 {
-                    key = "requireShift",
+                    key = "pauseWithShift",
                     type = "boolean",
-                    default = false,
-                    name = ns.T("Hold Shift for Automation", "按住 Shift 才自动交互"),
-                    description = ns.T("Only run quest automation while Shift is held.", "仅在按住 Shift 时执行任务辅助。"),
+                    default = true,
+                    name = ns.T("Hold Shift to Pause Automation", "按住 Shift 暂停自动交互"),
+                    description = ns.T("Skip quest automation while Shift is held so you can read or choose dialogue manually.", "按住 Shift 时暂停自动接受/交付任务，方便手动查看或选择对话。"),
                 },
             },
             activate = function(ctx)
                 ctx:RegisterEvent("QUEST_COMPLETE", function()
-                    if not ShouldRun(ctx, ctx:GetOption("requireShift")) then
+                    if not ShouldRun(ctx) then
                         return
                     end
                     Delay(ctx, function()
-                        CompleteReward(ctx, ctx:GetOption("requireShift"))
+                        CompleteReward(ctx)
                     end)
                 end)
                 ctx:RegisterEvent("QUEST_PROGRESS", function()
-                    if not ShouldRun(ctx, ctx:GetOption("requireShift")) then
+                    if not ShouldRun(ctx) then
                         return
                     end
                     Delay(ctx, function()
-                        CompleteProgress(ctx, ctx:GetOption("requireShift"))
+                        CompleteProgress(ctx)
                     end)
                 end)
                 ctx:RegisterEvent("QUEST_GREETING", function()
-                    if not ShouldRun(ctx, ctx:GetOption("requireShift")) then
+                    if not ShouldRun(ctx) then
                         return
                     end
                     Delay(ctx, function()
-                        if not SelectCompletedActiveQuest(ctx, ctx:GetOption("requireShift"))
+                        if not SelectCompletedActiveQuest(ctx)
                             and ctx:GetOption("autoGossip") then
-                            SelectSingleGossipOption(ctx, ctx:GetOption("requireShift"))
+                            SelectSingleGossipOption(ctx)
                         end
                     end)
                 end)
                 ctx:RegisterEvent("GOSSIP_SHOW", function()
-                    if not ShouldRun(ctx, ctx:GetOption("requireShift")) then
+                    if not ShouldRun(ctx) then
                         return
                     end
                     Delay(ctx, function()
-                        if not SelectGossipActive(ctx, ctx:GetOption("requireShift"))
+                        if not SelectGossipActive(ctx)
                             and ctx:GetOption("autoGossip") then
-                            SelectSingleGossipOption(ctx, ctx:GetOption("requireShift"))
+                            SelectSingleGossipOption(ctx)
                         end
                     end)
                 end)

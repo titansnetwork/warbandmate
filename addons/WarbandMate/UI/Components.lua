@@ -1722,7 +1722,62 @@ function UI:CreateWorldMarker(parent, opts)
     end
 
     local accent = self:GetColor("accent")
-    local iconSize = tonumber(opts.iconSize) or 36
+    local iconSize = tonumber(opts.iconSize) or 40
+    local beamWidth = tonumber(opts.beamWidth) or 56
+    local beamHeight = tonumber(opts.beamHeight) or 320
+    local beamAlpha = tonumber(opts.beamAlpha) or 0.72
+    local glowSize = tonumber(opts.glowSize) or (iconSize * 2.1)
+
+    local beam = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+    beam:SetTexture("Interface\\AddOns\\WarbandMate\\media\\waypoint_beam.tga")
+    beam:SetSize(beamWidth, beamHeight)
+    beam:SetPoint("TOP", frame, "CENTER", 0, -(iconSize / 2) + 2)
+    if beam.SetBlendMode then
+        pcall(beam.SetBlendMode, beam, "ADD")
+    end
+    if beam.SetVertexColor then
+        pcall(beam.SetVertexColor, beam, accent[1], accent[2], accent[3], beamAlpha)
+    end
+
+    local beamCore = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
+    beamCore:SetTexture("Interface\\AddOns\\WarbandMate\\media\\waypoint_beam_core.tga")
+    beamCore:SetSize(math.max(18, beamWidth * 0.42), beamHeight * 0.78)
+    beamCore:SetPoint("TOP", frame, "CENTER", 0, -(iconSize / 2) + 1)
+    if beamCore.SetBlendMode then
+        pcall(beamCore.SetBlendMode, beamCore, "ADD")
+    end
+    if beamCore.SetVertexColor then
+        pcall(beamCore.SetVertexColor, beamCore, accent[1], accent[2], accent[3],
+            math.min(1, beamAlpha + 0.12))
+    end
+
+    local pulseHeight = math.max(48, math.min(110, beamHeight * 0.3))
+    local pulse = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
+    pulse:SetTexture("Interface\\AddOns\\WarbandMate\\media\\waypoint_pulse.tga")
+    pulse:SetSize(math.max(24, beamWidth * 0.72), pulseHeight)
+    pulse:SetPoint("TOP", frame, "CENTER", 0, -(iconSize / 2) + 2)
+    if pulse.SetBlendMode then
+        pcall(pulse.SetBlendMode, pulse, "ADD")
+    end
+    if pulse.SetVertexColor then
+        pcall(pulse.SetVertexColor, pulse, math.min(1, accent[1] * 1.15),
+            math.min(1, accent[2] * 1.15), math.min(1, accent[3] * 1.15), 0.85)
+    end
+    if pulse.SetAlpha then
+        pcall(pulse.SetAlpha, pulse, 0)
+    end
+
+    local glow = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+    glow:SetTexture("Interface\\AddOns\\WarbandMate\\media\\waypoint_glow.tga")
+    glow:SetSize(glowSize, glowSize)
+    glow:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    if glow.SetBlendMode then
+        pcall(glow.SetBlendMode, glow, "ADD")
+    end
+    if glow.SetVertexColor then
+        pcall(glow.SetVertexColor, glow, accent[1], accent[2], accent[3], 0.42)
+    end
+
     local icon = frame:CreateTexture(nil, "OVERLAY")
     icon:SetSize(iconSize, iconSize)
     icon:SetPoint("CENTER", frame, "CENTER", 0, 0)
@@ -1735,61 +1790,89 @@ function UI:CreateWorldMarker(parent, opts)
         pcall(icon.SetTexture, icon, opts.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
     end
 
-    local beam = frame:CreateTexture(nil, "BACKGROUND")
-    beam:SetSize(tonumber(opts.beamWidth) or 18, tonumber(opts.beamHeight) or 180)
-    beam:SetPoint("TOP", frame, "CENTER", 0, -(iconSize / 2) + 2)
-    if beam.SetColorTexture then
-        beam:SetColorTexture(accent[1], accent[2], accent[3], tonumber(opts.beamAlpha) or 0.32)
-    elseif beam.SetTexture then
-        beam:SetTexture("Interface\\Buttons\\WHITE8X8")
-        if beam.SetVertexColor then
-            beam:SetVertexColor(accent[1], accent[2], accent[3], tonumber(opts.beamAlpha) or 0.32)
-        end
-    end
-
-    local infoWidth = tonumber(opts.infoWidth) or 190
-    local infoHeight = tonumber(opts.infoHeight) or 38
-    local info = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    local infoWidth = tonumber(opts.infoWidth) or 240
+    local infoHeight = tonumber(opts.infoHeight) or 34
+    local info = CreateFrame("Frame", nil, frame)
     info:SetSize(infoWidth, infoHeight)
-    info:SetPoint("TOP", frame, "CENTER", 0, -iconSize - 10)
+    info:SetPoint("TOP", frame, "CENTER", 0, -(iconSize / 2) - 10)
     if info.EnableMouse then
         pcall(info.EnableMouse, info, false)
     end
-    self:ApplySurface(info, {
-        radius = self.Style.radii.panel or 3,
-        bg = "surfacePanel",
-        border = "border",
-        highlight = 1,
-        shadow = 0.20,
-    })
     local title = self:CreateLabel(info, {
         kind = "value",
         text = opts.title or "",
         point = "TOP",
         relativePoint = "TOP",
         x = 0,
-        y = -5,
-        width = math.max(60, infoWidth - 14),
+        y = -1,
+        width = infoWidth,
         align = "center",
         wrap = false,
     })
+    if type(self.StyleOutlinedText) == "function" then
+        self:StyleOutlinedText(title, "value", "OUTLINE")
+        self:SetTextColor(title, "value")
+    end
     local distance = self:CreateLabel(info, {
         kind = "secondary",
         text = "",
-        point = "BOTTOM",
-        relativePoint = "BOTTOM",
+        point = "TOP",
+        relativePoint = "TOP",
         x = 0,
-        y = 5,
-        width = math.max(60, infoWidth - 14),
+        y = -17,
+        width = infoWidth,
         align = "center",
         wrap = false,
     })
+    if type(self.StyleOutlinedText) == "function" then
+        self:StyleOutlinedText(distance, "secondary", "OUTLINE")
+        self:SetTextColor(distance, "accent")
+    end
 
     frame.beam = beam
+    frame.beamCore = beamCore
+    frame.pulse = pulse
+    frame.glow = glow
     frame.icon = icon
     frame.info = info
     frame.title = title
     frame.distance = distance
+    frame.beamVisible = opts.showBeam ~= false
+    frame.iconVisible = opts.showIcon ~= false
+    frame.glowBaseAlpha = 0.42
+
+    local motionTime = 0
+    local pulseTop = -(iconSize / 2) + 2
+    local pulseTravel = math.max(0, beamHeight - pulseHeight - 12)
+    local function updateMotion(elapsed)
+        if not frame.beamVisible then
+            return
+        end
+        motionTime = motionTime + elapsed
+        local phase = (motionTime / 3.0) % 1
+        if pulse.ClearAllPoints then
+            pcall(pulse.ClearAllPoints, pulse)
+        end
+        if pulse.SetPoint then
+            pcall(pulse.SetPoint, pulse, "TOP", frame, "CENTER", 0,
+                pulseTop - phase * pulseTravel)
+        end
+        if pulse.SetAlpha then
+            pcall(pulse.SetAlpha, pulse, (math.sin(math.pi * phase) ^ 1.4) * 0.85)
+        end
+        if glow.SetAlpha and frame.iconVisible then
+            pcall(glow.SetAlpha, glow,
+                frame.glowBaseAlpha * (0.86 + 0.14 * math.sin(motionTime * 2.2)))
+        end
+    end
+    if frame.SetScript then
+        pcall(frame.SetScript, frame, "OnUpdate", function(_, elapsed)
+            if not frame.beamVisible then
+                return
+            end
+            updateMotion(tonumber(elapsed) or 0)
+        end)
+    end
 
     function frame:SetTitle(text)
         self.title:SetText(tostring(text or ""))
@@ -1801,12 +1884,39 @@ function UI:CreateWorldMarker(parent, opts)
     end
     function frame:SetBeamShown(shown)
         shown = shown and true or false
-        if self.beam.SetShown then
-            pcall(self.beam.SetShown, self.beam, shown)
-        elseif shown then
-            pcall(self.beam.Show, self.beam)
-        else
-            pcall(self.beam.Hide, self.beam)
+        self.beamVisible = shown
+        for _, texture in ipairs({ self.beam, self.beamCore, self.pulse }) do
+            if texture then
+                if texture.SetShown then
+                    pcall(texture.SetShown, texture, shown)
+                elseif shown then
+                    pcall(texture.Show, texture)
+                else
+                    pcall(texture.Hide, texture)
+                end
+            end
+        end
+        if self.pulse and self.pulse.SetAlpha then
+            pcall(self.pulse.SetAlpha, self.pulse, 0)
+        end
+        return self
+    end
+    function frame:SetIconShown(shown)
+        shown = shown and true or false
+        self.iconVisible = shown
+        for _, texture in ipairs({ self.icon, self.glow }) do
+            if texture then
+                if texture.SetShown then
+                    pcall(texture.SetShown, texture, shown)
+                elseif shown then
+                    pcall(texture.Show, texture)
+                else
+                    pcall(texture.Hide, texture)
+                end
+            end
+        end
+        if shown and self.glow and self.glow.SetAlpha then
+            pcall(self.glow.SetAlpha, self.glow, self.glowBaseAlpha)
         end
         return self
     end
@@ -1860,6 +1970,7 @@ function UI:CreateWorldMarker(parent, opts)
     end
 
     frame:SetBeamShown(opts.showBeam ~= false)
+    frame:SetIconShown(opts.showIcon ~= false)
     frame:SetInfoShown(opts.showInfo ~= false)
     if type(frame.Hide) == "function" then
         pcall(frame.Hide, frame)
