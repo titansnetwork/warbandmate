@@ -491,6 +491,172 @@ local function GetPlayerPosition()
     return mapID, Clamp01(x), Clamp01(y)
 end
 
+local function GetCurrentMapID()
+    if not (C_Map and type(C_Map.GetBestMapForUnit) == "function") then
+        return nil
+    end
+    local ok, value = pcall(C_Map.GetBestMapForUnit, "player")
+    value = ok and SafeNumber(value) or nil
+    if value and value > 0 then
+        return math.floor(value)
+    end
+    return nil
+end
+
+local function ParseCoordinateValue(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local raw = Trim(text)
+    if raw == "" then
+        return nil
+    end
+    local forcedPercent = raw:match("^([%d%.,%-]+)%%$")
+    local numericText = forcedPercent or raw:gsub(",", ".")
+    local value = SafeNumber(numericText)
+    if value == nil or value < 0 then
+        return nil
+    end
+    if forcedPercent then
+        if value > 100 then
+            return nil
+        end
+        return value / 100
+    end
+    if value <= 1 then
+        return value
+    elseif value <= 100 then
+        return value / 100
+    end
+    return nil
+end
+
+local function ParseWayArgs(input, currentMapID)
+    local text = Trim(tostring(input or ""))
+    if text == "" then
+        return nil, L.WM_WP_CMD_USAGE
+    end
+    local tokens = {}
+    for token in text:gmatch("%S+") do
+        tokens[#tokens + 1] = token
+    end
+    local mapID = currentMapID
+    local first = tokens[1] or ""
+    local explicit = first:lower():match("^map:(%d+)$") or first:match("^#(%d+)$")
+    if explicit then
+        mapID = SafeNumber(explicit)
+        table.remove(tokens, 1)
+    elseif #tokens >= 3 then
+        local candidateMap = SafeNumber(tokens[1])
+        if candidateMap and candidateMap > 100
+            and ParseCoordinateValue(tokens[2]) ~= nil
+            and ParseCoordinateValue(tokens[3]) ~= nil then
+            mapID = candidateMap
+            table.remove(tokens, 1)
+        end
+    end
+    if #tokens < 2 then
+        return nil, L.WM_WP_CMD_USAGE
+    end
+    local x = ParseCoordinateValue(tokens[1])
+    local y = ParseCoordinateValue(tokens[2])
+    if not x or not y then
+        return nil, L.WM_WP_CMD_INVALID_COORDS
+    end
+    mapID = SafeNumber(mapID)
+    if not mapID or mapID <= 0 then
+        return nil, L.WM_WP_CMD_NO_MAP
+    end
+    local title = ""
+    if #tokens > 2 then
+        title = Trim(table.concat(tokens, " ", 3))
+    end
+    return {
+        mapID = math.floor(mapID),
+        x = Clamp01(x),
+        y = Clamp01(y),
+        title = title,
+    }
+end
+
+local function EncodeWaypointField(text)
+    local value = tostring(text or "")
+    value = value:gsub("%%", "%%25")
+    value = value:gsub("|", "%%7C")
+    value = value:gsub(";", "%%3B")
+    value = value:gsub("\r", "%%0D")
+    value = value:gsub("\n", "%%0A")
+    return value
+end
+
+local function DecodeWaypointField(text)
+    return (tostring(text or ""):gsub("%%(%x%x)", function(hex)
+        return string.char(tonumber(hex, 16))
+    end))
+end
+
+local function ExportWaypoints(data)
+    local lines = {}
+    for _, waypoint in ipairs(data and data.waypoints or {}) do
+        if type(waypoint) == "table" then
+            lines[#lines + 1] = string.format("WMWP1|%d|%.4f|%.4f|%s|%s|%d",
+                math.floor(SafeNumber(waypoint.mapID) or 0),
+                SafeNumber(waypoint.x) or 0.5,
+                SafeNumber(waypoint.y) or 0.5,
+                EncodeWaypointField(waypoint.title or ""),
+                EncodeWaypointField(waypoint.note or ""),
+                math.floor(SafeNumber(waypoint.createdAt) or 0))
+        end
+    end
+    return table.concat(lines, ";")
+end
+
+local function AddWaypointRecord(ctx, title, mapID, x, y, note, createdAt, silent)
+    local data = EnsureData(ctx and ctx.module)
+    if not data then
+        return nil
+    end
+    mapID = SafeNumber(mapID)
+    if not mapID or mapID <= 0 then
+        return nil
+    end
+    local nextID = math.floor((SafeNumber(data.nextId) or 0) + 1)
+    title = Trim(tostring(title or ""))
+    if title == "" then
+        title = string.format(L.WM_WP_DEFAULT_NAME, nextID)
+    end
+    local waypoint = {
+        id = nextID,
+        title = title,
+        mapID = math.floor(mapID),
+        x = Clamp01(x),
+        y = Clamp01(y),
+        note = type(note) == "string" and Trim(note) or "",
+        createdAt = SafeNumber(createdAt) or (type(time) == "function" and time()) or 0,
+    }
+    data.nextId = nextID
+    data.waypoints[#data.waypoints + 1] = waypoint
+    if not silent then
+        ctx:Print(string.format(L.WM_WP_ADDED, title))
+    end
+    return waypoint
+end
+
+local function GetSavedWaypointDetail(waypoint)
+    if type(waypoint) ~= "table" then
+        return ""
+    end
+    local mapName = GetMapName(waypoint.mapID)
+    local coords = string.format(L.WM_WP_COORDS_FMT,
+        SafeNumber(waypoint.x) or 0.5, SafeNumber(waypoint.y) or 0.5)
+    local text = mapName .. " " .. coords
+    local note = type(waypoint.note) == "string" and Trim(waypoint.note) or ""
+    if note ~= "" then
+        text = text .. " ? " .. note
+    end
+    return text
+end
+
 local function NativePinEnabled(module)
     local enabled = module and module.settings and module.settings.enabled
         and module.settings.enabled["waypoint.nativePin"]
@@ -509,6 +675,8 @@ local function GetSuperTrackedFrame()
     end
     return frame
 end
+
+local InstallMapHooks
 
 local worldMarker = {
     active = false,
@@ -992,6 +1160,26 @@ local function GetSuperTrackedTitle()
     return L.WM_WP_NONE
 end
 
+local function GetSuperTrackedDetail()
+    if C_SuperTrack and type(C_SuperTrack.GetSuperTrackedItemName) == "function" then
+        local ok, _, description = pcall(C_SuperTrack.GetSuperTrackedItemName)
+        if ok and type(description) == "string" and description ~= ""
+            and not IsSecret(description) then
+            return description
+        end
+    end
+    local questID = CallNamespaceNumber(C_SuperTrack, "GetSuperTrackedQuestID")
+    local mapID = GetCurrentMapID()
+    if questID and mapID and C_QuestLog and type(C_QuestLog.GetNextWaypointForMap) == "function" then
+        local ok, x, y = pcall(C_QuestLog.GetNextWaypointForMap, math.floor(questID), mapID)
+        x, y = ok and SafeNumber(x) or nil, ok and SafeNumber(y) or nil
+        if x and y then
+            return string.format(L.WM_WP_COORDS_FMT, Clamp01(x), Clamp01(y))
+        end
+    end
+    return ""
+end
+
 local function ReadNavigationScreenState()
     local valid = true
     local clamped = false
@@ -1118,10 +1306,35 @@ local function RefreshWorldMarker(ctx)
     else
         frame:SetDistance("")
     end
-    local showPinpoint = (not nativeVisible) and distance ~= nil and distance >= 0 and distance <= 30
+    local pinpointEnabled = OptionEnabled(ctx, "showPinpoint", true)
+    local pinpointDistance = SafeNumber(GetOption(ctx, "pinpointDistance", 30)) or 30
+    if pinpointDistance < 5 then
+        pinpointDistance = 5
+    elseif pinpointDistance > 100 then
+        pinpointDistance = 100
+    end
+    local pinpointStyle = GetOption(ctx, "pinpointStyle", "frame")
+    if applied.pinpointStyle ~= pinpointStyle then
+        frame:SetPinpointStyle(pinpointStyle)
+        applied.pinpointStyle = pinpointStyle
+    end
+    local near = pinpointEnabled and distance ~= nil and distance >= 0 and distance <= pinpointDistance
+    local showPinpoint = (not nativeVisible) and near
     if applied.showPinpoint ~= showPinpoint then
         frame:SetPinpointShown(showPinpoint)
         applied.showPinpoint = showPinpoint
+    end
+    local detailText = ""
+    if showInfo and near then
+        if useSaved and savedWaypoint then
+            detailText = GetSavedWaypointDetail(savedWaypoint)
+        else
+            detailText = GetSuperTrackedDetail()
+        end
+    end
+    if applied.detailText ~= detailText then
+        frame:SetDetail(detailText)
+        applied.detailText = detailText
     end
     if type(frame.IsShown) == "function" then
         local okShown, shown = pcall(frame.IsShown, frame)
@@ -1187,6 +1400,9 @@ function Views.ActivateNativePin(ctx)
     worldMarker.active = true
     worldMarker.ctx = ctx
     EnsureNavigationCVar(ctx)
+    if InstallMapHooks then
+        InstallMapHooks()
+    end
     if ctx and type(ctx.AddCleanup) == "function" then
         ctx:AddCleanup(function()
             worldMarker.active = false
@@ -1207,6 +1423,9 @@ function Views.ActivateNativePin(ctx)
         end
         RefreshNavigationMarker(ctx)
         RefreshWorldMarker(ctx)
+        if InstallMapHooks then
+            InstallMapHooks()
+        end
     end
     RefreshNavigationMarker(ctx)
     apply()
@@ -1244,6 +1463,8 @@ Views.Waypoint = {
     RefreshWorldMarker = RefreshWorldMarker,
     PinFailureMessage = PinFailureMessage,
     GetPlayerPosition = GetPlayerPosition,
+    ExportWaypoints = ExportWaypoints,
+    AddWaypoint = AddWaypointRecord,
 }
 ns.Waypoint = Views.Waypoint
 
@@ -1280,6 +1501,327 @@ local function ClearTracking(ctx)
     ctx:Print(L.WM_WP_CLEARED)
     RequestRefresh()
 end
+
+local function ImportWaypoints(ctx, payload)
+    local data = EnsureData(ctx and ctx.module)
+    if not data or type(payload) ~= "string" or Trim(payload) == "" then
+        return 0, 0, nil
+    end
+    local currentMapID = GetCurrentMapID() or 0
+    local imported, failed, lastAdded = 0, 0, nil
+    for chunk in payload:gmatch("[^;\r\n]+") do
+        local text = Trim(chunk)
+        if text ~= "" then
+            local added
+            if text:sub(1, 6) == "WMWP1|" then
+                local fields = {}
+                for part in (text .. "|"):gmatch("(.-)|") do
+                    fields[#fields + 1] = part
+                end
+                local mapID = SafeNumber(fields[2])
+                local x = ParseCoordinateValue(fields[3])
+                local y = ParseCoordinateValue(fields[4])
+                if mapID and mapID > 0 and x and y then
+                    added = AddWaypointRecord(ctx, DecodeWaypointField(fields[5]),
+                        mapID, x, y, DecodeWaypointField(fields[6]),
+                        SafeNumber(fields[7]) or nil, true)
+                end
+            else
+                local commandText = text:gsub("^%s*/?way%s+", ""):gsub("^%s*way%s+", "")
+                local parsed = ParseWayArgs(commandText, currentMapID)
+                if parsed then
+                    added = AddWaypointRecord(ctx, parsed.title, parsed.mapID,
+                        parsed.x, parsed.y, "", nil, true)
+                end
+            end
+            if added then
+                imported = imported + 1
+                lastAdded = added
+            else
+                failed = failed + 1
+            end
+        end
+    end
+    if lastAdded then
+        TrackWaypoint(ctx, lastAdded, true)
+        RequestRefresh()
+    end
+    return imported, failed, lastAdded
+end
+
+local function PlaceWaypointAt(ctx, mapID, x, y)
+    local waypoint = AddWaypointRecord(ctx, "", mapID, x, y, "", nil, true)
+    if not waypoint then
+        return false
+    end
+    ctx:Print(string.format(L.WM_WP_ADDED, waypoint.title))
+    TrackWaypoint(ctx, waypoint, true)
+    RequestRefresh()
+    return true
+end
+
+function Views.HandleWayCommand(input)
+    local ctx = worldMarker.ctx
+    if not ctx or not worldMarker.active then
+        local message = L.WM_WP_CMD_DISABLED
+        if WarbandMateAPI and type(WarbandMateAPI.Print) == "function" then
+            pcall(WarbandMateAPI.Print, WarbandMateAPI, message)
+        else
+            print(message)
+        end
+        return false
+    end
+    local text = Trim(input or "")
+    local lower = text:lower()
+    if lower == "help" or lower == "?" then
+        ctx:Print(L.WM_WP_CMD_HELP)
+        return true
+    end
+    if lower == "clear" or lower == "stop" then
+        ClearTracking(ctx)
+        return true
+    end
+    if lower == "export" then
+        local payload = ExportWaypoints(EnsureData(ctx.module))
+        if payload == "" then
+            ctx:Print(L.WM_WP_CMD_EXPORT_EMPTY)
+            return false
+        end
+        if UI and type(UI.ShowCopyDialog) == "function" then
+            pcall(UI.ShowCopyDialog, UI, payload)
+        elseif WarbandMateAPI and type(WarbandMateAPI.CopyText) == "function" then
+            pcall(WarbandMateAPI.CopyText, WarbandMateAPI, payload)
+        end
+        ctx:Print(L.WM_WP_CMD_EXPORT_COPIED)
+        return true
+    end
+    local importPrefix = lower:match("^import%s+(.*)$")
+    if importPrefix then
+        local payload = Trim(text:sub(7))
+        if payload == "" then
+            ctx:Print(L.WM_WP_CMD_IMPORT_EMPTY)
+            return false
+        end
+        local imported, _, lastAdded = ImportWaypoints(ctx, payload)
+        if imported <= 0 then
+            ctx:Print(L.WM_WP_CMD_IMPORT_NONE)
+            return false
+        end
+        ctx:Print(string.format(L.WM_WP_CMD_IMPORTED, imported))
+        if lastAdded then
+            TrackWaypoint(ctx, lastAdded, true)
+        end
+        RequestRefresh()
+        return true
+    end
+    if lower == "import" then
+        ctx:Print(L.WM_WP_CMD_IMPORT_EMPTY)
+        return false
+    end
+    local parsed, err = ParseWayArgs(text, GetCurrentMapID())
+    if not parsed then
+        ctx:Print(err or L.WM_WP_CMD_USAGE)
+        return false
+    end
+    local waypoint = AddWaypointRecord(ctx, parsed.title, parsed.mapID,
+        parsed.x, parsed.y, "", nil, true)
+    if not waypoint then
+        ctx:Print(L.WM_WP_CMD_NO_MAP)
+        return false
+    end
+    ctx:Print(string.format(L.WM_WP_ADDED, waypoint.title))
+    TrackWaypoint(ctx, waypoint, true)
+    RequestRefresh()
+    return true
+end
+
+local function HandleWorldMapClick(mapCanvas, button, cursorX, cursorY)
+    local ctx = worldMarker.ctx
+    if not ctx or not worldMarker.active or button ~= "LeftButton"
+        or not IsControlKeyDown() then
+        return false
+    end
+    local mapID
+    if mapCanvas and type(mapCanvas.GetMapID) == "function" then
+        local ok, value = pcall(mapCanvas.GetMapID, mapCanvas)
+        mapID = ok and SafeNumber(value) or nil
+    end
+    local x, y
+    if mapCanvas and type(mapCanvas.GetNormalizedCursorPosition) == "function" then
+        local ok, valueX, valueY = pcall(mapCanvas.GetNormalizedCursorPosition, mapCanvas)
+        if ok then
+            x, y = SafeNumber(valueX), SafeNumber(valueY)
+        end
+    end
+    if not mapID or mapID <= 0 or not x or not y then
+        return false
+    end
+    if PlaceWaypointAt(ctx, mapID, Clamp01(x), Clamp01(y)) then
+        return true
+    end
+    return false
+end
+
+local function GetMinimapCursorCoordinates()
+    local minimap = rawget(_G, "Minimap")
+    if not minimap then
+        return nil
+    end
+    local mapID, px, py = GetPlayerPosition()
+    if not mapID or mapID <= 0 or not px or not py then
+        return nil
+    end
+    local centerX, centerY
+    if type(minimap.GetCenter) == "function" then
+        local ok, valueX, valueY = pcall(minimap.GetCenter, minimap)
+        if ok then
+            centerX, centerY = SafeNumber(valueX), SafeNumber(valueY)
+        end
+    end
+    if not centerX or not centerY then
+        return nil
+    end
+    local scale = 1
+    if type(minimap.GetEffectiveScale) == "function" then
+        local ok, value = pcall(minimap.GetEffectiveScale, minimap)
+        value = ok and SafeNumber(value) or nil
+        if value and value > 0 then
+            scale = value
+        end
+    end
+    local mouseX, mouseY = GetCursorPosition()
+    mouseX, mouseY = SafeNumber(mouseX), SafeNumber(mouseY)
+    if not mouseX or not mouseY then
+        return nil
+    end
+    local width = SafeNumber(minimap.GetWidth and minimap:GetWidth()) or 0
+    local height = SafeNumber(minimap.GetHeight and minimap:GetHeight()) or width
+    if width <= 0 or height <= 0 then
+        return nil
+    end
+    local dx = (mouseX - centerX * scale) / scale
+    local dy = (mouseY - centerY * scale) / scale
+    local nx = dx / (width * 0.5)
+    local ny = dy / (height * 0.5)
+    if nx * nx + ny * ny > 1 then
+        return nil
+    end
+    local radius = 100
+    if C_Minimap and type(C_Minimap.GetViewRadius) == "function" then
+        local ok, value = pcall(C_Minimap.GetViewRadius)
+        value = ok and SafeNumber(value) or nil
+        if value and value > 0 then
+            radius = value
+        end
+    end
+    local offsetX, offsetY = nx * radius, ny * radius
+    if type(GetCVar) == "function" then
+        local okRot, rotate = pcall(GetCVar, "rotateMinimap")
+        if okRot and rotate == "1" and type(GetPlayerFacing) == "function" then
+            local okFacing, facing = pcall(GetPlayerFacing)
+            facing = okFacing and SafeNumber(facing) or nil
+            if facing then
+                local c, s = math.cos(facing), math.sin(facing)
+                offsetX, offsetY = offsetX * c + offsetY * s, offsetY * c - offsetX * s
+            end
+        end
+    end
+    if not (C_Map and type(C_Map.GetWorldPosFromMapPos) == "function"
+        and type(C_Map.GetMapPosFromWorldPos) == "function"
+        and type(CreateVector2D) == "function") then
+        return nil
+    end
+    local okVec, playerPos = pcall(CreateVector2D, px, py)
+    if not okVec or not playerPos then
+        return nil
+    end
+    local okWorld, continentID, worldPos = pcall(C_Map.GetWorldPosFromMapPos, mapID, playerPos)
+    if not okWorld or not continentID or not worldPos then
+        return nil
+    end
+    local wx, wy = ReadPosition(worldPos)
+    if not wx or not wy then
+        return nil
+    end
+    local okOffset, cursorWorld = pcall(CreateVector2D, wx - offsetX, wy - offsetY)
+    if not okOffset or not cursorWorld then
+        return nil
+    end
+    local okMap, _, mapPos = pcall(C_Map.GetMapPosFromWorldPos, continentID, cursorWorld, mapID)
+    if not okMap or not mapPos then
+        return nil
+    end
+    local x, y = ReadPosition(mapPos)
+    if not x or not y then
+        return nil
+    end
+    return mapID, Clamp01(x), Clamp01(y)
+end
+
+local function HandleMinimapClick(minimap, button)
+    local ctx = worldMarker.ctx
+    if not ctx or not worldMarker.active or button ~= "LeftButton"
+        or not IsControlKeyDown() then
+        return false
+    end
+    local mapID, x, y = GetMinimapCursorCoordinates()
+    if not mapID then
+        return false
+    end
+    return PlaceWaypointAt(ctx, mapID, x, y)
+end
+
+local worldMapHooksInstalled = false
+local minimapHooksInstalled = false
+InstallMapHooks = function()
+    if not worldMapHooksInstalled then
+        local worldMap = rawget(_G, "WorldMapFrame")
+        if worldMap and type(worldMap.AddCanvasClickHandler) == "function" then
+            local ok = pcall(worldMap.AddCanvasClickHandler, worldMap,
+                function(mapCanvas, button, cursorX, cursorY)
+                    return HandleWorldMapClick(mapCanvas, button, cursorX, cursorY)
+                end, 100)
+            if ok then
+                worldMapHooksInstalled = true
+            end
+        end
+    end
+    if not minimapHooksInstalled then
+        local minimap = rawget(_G, "Minimap")
+        if minimap and type(minimap.SetScript) == "function" then
+            local previous
+            if type(minimap.GetScript) == "function" then
+                local ok, script = pcall(minimap.GetScript, minimap, "OnMouseUp")
+                if ok then
+                    previous = script
+                end
+            end
+            local ok = pcall(minimap.SetScript, minimap, "OnMouseUp",
+                function(self, button, ...)
+                    if HandleMinimapClick(self, button) then
+                        return
+                    end
+                    if type(previous) == "function" then
+                        pcall(previous, self, button, ...)
+                    end
+                end)
+            if ok then
+                minimapHooksInstalled = true
+            end
+        end
+    end
+end
+
+if type(_G.SlashCmdList) == "table" then
+    _G.SLASH_WARBANDMATEWAY1 = "/way"
+    _G.SLASH_WARBANDMATEWAY2 = "/wmway"
+    _G.SlashCmdList["WARBANDMATEWAY"] = function(message)
+        Views.HandleWayCommand(message)
+    end
+end
+
+Views.Waypoint.ImportWaypoints = ImportWaypoints
+Views.Waypoint.HandleWayCommand = Views.HandleWayCommand
 
 -- List view -----------------------------------------------------------------
 

@@ -779,11 +779,24 @@ _G.GameTooltip:SetSize(300, 100)
 _G.Minimap = CreateFrame("Frame", "Minimap", _G.UIParent)
 _G.Minimap:SetSize(140, 140)
 _G.Minimap:SetPoint("TOPRIGHT", -20, -20)
+function _G.Minimap:GetCenter() return 70, 70 end
+function _G.Minimap:GetEffectiveScale() return 1 end
 _G.PlayerFrame = CreateFrame("Frame", "PlayerFrame", _G.UIParent)
 _G.TargetFrame = CreateFrame("Frame", "TargetFrame", _G.UIParent)
 _G.FocusFrame = CreateFrame("Frame", "FocusFrame", _G.UIParent)
 _G.PetFrame = CreateFrame("Frame", "PetFrame", _G.UIParent)
 _G.WorldMapFrame = CreateFrame("Frame", "WorldMapFrame", _G.UIParent)
+_G.WorldMapFrame.canvasClickHandlers = {}
+function _G.WorldMapFrame:AddCanvasClickHandler(handler, priority)
+    self.canvasClickHandlers[#self.canvasClickHandlers + 1] = handler
+    return true
+end
+function _G.WorldMapFrame:GetMapID()
+    return self.mapID or 1519
+end
+function _G.WorldMapFrame:GetNormalizedCursorPosition()
+    return self.cursorX or 0.25, self.cursorY or 0.75
+end
 local function BuildActionBarButtonFixture(name, slot)
     local button = CreateFrame("Button", name, _G.UIParent)
     local icon = button:CreateTexture(nil, "ARTWORK")
@@ -1486,6 +1499,13 @@ C_Map = PermissiveNamespace({
         return mapID, { x = (tonumber(mapID) or 0) * 100 + x, y = (tonumber(mapID) or 0) * 100 + y,
             GetXY = function(self) return self.x, self.y end }
     end,
+    GetMapPosFromWorldPos = function(continentID, worldPos, overrideMapID)
+        local mapID = overrideMapID or continentID or 1519
+        local base = (tonumber(mapID) or 0) * 100
+        local wx, wy = worldPos.x or 0, worldPos.y or 0
+        return mapID, { x = wx - base, y = wy - base,
+            GetXY = function(self) return self.x, self.y end }
+    end,
 })
 _G.C_Map = C_Map
 function _G.CreateVector2D(x, y)
@@ -2078,6 +2098,10 @@ _G.Enum.PlayerInteractionType = { Auctioneer = 1, VoidStorageBanker = 2, GuildBa
 function _G.CreateColor(r, g, b, a)
     return { r or 0, g or 0, b or 0, a == nil and 1 or a }
 end
+
+_G.C_Minimap = PermissiveNamespace({
+    GetViewRadius = function() return 100 end,
+})
 
 -- Unknown C_* namespaces -------------------------------------------------------
 setmetatable(_G, {

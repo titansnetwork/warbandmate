@@ -867,6 +867,8 @@ test("waypoint world marker follows navigation frame and settings", function()
     local oldWasClampedToScreen = _G.C_Navigation.WasClampedToScreen
     local oldHasValidScreenPosition = _G.C_Navigation.HasValidScreenPosition
     local oldGetDistance = _G.C_Navigation.GetDistance
+    local oldIsControlKeyDown = _G.IsControlKeyDown
+    local oldGetCursorPosition = _G.GetCursorPosition
     local oldGetSuperTrackedQuestID = rawget(_G.C_SuperTrack, "GetSuperTrackedQuestID")
     local oldGetHighestPrioritySuperTrackingType = rawget(_G.C_SuperTrack, "GetHighestPrioritySuperTrackingType")
     local oldGetSuperTrackedItemName = rawget(_G.C_SuperTrack, "GetSuperTrackedItemName")
@@ -886,7 +888,7 @@ test("waypoint world marker follows navigation frame and settings", function()
             nextId = 1,
             trackedId = 1,
             waypoints = {
-                { id = 1, title = "Marker Target", mapID = 1519, x = 0.25, y = 0.75, createdAt = 1 },
+                { id = 1, title = "Marker Target", mapID = 1519, x = 0.25, y = 0.75, createdAt = 1, note = "Cache spot" },
             },
         },
         settings = { enabled = {}, options = {}, values = {} },
@@ -956,6 +958,8 @@ test("waypoint world marker follows navigation frame and settings", function()
             "diamond border should be slightly darker than the fill/background")
         check(marker.pinpoint ~= nil and marker.pinpoint:IsShown() == false,
             "close-range target rectangle should hide at long range")
+        check(marker.detail ~= nil and marker.detail:IsShown() == false,
+            "close-range detail line should hide at long range")
         check(_G.SuperTrackedFrame.shown == false, "native navigation arrow should be hidden by default")
         local current = _G.C_Map.GetUserWaypoint()
         check(type(current) == "table" and current.uiMapID == 1519,
@@ -1089,14 +1093,99 @@ test("waypoint world marker follows navigation frame and settings", function()
         stub.FireEvent("SUPER_TRACKING_CHANGED")
         check(marker:IsShown() == true, "valid screen position should restore the custom marker")
 
+        lifecycle:SetFeatureOption(mod, feature, "showInfo", true)
         _G.C_Navigation.GetDistance = function() return 20 end
         stub.FireEvent("SUPER_TRACKING_CHANGED")
         check(marker.pinpoint:IsShown() == true,
             "close-range target should show the self-drawn target rectangle")
+        check(marker.detail:IsShown() == true
+            and marker.detail:GetText():find("Cache spot", 1, true) ~= nil
+            and marker.detail:GetText():find("0.25", 1, true) ~= nil,
+            "close-range detail should show map, coordinates and note")
+        check(lifecycle:SetFeatureOption(mod, feature, "pinpointStyle", "corners") == true,
+            "pinpoint style option update failed")
+        check(marker.pinpointStyle == "corners", "pinpoint style should switch to corners")
+        check(marker.pinpointCornerEdges[1]:IsShown() == true and marker.pinpointEdges[1]:IsShown() == false,
+            "corner style should show corner brackets and hide full-frame edges")
+        lifecycle:SetFeatureOption(mod, feature, "pinpointStyle", "frame")
+        check(marker.pinpointStyle == "frame", "pinpoint style should switch back to frame")
+        check(marker.pinpointEdges[1]:IsShown() == true and marker.pinpointCornerEdges[1]:IsShown() == false,
+            "frame style should restore full-frame edges")
+        check(lifecycle:SetFeatureOption(mod, feature, "pinpointDistance", 10) == true,
+            "pinpoint distance option update failed")
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker.pinpoint:IsShown() == false,
+            "target outside configured close-range radius should hide target frame")
+        lifecycle:SetFeatureOption(mod, feature, "pinpointDistance", 30)
+        stub.FireEvent("SUPER_TRACKING_CHANGED")
+        check(marker.pinpoint:IsShown() == true,
+            "target inside configured close-range radius should restore target frame")
         _G.C_Navigation.GetDistance = oldGetDistance
+    _G.IsControlKeyDown = oldIsControlKeyDown
+    _G.GetCursorPosition = oldGetCursorPosition
         stub.FireEvent("SUPER_TRACKING_CHANGED")
         check(marker.pinpoint:IsShown() == false,
             "far target should hide the self-drawn target rectangle")
+        check(marker.detail:IsShown() == false,
+            "far target should hide the extra detail line")
+
+        local wayCommand = _G.SlashCmdList["WARBANDMATEWAY"]
+        check(type(wayCommand) == "function", "/way slash command should be registered")
+        local beforeCommand = #testDB.data.waypoints
+        wayCommand("25 75 Command Spot")
+        check(#testDB.data.waypoints == beforeCommand + 1, "/way x y name should add a waypoint")
+        local commandWaypoint = testDB.data.waypoints[#testDB.data.waypoints]
+        checkEqual(commandWaypoint.title, "Command Spot", "/way title")
+        checkEqual(commandWaypoint.mapID, 1519, "/way current map")
+        check(math.abs(commandWaypoint.x - 0.25) < 0.001 and math.abs(commandWaypoint.y - 0.75) < 0.001,
+            "/way coordinates should normalize percentages")
+        checkEqual(testDB.data.trackedId, commandWaypoint.id, "/way waypoint should be tracked")
+        wayCommand("map:1519 10% 20% Percent Spot")
+        local percentWaypoint = testDB.data.waypoints[#testDB.data.waypoints]
+        checkEqual(percentWaypoint.title, "Percent Spot", "/way percent title")
+        check(math.abs(percentWaypoint.x - 0.10) < 0.001 and math.abs(percentWaypoint.y - 0.20) < 0.001,
+            "/way percent coordinates should normalize")
+
+        local exported = wpns.Waypoint.ExportWaypoints(testDB.data)
+        check(exported:find("WMWP1|1519|", 1, true) ~= nil
+            and exported:find("Command Spot", 1, true) ~= nil
+            and exported:find("Cache spot", 1, true) ~= nil,
+            "waypoint export should include map, coordinates, title and note")
+        local savedCount = #testDB.data.waypoints
+        testDB.data.waypoints = {}
+        wayCommand("import " .. exported)
+        check(#testDB.data.waypoints == savedCount, "waypoint import should restore exported waypoints")
+        local importedNote
+        for _, wp in ipairs(testDB.data.waypoints) do
+            if wp.title == "Marker Target" then
+                importedNote = wp.note
+            end
+        end
+        checkEqual(importedNote, "Cache spot", "waypoint import should preserve notes")
+
+        _G.IsControlKeyDown = function() return true end
+        _G.WorldMapFrame.mapID = 1519
+        _G.WorldMapFrame.cursorX, _G.WorldMapFrame.cursorY = 0.6, 0.4
+        local mapHandler = _G.WorldMapFrame.canvasClickHandlers[#_G.WorldMapFrame.canvasClickHandlers]
+        check(type(mapHandler) == "function", "world map click handler should be installed")
+        local beforeMapClick = #testDB.data.waypoints
+        check(mapHandler(_G.WorldMapFrame, "LeftButton", 0, 0) == true,
+            "Ctrl+click world map should place a waypoint")
+        local mapWaypoint = testDB.data.waypoints[#testDB.data.waypoints]
+        check(#testDB.data.waypoints == beforeMapClick + 1
+            and math.abs(mapWaypoint.x - 0.6) < 0.001 and math.abs(mapWaypoint.y - 0.4) < 0.001,
+            "world map click waypoint should use cursor coordinates")
+        _G.GetCursorPosition = function() return 70, 70 end
+        local minimapMouseUp = _G.Minimap:GetScript("OnMouseUp")
+        check(type(minimapMouseUp) == "function", "minimap mouse handler should be installed")
+        local beforeMinimapClick = #testDB.data.waypoints
+        minimapMouseUp(_G.Minimap, "LeftButton")
+        local minimapWaypoint = testDB.data.waypoints[#testDB.data.waypoints]
+        check(#testDB.data.waypoints == beforeMinimapClick + 1
+            and math.abs(minimapWaypoint.x - 0.5) < 0.001 and math.abs(minimapWaypoint.y - 0.5) < 0.001,
+            "Ctrl+click minimap should place a waypoint at cursor map position")
+        wayCommand("clear")
+        check(testDB.data.trackedId == nil, "/way clear should clear tracking")
 
         wpns.Waypoint.ClearNativePin()
         check(marker:IsShown() == false, "clearing the native pin should hide the custom marker")

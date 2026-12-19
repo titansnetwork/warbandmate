@@ -122,13 +122,16 @@ standard WoW primitives and built-in atlas icons:
   outline), a rotated 34 px dark fill, and the context icon centered at its
   native atlas size (default 32 x 32; `SetAtlas(path, true)` plus
   `C_Texture.GetAtlasInfo` width/height when available) in original colors.
-- **Close-range target frame**: 72 x 72 rectangle with faint fill and thin
-  accent border, shown by the waypoint caller when distance is within 30 yards
-  in custom marker mode and hidden in native-arrow mode.
+- **Close-range target frame**: 72 x 72 self-drawn rectangle with faint fill
+  and selectable style via `SetPinpointStyle("frame"|"corners")` (thin full
+  border or four corner brackets); shown by the waypoint caller when distance is
+  within the configured close-range radius in custom marker mode and hidden in
+  native-arrow mode.
 - **Footer**: anchored 4 px below the larger diamond, dynamically expands from
-  100 to 360 px based on measured name/distance width; 12 px host text with
-  1,-1 black shadow, waypoint tint, and `SetIgnoreParentScale(true)` so
-  `markerScale` never shrinks the text.
+  100 to 360 px based on measured title/distance/detail width; 12 px title and
+  distance plus optional 11 px detail line (map/coordinates/note or tracked
+  target description) shown near the target; 1,-1 black shadow, waypoint tint,
+  and `SetIgnoreParentScale(true)` so `markerScale` never shrinks the text.
 
 - **Options**: `name`, `point`/`relativeTo`/`relativePoint`/`x`/`y`, `strata`,
   `title`, `showBeam`, `showIcon`, `showInfo`.
@@ -140,10 +143,11 @@ standard WoW primitives and built-in atlas icons:
   `frame.glow` (icon alias), `frame.pinpoint`, `frame.pinpointFill`,
   `frame.pinpointEdges`, `frame.info` (footer), `frame.title`,
   `frame.distance`, `frame.contextIcon`/`frame.contextIconKey`.
-- **Methods**: `SetTitle(text)`, `SetDistance(text)` (skip unchanged text and
-  re-measure footer width), `SetContextIcon({ kind = "atlas"|"texture",
-  path = ..., recolor = bool })`, `SetBeamShown(shown)`, `SetIconShown(shown)`,
-  `SetInfoShown(shown)`, `SetPinpointShown(shown)`, `AnchorTo(region)`,
+- **Methods**: `SetTitle(text)`, `SetDistance(text)`, `SetDetail(text)` (skip
+  unchanged text and re-measure footer width/height), `SetContextIcon({
+  kind = "atlas"|"texture", path = ..., recolor = bool })`,
+  `SetBeamShown(shown)`, `SetIconShown(shown)`, `SetInfoShown(shown)`,
+  `SetPinpointShown(shown)`, `SetPinpointStyle(style)`, `AnchorTo(region)`,
   `SetMarkerScale(0.5..2)`, `SetMarkerAlpha(0.2..1)`,
   `SetNativeArrowMode(enabled, nativeFrame)`. The beam always keeps its 500 px
   height and `-25` bottom offset. When the native `SuperTrackedFrame` arrow is

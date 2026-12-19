@@ -2,6 +2,55 @@
 
 ## Unreleased - 2026-12-18
 
+### Add /way workflow, close-range pinpoint details and map click placement
+
+- **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 10 -Full`
+  before edits; SavedVariables was `2026-12-19 13:11:52` and only showed
+  historical `blocked` entries from prior builds, with no new Lua errors.
+- **Pinpoint enhancement**:
+  - added manifest options `showPinpoint` (default true),
+    `pinpointDistance` (slider 5-100 yd, default 30) and `pinpointStyle`
+    (`frame` / `corners`, default `frame`);
+  - `UI:CreateWorldMarker` now supports a third self-drawn `detail` footer line
+    (11 px, hidden until populated, footer grows to 56 px), `SetDetail(text)`
+    and `SetPinpointStyle(style)` with full thin-frame vs four corner-bracket
+    textures;
+  - near targets show map/coordinates/note detail for saved waypoints or native
+    tracked description/next-waypoint coordinates for quests; detail is hidden
+    far away or when `showInfo` is off. `RefreshWorldMarker` caches pinpoint
+    style/show/detail state.
+- **`/way` workflow (`WOW-024`)**:
+  - registered global `/way` and `/wmway` plus manifest `/wm way` command;
+  - supports `/way x y [name]`, `/way map:<id> x y [name]`,
+    `/way #<id> x y [name]`, `/way clear`, `/way export`,
+    `/way import <data>` and `/way help`;
+  - parses 0-100 percentages, 0-1 normalized values, comma decimals and trailing
+    `%`; creates and tracks saved waypoints using the current map;
+  - export produces single-line `WMWP1|mapID|x|y|title|note|createdAt` records
+    joined by `;` with percent-escaped title/note fields and opens the host copy
+    dialog; import accepts both `WMWP1` records and `/way x y name` lines,
+    preserving notes/timestamps and tracking the last imported waypoint.
+- **Clickable map/minimap placement (`WOW-023`)**:
+  - Ctrl+Left-click on the world map canvas uses
+    `WorldMapFrame:AddCanvasClickHandler` with `GetMapID()` and
+    `GetNormalizedCursorPosition()` to create/track a waypoint at the cursor;
+  - Ctrl+Left-click on the minimap chains the previous `OnMouseUp` script,
+    converts cursor offset using minimap scale/radius and
+    `C_Map.GetWorldPosFromMapPos` / `GetMapPosFromWorldPos` (including
+    `rotateMinimap`/`GetPlayerFacing`) to a map waypoint;
+  - non-Ctrl/other-button clicks return false and preserve native map/minimap
+    behavior; hooks are installed once and respect feature active state.
+- **Tests**: expanded waypoint regression for near detail line
+  (map/coordinates/note), `showPinpoint`/distance threshold, pinpoint style
+  switching, `/way x y name`/percent/map syntax, export/import round-trip with
+  note preservation, `/way clear`, Ctrl+click world map and minimap placement.
+  Updated stub C_Map world-position conversion, C_Minimap, WorldMapFrame canvas
+  API and Minimap center/scale. `python scripts\check_v2.py` passes (64 Lua
+  files) and `lua tests\v2\run.lua` reports 59/59 passed.
+- **Deployment**: mirrored via `tools\deploy.ps1`; backup saved as
+  `backups\AddOns-20261219-131513.zip`. Use `/reload` then test `/way`, map and
+  minimap Ctrl+click placement and close-range detail/pinpoint styles.
+
 ### Spire beam, dark-outline glowing diamond and remove redundant marker toggle
 
 - **Runtime log check**: ran `tools\Get-WarbandMateLog.ps1 -Last 20 -Full`

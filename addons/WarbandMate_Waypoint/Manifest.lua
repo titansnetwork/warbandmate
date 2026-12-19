@@ -29,6 +29,16 @@ local manifest = {
             refresh = Views.RefreshNav,
         },
     },
+    commands = {
+        {
+            id = "way",
+            usage = "/wm way x y [name] | /wm way clear | /wm way export | /wm way import <data>",
+            help = L.WM_WP_CMD_HELP,
+            run = function(rest)
+                Views.HandleWayCommand(rest)
+            end,
+        },
+    },
     features = {
         {
             id = "waypoint.nativePin",
@@ -53,6 +63,40 @@ local manifest = {
                     name = L.WM_WP_OPT_INFO,
                     description = L.WM_WP_OPT_INFO_DESC,
                     keywords = { "name", "distance", "hud", "info", "名称", "距离" },
+                },
+                {
+                    key = "showPinpoint",
+                    type = "boolean",
+                    default = true,
+                    name = L.WM_WP_OPT_PINPOINT,
+                    description = L.WM_WP_OPT_PINPOINT_DESC,
+                    keywords = { "pinpoint", "near", "target", "rectangle", "??", "???", "??" },
+                },
+                {
+                    key = "pinpointDistance",
+                    type = "slider",
+                    default = 30,
+                    min = 5,
+                    max = 100,
+                    step = 1,
+                    name = L.WM_WP_OPT_PINPOINT_DISTANCE,
+                    description = L.WM_WP_OPT_PINPOINT_DISTANCE_DESC,
+                    formatter = function(value)
+                        return string.format("%d", math.floor((tonumber(value) or 30) + 0.5))
+                    end,
+                    keywords = { "pinpoint", "distance", "radius", "range", "??", "??", "??" },
+                },
+                {
+                    key = "pinpointStyle",
+                    type = "select",
+                    default = "frame",
+                    name = L.WM_WP_OPT_PINPOINT_STYLE,
+                    description = L.WM_WP_OPT_PINPOINT_STYLE_DESC,
+                    choices = {
+                        { value = "frame", label = L.WM_WP_PINPOINT_STYLE_FRAME },
+                        { value = "corners", label = L.WM_WP_PINPOINT_STYLE_CORNERS },
+                    },
+                    keywords = { "pinpoint", "style", "frame", "corners", "??", "??", "??", "??" },
                 },
                 {
                     key = "hideNativeArrow",

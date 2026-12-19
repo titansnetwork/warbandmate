@@ -1875,8 +1875,8 @@ function UI:CreateWorldMarker(parent, opts)
     iconImage:SetSize(DEFAULT_ICON_SIZE, DEFAULT_ICON_SIZE)
     iconImage:SetPoint("CENTER", icon, "CENTER", 0, 0)
 
-    -- Self-drawn close-range target rectangle shown when the destination is
-    -- within short range: faint fill + thin accent border.
+    -- Self-drawn close-range target frame: faint fill + either a full thin
+    -- border ("frame") or four corner brackets ("corners").
     local pinpoint = CreateFrame("Frame", nil, animation)
     pinpoint:SetSize(72, 72)
     pinpoint:SetPoint("CENTER", animation, "CENTER", 0, 0)
@@ -1885,18 +1885,27 @@ function UI:CreateWorldMarker(parent, opts)
     pinpointFill:SetAllPoints(pinpoint)
     StyleSolid(pinpointFill, color[1], color[2], color[3], 0.06)
     local pinpointEdges = {}
-    local function AddPinpointEdge(width, height, point)
+    local pinpointCornerEdges = {}
+    local function AddPinpointEdge(target, width, height, point)
         local edge = pinpoint:CreateTexture(nil, "ARTWORK")
         edge:SetSize(width, height)
         edge:SetPoint(point, pinpoint, point, 0, 0)
         StyleSolid(edge, accent[1], accent[2], accent[3], 0.92)
-        pinpointEdges[#pinpointEdges + 1] = edge
+        target[#target + 1] = edge
         return edge
     end
-    AddPinpointEdge(72, 2, "TOPLEFT")
-    AddPinpointEdge(72, 2, "BOTTOMLEFT")
-    AddPinpointEdge(2, 72, "TOPLEFT")
-    AddPinpointEdge(2, 72, "TOPRIGHT")
+    AddPinpointEdge(pinpointEdges, 72, 2, "TOPLEFT")
+    AddPinpointEdge(pinpointEdges, 72, 2, "BOTTOMLEFT")
+    AddPinpointEdge(pinpointEdges, 2, 72, "TOPLEFT")
+    AddPinpointEdge(pinpointEdges, 2, 72, "TOPRIGHT")
+    AddPinpointEdge(pinpointCornerEdges, 16, 2, "TOPLEFT")
+    AddPinpointEdge(pinpointCornerEdges, 2, 16, "TOPLEFT")
+    AddPinpointEdge(pinpointCornerEdges, 16, 2, "TOPRIGHT")
+    AddPinpointEdge(pinpointCornerEdges, 2, 16, "TOPRIGHT")
+    AddPinpointEdge(pinpointCornerEdges, 16, 2, "BOTTOMLEFT")
+    AddPinpointEdge(pinpointCornerEdges, 2, 16, "BOTTOMLEFT")
+    AddPinpointEdge(pinpointCornerEdges, 16, 2, "BOTTOMRIGHT")
+    AddPinpointEdge(pinpointCornerEdges, 2, 16, "BOTTOMRIGHT")
     if pinpoint.Hide then
         pcall(pinpoint.Hide, pinpoint)
     elseif pinpoint.SetShown then
@@ -1942,19 +1951,30 @@ function UI:CreateWorldMarker(parent, opts)
         align = "center",
         wrap = false,
     })
-    for _, label in ipairs({ title, distance }) do
+    local detail = self:CreateLabel(footer, {
+        kind = "muted",
+        text = "",
+        point = "TOP",
+        relativePoint = "TOP",
+        x = 0,
+        y = -30,
+        width = FOOTER_MIN_WIDTH,
+        align = "center",
+        wrap = false,
+    })
+    for _, label in ipairs({ title, distance, detail }) do
         if label and label.SetIgnoreParentScale then
             pcall(label.SetIgnoreParentScale, label, true)
         end
     end
-    local function StyleFooterText(fontString)
+    local function StyleFooterText(fontString, fontSize)
         if not fontString then
             return
         end
         if fontString.SetFont and fontString.GetFont then
             local ok, path = pcall(fontString.GetFont, fontString)
             if ok and type(path) == "string" and path ~= "" then
-                pcall(fontString.SetFont, fontString, path, 12, "")
+                pcall(fontString.SetFont, fontString, path, fontSize or 12, "")
             end
         end
         if fontString.SetShadowColor then
@@ -1967,8 +1987,14 @@ function UI:CreateWorldMarker(parent, opts)
             pcall(fontString.SetTextColor, fontString, color[1], color[2], color[3], 1)
         end
     end
-    StyleFooterText(title)
-    StyleFooterText(distance)
+    StyleFooterText(title, 12)
+    StyleFooterText(distance, 12)
+    StyleFooterText(detail, 11)
+    if detail.SetShown then
+        pcall(detail.SetShown, detail, false)
+    elseif detail.Hide then
+        pcall(detail.Hide, detail)
+    end
     local function MeasureLabelWidth(label)
         if not label then
             return 0
@@ -1982,9 +2008,9 @@ function UI:CreateWorldMarker(parent, opts)
         local text = type(label.GetText) == "function" and label:GetText() or ""
         return #tostring(text or "") * 12 * 0.6
     end
-    local function UpdateFooterWidth()
+    local function UpdateFooterLayout()
         local width = FOOTER_MIN_WIDTH
-        for _, label in ipairs({ title, distance }) do
+        for _, label in ipairs({ title, distance, detail }) do
             local measured = MeasureLabelWidth(label)
             if measured > FOOTER_MIN_WIDTH then
                 width = math.max(width, measured + 16)
@@ -1994,16 +2020,22 @@ function UI:CreateWorldMarker(parent, opts)
             width = FOOTER_MAX_WIDTH
         end
         width = math.ceil(width)
+        local visibleDetail = detail and type(detail.GetText) == "function"
+            and tostring(detail:GetText() or "") ~= ""
+        local height = visibleDetail and 56 or 40
         if footer.SetWidth then
             pcall(footer.SetWidth, footer, width)
         end
-        for _, label in ipairs({ title, distance }) do
+        if footer.SetHeight then
+            pcall(footer.SetHeight, footer, height)
+        end
+        for _, label in ipairs({ title, distance, detail }) do
             if label and label.SetWidth then
                 pcall(label.SetWidth, label, width)
             end
         end
     end
-    UpdateFooterWidth()
+    UpdateFooterLayout()
 
     frame.container = container
     frame.animation = animation
@@ -2031,12 +2063,15 @@ function UI:CreateWorldMarker(parent, opts)
     frame.info = footer
     frame.title = title
     frame.distance = distance
+    frame.detail = detail
+    frame.pinpointCornerEdges = pinpointCornerEdges
     frame.beamVisible = opts.showBeam ~= false
     frame.iconVisible = opts.showIcon ~= false
     frame.nativeArrowMode = false
     frame.pinpointShown = false
     frame._titleText = tostring(opts.title or "")
     frame._distanceText = ""
+    frame._detailText = ""
 
     local normalLevelFrames = {
         { frame, baseLevel },
@@ -2170,7 +2205,7 @@ function UI:CreateWorldMarker(parent, opts)
         end
         self._titleText = value
         self.title:SetText(value)
-        UpdateFooterWidth()
+        UpdateFooterLayout()
         return self
     end
     function frame:SetDistance(text)
@@ -2180,7 +2215,53 @@ function UI:CreateWorldMarker(parent, opts)
         end
         self._distanceText = value
         self.distance:SetText(value)
-        UpdateFooterWidth()
+        UpdateFooterLayout()
+        return self
+    end
+    function frame:SetDetail(text)
+        local value = tostring(text or "")
+        if self._detailText == value then
+            return self
+        end
+        self._detailText = value
+        self.detail:SetText(value)
+        local shown = value ~= ""
+        if self.detail.SetShown then
+            pcall(self.detail.SetShown, self.detail, shown)
+        elseif shown then
+            pcall(self.detail.Show, self.detail)
+        else
+            pcall(self.detail.Hide, self.detail)
+        end
+        UpdateFooterLayout()
+        return self
+    end
+    function frame:SetPinpointStyle(style)
+        style = style == "corners" and "corners" or "frame"
+        self.pinpointStyle = style
+        local corners = style == "corners"
+        for _, edge in ipairs(self.pinpointEdges or {}) do
+            if edge then
+                if edge.SetShown then
+                    pcall(edge.SetShown, edge, not corners)
+                elseif corners then
+                    pcall(edge.Hide, edge)
+                else
+                    pcall(edge.Show, edge)
+                end
+            end
+        end
+        for _, edge in ipairs(self.pinpointCornerEdges or {}) do
+            if edge then
+                if edge.SetShown then
+                    pcall(edge.SetShown, edge, corners)
+                elseif corners then
+                    pcall(edge.Show, edge)
+                else
+                    pcall(edge.Hide, edge)
+                end
+            end
+        end
         return self
     end
     function frame:SetBeamShown(shown)
@@ -2306,6 +2387,8 @@ function UI:CreateWorldMarker(parent, opts)
     end
 
     frame:SetContextIcon({ kind = "atlas", path = DEFAULT_ICON_ATLAS, recolor = false })
+    frame:SetDetail("")
+    frame:SetPinpointStyle(opts.pinpointStyle or "frame")
     frame:SetBeamShown(opts.showBeam ~= false)
     frame:SetIconShown(opts.showIcon ~= false)
     frame:SetInfoShown(opts.showInfo ~= false)
