@@ -1143,8 +1143,8 @@ local ok, err = WarbandMateAPI:DefineModule({
             group = GROUP_INPUT,
             order = 80,
             name = ns.T("Chat Log & Copy", "聊天记录与复制"),
-            description = ns.T("Record recent chat messages for /wm chat copy. Recorded messages stay in saved variables while enabled and survive /reload.",
-                "记录最近聊天消息，可通过 /wm chat copy 复制；开启期间记录保存在存档中，重载后仍可查看。"),
+            description = ns.T("Record recent chat messages for /wbm chat copy. Recorded messages stay in saved variables while enabled and survive /reload.",
+                "记录最近聊天消息，可通过 /wbm chat copy 复制；开启期间记录保存在存档中，重载后仍可查看。"),
             default = false,
             keywords = { "chat", "copy", "log", "history", "record", "聊天", "复制", "记录", "历史" },
             options = {
@@ -1179,7 +1179,7 @@ local ok, err = WarbandMateAPI:DefineModule({
     commands = {
         {
             id = "chat",
-            usage = "/wm chat [copy]",
+            usage = "/wbm chat [copy]",
             help = ns.T("Open chat settings, or use copy to open the recent chat copy window.",
                 "打开聊天设置，或使用 copy 打开最近聊天记录复制窗口。"),
             run = function(rest)
@@ -1190,7 +1190,7 @@ local ok, err = WarbandMateAPI:DefineModule({
                 end
                 if sub ~= "" then
                     if ns.Print then
-                        ns:Print(ns.T("Usage: /wm chat [copy]", "用法：/wm chat [copy]"))
+                        ns:Print(ns.T("Usage: /wbm chat [copy]", "用法：/wbm chat [copy]"))
                     end
                     return false
                 end
@@ -1203,7 +1203,7 @@ local ok, err = WarbandMateAPI:DefineModule({
         },
         {
             id = "chatcopy",
-            usage = "/wm chatcopy",
+            usage = "/wbm chatcopy",
             help = ns.T("Open a copy window with recent recorded chat messages.",
                 "打开最近聊天记录的复制窗口。"),
             hidden = true,

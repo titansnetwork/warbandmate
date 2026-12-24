@@ -13,7 +13,7 @@ shared native in-window UI framework.
 ## Modules
 
 The host (`addons/WarbandMate`) is required for every companion. Module IDs are
-also slash commands (`/wm <id>`). Modules without real data/operations are pure
+also slash commands (`/wbm <id>`). Modules without real data/operations are pure
 configuration pages generated from the settings schema; modules with data pages
 get an automatic final `设置 / Settings` subtab.
 
@@ -36,8 +36,8 @@ get an automatic final `设置 / Settings` subtab.
 | 专业 Professions | 专业总览 | `professions` overview cards plus 11 profession pages; Fishing, Cooking and Archaeology remain dedicated pages |
 | 设置 Settings | 关于 · 配置方案 · WarbandMate 设置 | `about`, `profiles`, `suitesettings` |
 
-> Legacy module IDs and `/wm <id>` commands stay compatible (for example
-> `/wm blacksmithing` opens the Blacksmithing page directly). The old `weekly`
+> Legacy module IDs and `/wbm <id>` commands stay compatible (for example
+> `/wbm blacksmithing` opens the Blacksmithing page directly). The old `weekly`
 > module was removed from the registry; its snapshot fields live in the always-enabled
 > roster scanner (`characters`), and legacy `db.weekly` data remains writable only for
 > compatibility.
@@ -90,26 +90,27 @@ IDs and item level/sell price lines.
    ```
 
    Or extract `dist/WarbandMate-2.1.0.zip` into `Interface/AddOns/`.
-4. Launch the game and use `/wm` to open the window.
+4. Launch the game and use `/wbm` to open the window.
 
 ## Commands
 
-All commands use `/wm` (alias `/warbandmate`):
+All commands use `/wbm` (alias `/warbandmate`). WoW reserves `/wm` for its
+built-in world-marker command, so WarbandMate no longer registers `/wm`.
 
 | Command | Purpose |
 |---|---|
-| `/wm` | Toggle the main window |
-| `/wm show` / `/wm hide` | Show or hide the main window |
-| `/wm <module-id>` | Open a module page (e.g. `/wm tooltip`, `/wm fishing`, `/wm inventory`) |
-| `/wm settings [module-id]` | Open suite settings or a module's settings page |
-| `/wm search <text>` | Search pages, features and settings (English or Chinese) |
-| `/wm errors [show\|clear\|copy]` | Show, clear or copy the runtime error log |
-| `/wm version` | Show version, Interface, schema, character and error counts |
-| `/wm help` | List commands and module shortcuts |
-| `/wm debug [on\|off]` | Toggle debug messages |
-| `/wm inv [scan\|find <text>\|tobank\|frombank\|towarband\|fromwarband\|toguild\|fromguild\|sortbags\|sortbank\|sortwarband\|cur [id]\|guilds [itemID]\|shop [add\|remove\|clear\|list]]` | Inventory scan/search, transfers/sort, currency/guild/shop actions |
-| `/wm vendor [restock [add\|remove <itemID>\|clear\|list\|export\|buy]]` | Restock list, auto restock and Auctionator export |
-| `/wm price [itemID\|scan <itemID>\|clear\|status]` | Query or scan cached Auction House prices |
+| `/wbm` | Toggle the main window |
+| `/wbm show` / `/wbm hide` | Show or hide the main window |
+| `/wbm <module-id>` | Open a module page (e.g. `/wbm tooltip`, `/wbm fishing`, `/wbm inventory`) |
+| `/wbm settings [module-id]` | Open suite settings or a module's settings page |
+| `/wbm search <text>` | Search pages, features and settings (English or Chinese) |
+| `/wbm errors [show\|clear\|copy]` | Show, clear or copy the runtime error log |
+| `/wbm version` | Show version, Interface, schema, character and error counts |
+| `/wbm help` | List commands and module shortcuts |
+| `/wbm debug [on\|off]` | Toggle debug messages |
+| `/wbm inv [scan\|find <text>\|tobank\|frombank\|towarband\|fromwarband\|toguild\|fromguild\|sortbags\|sortbank\|sortwarband\|cur [id]\|guilds [itemID]\|shop [add\|remove\|clear\|list]]` | Inventory scan/search, transfers/sort, currency/guild/shop actions |
+| `/wbm vendor [restock [add\|remove <itemID>\|clear\|list\|export\|buy]]` | Restock list, auto restock and Auctionator export |
+| `/wbm price [itemID\|scan <itemID>\|clear\|status]` | Query or scan cached Auction House prices |
 
 ## Development
 
@@ -128,7 +129,7 @@ existing add-ons to `backups/`, and removes stale legacy folders before copying)
 After deploying, `/reload` in game and check the runtime log with
 `tools/Get-WarbandMateLog.ps1 -Last 20 -Full`.
 
-Public download site (`https://wm.titans.network`):
+Public download site (`https://wbm.titans.network`):
 
 ```bash
 bash scripts/build_site.sh   # build dist zip + site/ (optional WM_DEPLOY_DIR=...)

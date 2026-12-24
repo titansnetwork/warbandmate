@@ -2,6 +2,15 @@
 
 ## 2.1.0 - 2026-12-23
 
+### 修复 `/wm` 指令被客户端世界标记命令占用
+
+- **Reported request**: `/wm` 与 `/wm show` 不显示主界面。
+- **Root cause**: WoW 12.1.x 客户端已内置 `/wm` 作为世界标记（World Marker）命令（宏/原生动作 `/wm [@cursor] <marker>`）。插件注册 `SLASH_WARBANDMATE2 = "/wm"` 后输入被客户端命令截获，`SlashCmdList.WARBANDMATE` 不会执行，也不会留下插件错误日志；这与服务器插件目录缺失无关（已重新部署恢复 11 个插件目录）。
+- **Fix (`Core/Init.lua`)**: 主命令改为 `/wbm`（长别名 `/warbandmate`），移除 `/wm` 别名；`Core/Runtime.lua`、About、Diagnostics、Prices、Chat、Vendor、Professions 及伙伴插件 LocManifest 中所有 usage/帮助文本统一改为 `/wbm`；README/开发文档同步并注明 `/wm` 与暴雪世界标记命令冲突。
+- **Runtime log check (pre-edit)**: 最新快照 `2026-12-24 20:10:00`（`Logged: v2.1.0`）无 blocked/forbidden；`perf:memory` 仍活跃（host addonKB 42–94MB），另记录 `WOW-156` 与 `QUALITY_AUDIT_2026-12-24.md`。
+- **Tests**: `slash commands: /wbm help, /wbm version, /wbm search work` 新增 `SLASH_WARBANDMATE2 == "/wbm"`、无 `SLASH_WARBANDMATE3` 断言；同步全部测试期望文案。`python scripts\check_v2.py` 通过（110 Lua 文件 / 11 插件目录）；`lua tests\v2\run.lua` 通过。
+- **Deployment**: `tools\deploy.ps1` 已部署（backup `backups\AddOns-20261224-201243.zip`；11 个插件均为 2.1.0）。请 `/reload` 后使用 `/wbm show` 或 `/wbm` 打开主界面；`/warbandmate show` 同样可用。
+
 ### 战团角色列表行改为角色 / 等级数值+级+专精+职业 / 金币
 
 - **Request**: 战团角色的表格按“角色、等级数值+级+空格+专精+空格+职业、金币”显示。

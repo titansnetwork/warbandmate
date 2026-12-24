@@ -155,7 +155,7 @@ function Runtime:RegisterCommand(name, spec)
     end
     spec = spec or {}
     spec.name = name
-    spec.usage = spec.usage or ("/wm " .. name)
+    spec.usage = spec.usage or ("/wbm " .. name)
     spec.help = spec.help or spec.usage
     self.commands[name] = spec
     self.commandOrder[#self.commandOrder + 1] = name
@@ -196,12 +196,12 @@ function Runtime:PrintHelp()
     for _, name in ipairs(self.commandOrder) do
         local spec = self.commands[name]
         if spec and not spec.hidden and not spec.pageOpener then
-            lines[#lines + 1] = string.format("%s - %s", spec.usage or ("/wm " .. name), spec.help or "")
+            lines[#lines + 1] = string.format("%s - %s", spec.usage or ("/wbm " .. name), spec.help or "")
         end
     end
     lines[#lines + 1] = ns.T(
-        "Page shortcuts: /wm <page id> (full list in About > Command Reference, or use /wm search).",
-        "页面快捷命令：/wm <页面ID>（完整列表见「关于 › 命令速查」，或使用 /wm search 搜索）。")
+        "Page shortcuts: /wbm <page id> (full list in About > Command Reference, or use /wbm search).",
+        "页面快捷命令：/wbm <页面ID>（完整列表见「关于 › 命令速查」，或使用 /wbm search 搜索）。")
     ns:Print(table.concat(lines, "\n"))
 end
 
@@ -578,13 +578,13 @@ function Registry:DefineModule(manifest)
     self.modules[id] = module
     self.order[#self.order + 1] = module
 
-    -- commands: auto register /wm <id> and extra declared commands
+    -- commands: auto register /wbm <id> and extra declared commands
     if ns.Runtime and ns.Runtime.RegisterCommand then
         for _, cmd in ipairs(module.commands) do
             local cmdName = cmd.id or module.id
             if cmdName == module.id then
                 ns.Runtime:RegisterCommand(module.id, {
-                    usage = cmd.usage or ("/wm " .. module.id),
+                    usage = cmd.usage or ("/wbm " .. module.id),
                     help = cmd.help or (ns.T("Open ", "打开") .. module.title),
                     aliases = cmd.aliases,
                     run = cmd.run or function()
@@ -602,7 +602,7 @@ function Registry:DefineModule(manifest)
         end
         if not module._defaultCommandRegistered and not ns.Runtime.commands[module.id] then
             ns.Runtime:RegisterCommand(module.id, {
-                usage = "/wm " .. module.id,
+                usage = "/wbm " .. module.id,
                 help = ns.T("Open ", "打开") .. module.title,
                 run = function()
                     if ns.UI then
@@ -1421,7 +1421,7 @@ end
 
 -- Internal host slash commands -------------------------------------------------
 Runtime:RegisterCommand("toggle", {
-    usage = "/wm",
+    usage = "/wbm",
     help = ns.T("Toggle the WarbandMate window.", "打开或关闭 WarbandMate 主窗口。"),
     hidden = true,
     run = function()
@@ -1431,7 +1431,7 @@ Runtime:RegisterCommand("toggle", {
     end,
 })
 Runtime:RegisterCommand("show", {
-    usage = "/wm show",
+    usage = "/wbm show",
     help = ns.T("Show the main window.", "显示主窗口。"),
     run = function()
         if ns.UI then
@@ -1440,7 +1440,7 @@ Runtime:RegisterCommand("show", {
     end,
 })
 Runtime:RegisterCommand("hide", {
-    usage = "/wm hide",
+    usage = "/wbm hide",
     help = ns.T("Hide the main window.", "隐藏主窗口。"),
     run = function()
         if ns.UI then
@@ -1449,7 +1449,7 @@ Runtime:RegisterCommand("hide", {
     end,
 })
 Runtime:RegisterCommand("settings", {
-    usage = "/wm settings [module]",
+    usage = "/wbm settings [module]",
     help = ns.T("Open suite settings or a module's settings.", "打开 WarbandMate 设置或指定模块的设置页。"),
     run = function(rest)
         local target = Runtime:Trim(rest):lower()
@@ -1504,7 +1504,7 @@ local function OpenInventorySearch(query, includeRecipes)
 end
 
 Runtime:RegisterCommand("search", {
-    usage = "/wm search <text>",
+    usage = "/wbm search <text>",
     help = ns.T("Search pages, settings and inventory items.", "搜索页面、设置项与背包物品。"),
     run = function(rest)
         if not ns.UI then
@@ -1551,7 +1551,7 @@ Runtime:RegisterCommand("search", {
     end,
 })
 Runtime:RegisterCommand("errors", {
-    usage = "/wm errors [show|clear|copy]",
+    usage = "/wbm errors [show|clear|copy]",
     help = ns.T("Show, clear or copy the log.", "查看、清除或复制日志。"),
     run = function(rest)
         local sub = Runtime:Trim(rest):lower()
@@ -1572,7 +1572,7 @@ Runtime:RegisterCommand("errors", {
     end,
 })
 Runtime:RegisterCommand("version", {
-    usage = "/wm version",
+    usage = "/wbm version",
     help = ns.T("Show version and diagnostics.", "显示版本与诊断信息。"),
     run = function()
         local constants = ns.GameInfo and ns.GameInfo:GetConstants() or {}
@@ -1589,14 +1589,14 @@ Runtime:RegisterCommand("version", {
     end,
 })
 Runtime:RegisterCommand("help", {
-    usage = "/wm help",
+    usage = "/wbm help",
     help = ns.T("Show available commands.", "显示命令帮助。"),
     run = function()
         Runtime:PrintHelp()
     end,
 })
 Runtime:RegisterCommand("debug", {
-    usage = "/wm debug [on|off]",
+    usage = "/wbm debug [on|off]",
     help = ns.T("Toggle debug messages.", "切换调试输出。"),
     run = function(rest)
         local sub = Runtime:Trim(rest):lower()

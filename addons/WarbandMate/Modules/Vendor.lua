@@ -679,8 +679,8 @@ local function RunVendorCommand(rest)
             end
             return
         end
-        Print(ns.T("Usage: /wm vendor restock [add|remove <itemID>|clear|list|export|buy]",
-            "用法：/wm vendor restock [add|remove <物品ID>|clear|list|export|buy]"))
+        Print(ns.T("Usage: /wbm vendor restock [add|remove <itemID>|clear|list|export|buy]",
+            "用法：/wbm vendor restock [add|remove <物品ID>|clear|list|export|buy]"))
         return
     end
     OpenVendorSubtab("restock")
@@ -825,7 +825,7 @@ ns.API:DefineModule({
     commands = {
         {
             id = "vendor",
-            usage = "/wm vendor [restock [add|remove <itemID>|clear|list|export|buy]]",
+            usage = "/wbm vendor [restock [add|remove <itemID>|clear|list|export|buy]]",
             help = ns.T("Open the vendor restock list or run restock actions.",
                 "打开商人的补货清单页，或执行补货操作。"),
             run = RunVendorCommand,

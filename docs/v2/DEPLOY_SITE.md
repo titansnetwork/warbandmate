@@ -1,6 +1,6 @@
 # wm.titans.network 部署说明（WarbandMate v2）
 
-静态下载站：<https://wm.titans.network>
+静态下载站：<https://wbm.titans.network>
 
 ## 结构
 
@@ -15,12 +15,12 @@ Python http.server
 ~/Library/Application Support/WarbandMate/site
 ```
 
-- 隧道配置：`~/.cloudflared/wm.yml`（不要提交到仓库）
+- 隧道配置：`~/.cloudflared/wbm.yml`（不要提交到仓库）
 - 隧道 ID：`4d2ba728-7af6-420d-88ee-7c744f1947aa`
 - 本地站点目录：`~/Library/Application Support/WarbandMate/site`
 - 本地端口：`127.0.0.1:8787`
 - 构建目录：仓库下 `site/`（gitignored）
-- 品牌资源：`assets/wm.png`、`assets/wow-logo.png`
+- 品牌资源：`assets/wbm.png`、`assets/wow-logo.png`
 
 ## 构建与更新
 
@@ -70,9 +70,9 @@ launchctl kickstart -k gui/$(id -u)/network.titans.wm-tunnel
 ## 校验
 
 ```bash
-curl -I https://wm.titans.network/
-curl https://wm.titans.network/manifest.json
-curl -I https://wm.titans.network/WarbandMate-2.0.0.zip
+curl -I https://wbm.titans.network/
+curl https://wbm.titans.network/manifest.json
+curl -I https://wbm.titans.network/WarbandMate-2.0.0.zip
 ```
 
 ## 注意

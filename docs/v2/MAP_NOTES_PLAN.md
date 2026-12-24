@@ -272,7 +272,7 @@ addons/WarbandMate_MapNotes/
 - 一键入口：
   - `世界地图` 设置页开关（单次点击生效）
   - MapNotes 视图顶部操作按钮“一键去迷雾 / 恢复地图迷雾”，切换同一 feature 状态
-  - `/wm mapnotes fog` 命令（可选，便于快速切换）
+  - `/wbm mapnotes fog` 命令（可选，便于快速切换）
 - 行为：仅客户端视觉隐藏世界地图 `MapExplorationPinTemplate` 的未探索迷雾遮罩，
   不改变真实探索状态、成就或服务器数据；tooltip/说明中明确提示。
 - 技术：`hooksecurefunc` 挂钩 `MapExplorationPinTemplate` 的
@@ -322,7 +322,7 @@ addons/WarbandMate_MapNotes/
 3. 小地图同步 `mapnotes.minimap`：当前地图/区域标记、缩放/透明度/同屏上限、
    tooltip/点击/右键路径点。
 4. 一键去迷雾 `worldmap.clearFog`：仅视觉隐藏 `MapExplorationPinTemplate` 未探索遮罩，
-   可恢复，不改变真实探索状态/成就/服务器数据；MapNotes 视图顶部按钮与 `/wm mapnotes fog`。
+   可恢复，不改变真实探索状态/成就/服务器数据；MapNotes 视图顶部按钮与 `/wbm mapnotes fog`。
 
 **明确不做（已从 P2 移除）**：搜索增强/最近搜索、Pin 高亮脉冲、共存检测与重复提示、
 样式/性能专项、额外地下堡/宠物对战/LFR 扩展分类功能。

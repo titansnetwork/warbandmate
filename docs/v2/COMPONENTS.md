@@ -522,7 +522,7 @@ The host exports these widget/helper families through `UI` (all backed by
   user waypoint fallback), registers the `dungeon.navigation` `mapPins` source
   for the destination pin and schedules overlay refreshes; area-change events
   recalculate at most once per lifecycle event. `dungeon.navigation` options:
-  `showWorldRoute`, `useWaypoint`, `autoRecalculate`; `/wm dungeon nav` supports
+  `showWorldRoute`, `useWaypoint`, `autoRecalculate`; `/wbm dungeon nav` supports
   `[map:<id>] x y [name]` and `clear`. `UI/MapPins.lua` gates refresh/acquire
   behind `InCombatLockdown()` with a pending retry on `PLAYER_REGEN_ENABLED`.
 - `WarbandMate_Dungeon` progress tracker (`TrackerData.lua` + `Tracker.lua` +

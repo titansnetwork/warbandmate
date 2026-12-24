@@ -14,7 +14,7 @@
 | 视图 | 64 |
 | Feature | 102（默认开启 12 个，均以被动采集/基础显示为主） |
 | Feature 选项 | 177 |
-| 显式命令 | 18（另有自动生成的 `/wm <module-id>` 页面打开命令） |
+| 显式命令 | 18（另有自动生成的 `/wbm <module-id>` 页面打开命令） |
 | 注册服务 | 11：宿主 `collection`、`diagnostics`、`game`、`prices`、`achievements`、`roster`、`ledger`、`professions`、`vendor`；伙伴 `items`、`dungeon` |
 
 分类与页面边界以 `TERMINOLOGY.md` / `CONTRACT.md` 为准：角色（战团汇总、升级）、物品（背包与物品、商人补货、拾取、金币与账本）、探索（地下城与团队副本、地图与传送、任务、日程提醒）、藏品、界面（提示信息、动作条、单位与姓名板、小地图与世界地图、聊天、自动交互、画面与窗口、信息栏）、宏、专业（总览 + 11 个专业子页 + 3 个伴生专业）、设置（关于、配置方案、WarbandMate 设置）。
@@ -30,7 +30,7 @@ Phase 0–3 全部 `[x]`，并在规划文档顶部写明最终范围收敛：
 | Phase 0 | 完成 | `roster@1` 单真源服务；`characters` 快照扩展移除隐藏 `weekly` 注册页；DataTable/虚拟列表/缓存/共享首领蒙版优化。实机 perf 基线仍需 `/reload` 后复核。 |
 | Phase 1 | 完成 | `summary.account` + `summary.activity`；`inventory.search` 筛选/结果/配方/着色升级；`inventory.currency` 保留账号合计 + `grids.currencies` 矩阵；`tooltip.inventory` 逐存储/角色/公会页签/仓库角色/炉石/配方状态/条数上限（4–12）/货币/资料片。 |
 | Phase 2 | 完成 | 邮件/拍卖活动快照（60 邮件/120 在拍）；`grids.equipment` / `grids.reputations` / `grids.professions` / `grids.mythicplus` / `grids.quests`；`quest.log`；`grids.professions` 筛选/材料/跨角色归属；`inventory.guild` 多公会/页签元数据/页签与品质筛选。 |
-| Phase 3 | 完成 | `achievements.matrix` 分片扫描；Agenda 提醒列表 + 月历；`/wm search`、邮件收件人补全、商店/AH 配方着色；不做项已写入 `ARCHITECTURE.md`。 |
+| Phase 3 | 完成 | `achievements.matrix` 分片扫描；Agenda 提醒列表 + 月历；`/wbm search`、邮件收件人补全、商店/AH 配方着色；不做项已写入 `ARCHITECTURE.md`。 |
 
 明确不伪造 / 按设计不做：
 
@@ -87,7 +87,7 @@ Phase 0–3 全部 `[x]`，并在规划文档顶部写明最终范围收敛：
 1. **实机性能基线未完成**：最新可读日志（17:22 保存，用户尚未 `/reload` 刷新）仍只有 `perf:memory`：`WarbandMate` addonKB 在 42–107MB 间大幅波动、`addonKB` 超过 65536 阈值、`suppressed=11`；`WarbandMate_Inventory` 稳定约 12.3MB、`WarbandMate_Dungeon` 约 10.2MB。该轮修复未引入大缓存（反而统一有界快照），但 host 内存摆动来源（Collection/Grid/窗口缓存）仍需在新日志里复核；新部署后请在游戏内 `/reload`，打开主要页面，再检查 `perf:memory` / `perf:list` / `perf:frame`。
 2. **历史 `WOW_API_NOTES.md` 文档债**：表内旧条目存在重复编号（`WOW-034/036/037/043/044/060/061/062` 各出现两次）和少量早期乱码行。本轮只保证新增/修改条目的正确性并修正相关旧描述；重编号会涉及历史交叉引用，留作纯文档清理任务，不影响运行时代码。
 3. **设计非目标**：Tooltip 采集节点/通用来源库、公会成员名册/远程装备、聊天框整体替换、账号共享、第三方库与静态数据库均明确不做，详见 `ARCHITECTURE.md` Scope boundaries。
-4. **保留的入口/兼容性**：现有模块、视图、feature、option ID、`/wm` 命令、`db.weekly` 兼容数据与存档字段保持兼容；旧 `weekly` 不再注册隐藏页面。
+4. **保留的入口/兼容性**：现有模块、视图、feature、option ID、`/wbm` 命令、`db.weekly` 兼容数据与存档字段保持兼容；旧 `weekly` 不再注册隐藏页面。
 
 ## 五、验证与部署
 

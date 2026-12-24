@@ -509,7 +509,7 @@ local function RunPriceCommand(rest)
     if first and string.lower(first) == "scan" then
         local itemID = ParseItemArg(afterFirst)
         if not itemID then
-            ns:Print(ns.T("Usage: /wm price [itemID | scan <itemID> | clear | status]", "用法：/wm price [物品ID | scan <物品ID> | clear | status]"))
+            ns:Print(ns.T("Usage: /wbm price [itemID | scan <itemID> | clear | status]", "用法：/wbm price [物品ID | scan <物品ID> | clear | status]"))
             return
         end
         local okScan, reason = Prices:ScanItem(itemID)
@@ -538,7 +538,7 @@ local function RunPriceCommand(rest)
     end
     local itemID = ParseItemArg(text)
     if not itemID then
-        ns:Print(ns.T("Usage: /wm price [itemID | scan <itemID> | clear | status]", "用法：/wm price [物品ID | scan <物品ID> | clear | status]"))
+        ns:Print(ns.T("Usage: /wbm price [itemID | scan <itemID> | clear | status]", "用法：/wbm price [物品ID | scan <物品ID> | clear | status]"))
         return
     end
     local link = text:find("item:", 1, true) and text or nil
@@ -559,7 +559,7 @@ if ns.API and type(ns.API.RegisterService) == "function" then
 end
 if ns.API and type(ns.API.RegisterCommand) == "function" then
     ns.API:RegisterCommand("price", {
-        usage = "/wm price [itemID | scan <itemID> | clear | status]",
+        usage = "/wbm price [itemID | scan <itemID> | clear | status]",
         help = ns.T("Query cached market prices or scan one item at the Auction House.", "查询缓存市场价，或在拍卖行扫描单个物品。"),
         run = RunPriceCommand,
     })

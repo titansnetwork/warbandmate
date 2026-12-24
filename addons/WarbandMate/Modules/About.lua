@@ -122,7 +122,7 @@ local function BuildCommandEntries()
             if type(spec) == "table" and not spec.hidden then
                 entries[#entries + 1] = {
                     name = name,
-                    usage = spec.usage or ("/wm " .. tostring(name)),
+                    usage = spec.usage or ("/wbm " .. tostring(name)),
                     help = spec.help or "",
                 }
             end
@@ -138,7 +138,7 @@ local function BuildCommandEntries()
             if type(spec) == "table" and not spec.hidden then
                 entries[#entries + 1] = {
                     name = name,
-                    usage = spec.usage or ("/wm " .. tostring(name)),
+                    usage = spec.usage or ("/wbm " .. tostring(name)),
                     help = spec.help or "",
                 }
             end

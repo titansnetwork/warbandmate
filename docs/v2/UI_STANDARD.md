@@ -641,7 +641,7 @@ frames on every refresh when `SetText`/`SetData` suffices.
   `engineering`, `alchemy`, `enchanting`, `herbalism`, `mining`,
   `leatherworking`, `tailoring`, `jewelcrafting`, `inscription`, `skinning`;
   each single view `professions.<profId>`) alongside the three companion tabs;
-  `/wm <profId>` and short aliases open them directly, and MapNotes profession
+  `/wbm <profId>` and short aliases open them directly, and MapNotes profession
   pins route to the matching module id. Every profession module uses a 220 px
   left expansion rail and a 704 px right column headed by the profession icon,
   `角色总览 / Character Overview`, live scope/stat text and the shared character
@@ -701,7 +701,7 @@ frames on every refresh when `SetText`/`SetData` suffices.
 - Descriptions explain what a setting does in one short sentence; avoid
   technical jargon/API names in player-facing text.
 - Search keywords (`keywords`) include both English and Chinese terms so
-  `/wm search` works in either language.
+  `/wbm search` works in either language.
 - Action buttons that open a native window or another page use the `打开**` /
   `Open ...` pattern (`打开地图`, `打开藏品`, `打开副本`, `打开传送`,
   `打开<专业名>` such as `打开工程学` / `打开钓鱼`, `打开宏伟宝库`, `打开日志`);
@@ -1102,7 +1102,7 @@ frames on every refresh when `SetText`/`SetData` suffices.
   column, recipe/output icon) after matching items. Selecting a recipe row shows
   recipe ID, profession, output item name/ID, learned characters (up to six)
   and recorded reagents (up to five plus `+n`) in the right detail panel, and
-  disables the shopping-list button. `/wm search <text>` checks matching
+  disables the shopping-list button. `/wbm search <text>` checks matching
   inventory items/learned recipes first and opens this view with the query
   prefilled (enabling Include recipes for recipe-only hits and hiding the
   page-search popup); when no item/recipe matches it falls back to the

@@ -71,7 +71,7 @@ local manifest = {
     commands = {
         {
             id = "mapnotes",
-            usage = "/wm mapnotes [fog]",
+            usage = "/wbm mapnotes [fog]",
             help = L.WM_MN_CMD_HELP,
             run = function(rest)
                 local text = tostring(rest or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()

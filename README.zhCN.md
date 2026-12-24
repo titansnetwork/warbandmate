@@ -8,7 +8,7 @@
 
 ## 模块
 
-宿主 `addons/WarbandMate` 为必装核心。模块 ID 同时作为命令 `/wm <id>`。
+宿主 `addons/WarbandMate` 为必装核心。模块 ID 同时作为命令 `/wbm <id>`。
 没有真实数据/操作的模块直接由设置 Schema 生成纯配置页；含展示页的模块自动在最后
 提供 `设置 / Settings` 子页。
 
@@ -31,7 +31,7 @@
 | 专业 Professions | 专业总览 | `professions` 总览卡片与 11 个专业专页；另有钓鱼 / 烹饪 / 考古学三个专业专页 |
 | 设置 Settings | 关于 · 配置方案 · WarbandMate 设置 | `about`、`profiles`、`suitesettings` |
 
-> 页面组内的旧模块 ID 和 `/wm <id>` 命令保持兼容（例如 `/wm blacksmithing` 会直接打开
+> 页面组内的旧模块 ID 和 `/wbm <id>` 命令保持兼容（例如 `/wbm blacksmithing` 会直接打开
 > 锻造页面）。旧的 `weekly` 模块已从注册表移除；它的快照字段并入常驻的
 > 常驻角色扫描器（`characters`），旧 `db.weekly` 仅作为兼容数据保留可写。
 
@@ -77,26 +77,26 @@ Inventory 记录所有角色的背包、材料包、角色/战团银行、已装
    ```
 
    或直接把 `dist/WarbandMate-2.1.0.zip` 解压到 `Interface/AddOns/`。
-4. 进入游戏后用 `/wm` 打开窗口。
+4. 进入游戏后用 `/wbm` 打开窗口。
 
 ## 命令
 
-所有命令使用 `/wm`（别名 `/warbandmate`）：
+所有命令使用 `/wbm`（别名 `/warbandmate`）。`/wm` 已被暴雪客户端用于世界标记命令，WarbandMate 不再注册该别名。
 
 | 命令 | 说明 |
 |---|---|
-| `/wm` | 打开或关闭主窗口 |
-| `/wm show` / `/wm hide` | 显示或隐藏主窗口 |
-| `/wm <模块ID>` | 打开指定模块页（如 `/wm tooltip`、`/wm fishing`、`/wm inventory`） |
-| `/wm settings [模块ID]` | 打开 WarbandMate 设置或指定模块的设置页 |
-| `/wm search <关键词>` | 搜索页面、功能与设置项（支持中英文） |
-| `/wm errors [show\|clear\|copy]` | 查看、清除或复制错误日志 |
-| `/wm version` | 显示版本、Interface、schema、角色数与错误数 |
-| `/wm help` | 列出命令与模块快捷入口 |
-| `/wm debug [on\|off]` | 切换调试输出 |
-| `/wm inv [scan\|find <文本>\|tobank\|frombank\|towarband\|fromwarband\|toguild\|fromguild\|sortbags\|sortbank\|sortwarband\|cur [ID]\|guilds [物品ID]\|shop [add\|remove\|clear\|list]]` | 背包扫描、跨角色搜索、跨容器转移/整理、货币/公会/采购清单 |
-| `/wm vendor [restock [add\|remove <物品ID>\|clear\|list\|export\|buy]]` | 补货清单、自动补货与 Auctionator 导出 |
-| `/wm price [物品ID\|scan <物品ID>\|clear\|status]` | 查询/扫描拍卖行参考价缓存 |
+| `/wbm` | 打开或关闭主窗口 |
+| `/wbm show` / `/wbm hide` | 显示或隐藏主窗口 |
+| `/wbm <模块ID>` | 打开指定模块页（如 `/wbm tooltip`、`/wbm fishing`、`/wbm inventory`） |
+| `/wbm settings [模块ID]` | 打开 WarbandMate 设置或指定模块的设置页 |
+| `/wbm search <关键词>` | 搜索页面、功能与设置项（支持中英文） |
+| `/wbm errors [show\|clear\|copy]` | 查看、清除或复制错误日志 |
+| `/wbm version` | 显示版本、Interface、schema、角色数与错误数 |
+| `/wbm help` | 列出命令与模块快捷入口 |
+| `/wbm debug [on\|off]` | 切换调试输出 |
+| `/wbm inv [scan\|find <文本>\|tobank\|frombank\|towarband\|fromwarband\|toguild\|fromguild\|sortbags\|sortbank\|sortwarband\|cur [ID]\|guilds [物品ID]\|shop [add\|remove\|clear\|list]]` | 背包扫描、跨角色搜索、跨容器转移/整理、货币/公会/采购清单 |
+| `/wbm vendor [restock [add\|remove <物品ID>\|clear\|list\|export\|buy]]` | 补货清单、自动补货与 Auctionator 导出 |
+| `/wbm price [物品ID\|scan <物品ID>\|clear\|status]` | 查询/扫描拍卖行参考价缓存 |
 
 ## 开发
 

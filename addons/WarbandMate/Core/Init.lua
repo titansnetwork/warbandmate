@@ -375,7 +375,7 @@ ns.frame:RegisterEvent("PLAYER_LOGOUT")
 
 -- Slash command entry ---------------------------------------------------------
 SLASH_WARBANDMATE1 = "/warbandmate"
-SLASH_WARBANDMATE2 = "/wm"
+SLASH_WARBANDMATE2 = "/wbm"
 SlashCmdList.WARBANDMATE = function(message)
     if ns.Runtime and ns.Runtime.HandleSlash then
         ns.Runtime:HandleSlash(message)

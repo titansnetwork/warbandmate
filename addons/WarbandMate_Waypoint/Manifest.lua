@@ -34,7 +34,7 @@ local manifest = {
         {
             id = "waypoint",
             aliases = { "way" },
-            usage = "/wm waypoint [x y [name] | map:<id> x y [name] | clear | export | import <data>]",
+            usage = "/wbm waypoint [x y [name] | map:<id> x y [name] | clear | export | import <data>]",
             help = L.WM_WP_CMD_HELP,
             run = function(rest)
                 local text = tostring(rest or ""):gsub("^%s+", ""):gsub("%s+$", "")

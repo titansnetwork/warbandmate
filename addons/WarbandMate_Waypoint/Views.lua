@@ -1927,7 +1927,7 @@ end
 
 if type(_G.SlashCmdList) == "table" then
     _G.SLASH_WARBANDMATEWAY1 = "/way"
-    _G.SLASH_WARBANDMATEWAY2 = "/wmway"
+    _G.SLASH_WARBANDMATEWAY2 = "/wbmway"
     _G.SlashCmdList["WARBANDMATEWAY"] = function(message)
         Views.HandleWayCommand(message)
     end

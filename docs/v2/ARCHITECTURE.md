@@ -66,7 +66,7 @@ persisted migrations, and `UI.VisualState` for non-component dimming/restore.
   - `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN`: logs blocked actions
     involving WarbandMate when they concern the host.
   - Dispatches every event through `Runtime:DispatchEvent`.
-- Registers the `/wm` (and `/warbandmate`) slash command.
+- Registers the `/wbm` (and `/warbandmate`) slash command.
 
 ### Runtime (`Core/Runtime.lua`)
 
@@ -78,7 +78,7 @@ persisted migrations, and `UI.VisualState` for non-component dimming/restore.
   `DispatchEvent(event, ...)` call handlers via `SafeCall`. Event names are
   validated with `C_EventUtils.IsEventValid` when available.
 - **Commands**: `Runtime:RegisterCommand(name, spec)` stores slash commands;
-  module manifests automatically register `/wm <module-id>` plus extra
+  module manifests automatically register `/wbm <module-id>` plus extra
   `commands` entries. `HandleSlash` resolves aliases and calls handlers safely.
 - **Registry**: stores modules in definition order, normalizes defaults,
   resolves optional manifest `group` keys to simplified page groups
@@ -573,14 +573,14 @@ persisted migrations, and `UI.VisualState` for non-component dimming/restore.
   labels (`frame`, `event`, `timer`, `list`, `collection.slice`,
   `collection.build`, `collection.query`, `snapshot`, `memory`), so real
   errors in `WarbandMateDB.errors` are not evicted. `tools\Get-WarbandMateLog.ps1`
-  merges both tables; `/wm perf log` and `/wm perf clear` manage the perf log.
+  merges both tables; `/wbm perf log` and `/wbm perf clear` manage the perf log.
 - Thresholds live in `ns.Diagnostics.thresholds` (frame 100 ms with a 10 s
   grace period after login/entering world; mid-size frame hitches below
   500 ms are logged only when an addon event/timer used >= 5 ms in the last
   1 s, while >= 500 ms frames always log; event/timer 12 ms, list SetData
   20 ms / non-virtual >= 300 entries, collection slice 25 ms, query 30 ms,
   snapshot 50 ms, background build total 15000 ms (per-slice budget stays 25 ms), Lua heap 256 MB / growth 96 MB, addon memory
-  64 MB with per-addon breakdown); `/wm perf [status|reset]` inspects or resets
+  64 MB with per-addon breakdown); `/wbm perf [status|reset]` inspects or resets
   session counters.
 - Lua growth diagnostics keep a high-water `memoryBaselineKB` (never lowered
   on GC dips, so the normal ~50 MB heap sawtooth does not re-trigger logs) and
@@ -650,7 +650,7 @@ persisted migrations, and `UI.VisualState` for non-component dimming/restore.
 
 - `Core/Prices.lua` registers the shared read-only `prices` service backed by
   `WarbandMateDB.prices`, with an optional Auctionator API v1 provider, manual
-  overrides, cache diagnostics, `/wm price` and a user-triggered single-item
+  overrides, cache diagnostics, `/wbm price` and a user-triggered single-item
   `C_AuctionHouse` scan. The host `tooltip.market` feature appends cached auction
   reference prices and data age to item tooltips.
 - Host `ledger` (`items › economy`, order 55) records local gold/item transactions
@@ -687,14 +687,14 @@ persisted migrations, and `UI.VisualState` for non-component dimming/restore.
   structured search filters (location, quality, equipment slot, item-level
   range, expansion via `Data.ExpansionName`, optional character/realm result
   colors, plus optional warband recipe results via `Professions:SearchRecipes`
-  when the default-off Include recipes checkbox is enabled; `/wm search <text>`
+  when the default-off Include recipes checkbox is enabled; `/wbm search <text>`
   routes matching item/recipe queries directly to this view with prefilled
   query and recipe toggle, falling back to page/settings search otherwise),
   price-backed shopping estimates, Auctionator list export, native container
   transfer/sort actions and the opt-in simplified native bag skin.
 - The host `vendor` module focuses on automation: restock list view and
   Auctionator export, auto restock (opt-in), and durability/bag-space alerts
-  (opt-in) plus `/wm vendor restock ...` commands. Manual merchant actions
+  (opt-in) plus `/wbm vendor restock ...` commands. Manual merchant actions
   (repair, selling poor/gray items) and the junk view/feature were removed;
   the module keeps its restock view and automatic settings subtab. Loot keeps
   its recent-loot view and settings subtab.
@@ -734,8 +734,8 @@ persisted migrations, and `UI.VisualState` for non-component dimming/restore.
   `leatherworking`, `tailoring`, `jewelcrafting`, `inscription`, `skinning`)
   with one `professions.<profId>` view, alongside companion modules `fishing`,
   `cooking`, `archaeology`. Overview cards, profession slash commands and
-  MapNotes profession pins open the matching module directly (`/wm <profId>` and
-  aliases such as `/wm bs`); `/wm professions` opens the overview hub. Every
+  MapNotes profession pins open the matching module directly (`/wbm <profId>` and
+  aliases such as `/wbm bs`); `/wbm professions` opens the overview hub. Every
   profession module has a left expansion rail (Midnight / The War Within /
   Dragonflight) and a right character overview with a shared character filter:
   the top list shows characters by skill progress and the bottom list shows

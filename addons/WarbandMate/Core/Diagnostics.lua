@@ -4,7 +4,7 @@ local addonName, ns = ...
 -- Always-on threshold checks with rate-limited logging into the runtime error
 -- log (`perf:<metric>` labels). No diagnostic data is persisted separately;
 -- threshold breaches are stored by ErrorLog in WarbandMateDB.errors and can be
--- inspected with /wm errors or tools\Get-WarbandMateLog.ps1.
+-- inspected with /wbm errors or tools\Get-WarbandMateLog.ps1.
 
 local Diagnostics = {}
 ns.Diagnostics = Diagnostics
@@ -600,7 +600,7 @@ end
 
 if ns.Runtime and type(ns.Runtime.RegisterCommand) == "function" then
     ns.Runtime:RegisterCommand("perf", {
-        usage = "/wm perf [status|reset|log|clear]",
+        usage = "/wbm perf [status|reset|log|clear]",
         help = ns.T("Show, reset, view or clear runtime performance diagnostics.",
             "查看、重置、浏览或清除运行时性能诊断。"),
         run = HandlePerfCommand,

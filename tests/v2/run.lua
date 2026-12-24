@@ -563,8 +563,8 @@ test("roster scanner runs through characters module without hidden weekly page",
     local before = #_G.__chatMessages
     runtime:PrintHelp()
     local helpText = table.concat(_G.__chatMessages, "\n", before + 1)
-    check(helpText:find("/wm version", 1, true) ~= nil, "help output missing /wm version")
-    check(helpText:find("/wm overview", 1, true) == nil, "help output should summarize plain page openers")
+    check(helpText:find("/wbm version", 1, true) ~= nil, "help output missing /wbm version")
+    check(helpText:find("/wbm overview", 1, true) == nil, "help output should summarize plain page openers")
     check(helpText:find("页面快捷命令", 1, true) ~= nil, "help output missing page shortcut summary")
     local chatStart = #_G.__chatMessages
     runtime:HandleSlash("nope")
@@ -1978,31 +1978,35 @@ test("quest automation pauses while Shift is held and resumes when released", fu
     end
 end)
 
-test("slash commands: /wm help, /wm version, /wm search work", function()
+test("slash commands: /wbm help, /wbm version, /wbm search work", function()
     local slash = _G.SlashCmdList and _G.SlashCmdList.WARBANDMATE
     check(type(slash) == "function", "SlashCmdList.WARBANDMATE is not registered")
+    checkEqual(_G.SLASH_WARBANDMATE1, "/warbandmate", "long slash alias")
+    checkEqual(_G.SLASH_WARBANDMATE2, "/wbm", "primary slash alias")
+    check(_G.SLASH_WARBANDMATE3 == nil,
+        "legacy /wm alias must not be registered because WoW uses /wm for world markers")
 
     local chat = _G.__chatMessages
     local before = #chat
     slash("help")
-    check(#chat > before, "/wm help produced no chat output")
+    check(#chat > before, "/wbm help produced no chat output")
     local helpText = table.concat(chat, "\n", before + 1, #chat)
-    check(helpText:find("/wm help", 1, true) ~= nil, "help output missing /wm help")
-    check(helpText:find("/wm version", 1, true) ~= nil, "help output missing /wm version")
-    check(helpText:find("/wm search", 1, true) ~= nil, "help output missing /wm search")
+    check(helpText:find("/wbm help", 1, true) ~= nil, "help output missing /wbm help")
+    check(helpText:find("/wbm version", 1, true) ~= nil, "help output missing /wbm version")
+    check(helpText:find("/wbm search", 1, true) ~= nil, "help output missing /wbm search")
     local runtime = hostNS.Runtime
     check(runtime.commands["waypoint"] ~= nil and runtime.commands["way"] == nil,
         "waypoint command should be canonical and expose way as alias")
     checkEqual(runtime.commandAliases["way"], "waypoint", "way alias should map to waypoint")
     check(runtime.commands["chat"] ~= nil and runtime.commands["chatcopy"].hidden == true,
         "chat copy should be a subcommand with hidden legacy alias")
-    check(helpText:find("/wm dungeon [diff [next|prev]|reset]", 1, true) ~= nil,
+    check(helpText:find("/wbm dungeon [diff [next|prev]|reset]", 1, true) ~= nil,
         "help output should keep dungeon usage once")
     check(helpText:find("Dungeons &amp; Raids", 1, true) == nil, "help output should not duplicate usage in description")
 
     before = #chat
     slash("version")
-    check(#chat > before, "/wm version produced no chat output")
+    check(#chat > before, "/wbm version produced no chat output")
     local versionText = table.concat(chat, "\n", before + 1, #chat)
     check(versionText:find("WarbandMate", 1, true) ~= nil, "version output missing addon name")
     check(versionText:find("2.1.0", 1, true) ~= nil, "version output missing version 2.1.0")
@@ -5849,7 +5853,7 @@ test("chat timestamps, copy, command history, quick mode and filters", function(
     ns.UI.viewer.edit:SetText("")
     slash("chat copy")
     local canonicalText = ns.UI.viewer and ns.UI.viewer.edit and ns.UI.viewer.edit:GetText() or ""
-    check(canonicalText:find("three", 1, true) ~= nil, "/wm chat copy should open the chat copy window")
+    check(canonicalText:find("three", 1, true) ~= nil, "/wbm chat copy should open the chat copy window")
     check(viewerText:find("three", 1, true) ~= nil, "copy chat missing third message")
     check(viewerText:find("one", 1, true) == nil, "copy chat should respect count limit")
     ns.Lifecycle:SetFeatureEnabled("chat", "chat.copy", false)
@@ -13256,25 +13260,25 @@ test("inventory restores containers, offline scans, currency, guild and shopping
         local invSearchPage = invSearchModule and invSearchModule._subtabFrames
             and invSearchModule._subtabFrames["inventory.search"] or nil
         check(invSearchPage ~= nil and invSearchPage.searchText == "Item100",
-            "/wm search item should open inventory search with query")
+            "/wbm search item should open inventory search with query")
         checkEqual(hostNS.UI.activeTab, "inventory",
-            "/wm search item should open inventory tab")
+            "/wbm search item should open inventory tab")
         check(invSearchPage.searchResults and #invSearchPage.searchResults >= 1,
-            "/wm search item should refresh inventory results")
+            "/wbm search item should refresh inventory results")
         checkEqual(invSearchPage.includeRecipes, false,
-            "/wm search item should keep recipe results off")
+            "/wbm search item should keep recipe results off")
         slash("search Plate")
         invSearchPage = invSearchModule._subtabFrames
             and invSearchModule._subtabFrames["inventory.search"] or nil
         check(invSearchPage ~= nil and invSearchPage.searchText == "Plate"
             and invSearchPage.includeRecipes == true,
-            "/wm search recipe should enable warband recipe results")
+            "/wbm search recipe should enable warband recipe results")
         check(invSearchPage.searchResults and #invSearchPage.searchResults == 1
             and invSearchPage.searchResults[1].kind == "recipe",
-            "/wm search recipe should show recipe result")
+            "/wbm search recipe should show recipe result")
         slash("search 提示")
         check(hostNS.UI.searchFrame ~= nil and hostNS.UI.searchFrame:IsShown(),
-            "/wm search unmatched text should fall back to page/settings search")
+            "/wbm search unmatched text should fall back to page/settings search")
         slash("inv cur 3003")
         slash("inv guilds 504")
         slash("inv")

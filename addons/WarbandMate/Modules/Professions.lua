@@ -3821,7 +3821,7 @@ local function BuildProfessionModule(def)
             {
                 id = def.id,
                 aliases = aliases,
-                usage = "/wm " .. def.id,
+                usage = "/wbm " .. def.id,
                 help = ns.T("Open ", "打开") .. displayName,
                 hidden = true,
                 run = function()

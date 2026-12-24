@@ -173,7 +173,7 @@ LibSerialize、LibStub、LibDataBroker、LibDBIcon 等）。
     `GetCharacterKey` 判断双方是否均为本战团已记录角色，不改变原始条目，只在汇总/筛选
     时排除，避免“把金币从 A 邮寄给 B”被算成支出+收入）；
   - `ledger.clear` 按钮：`UI:ShowConfirmDialog` 二次确认后清空 `data.entries` 和行情缓存。
-- 命令：`/wm ledger` 自动注册；不增加旧式斜杠命令。
+- 命令：`/wbm ledger` 自动注册；不增加旧式斜杠命令。
 
 数据模型（`WarbandMateDB.modules.ledger.data`）：
 
@@ -235,7 +235,7 @@ data = {
 
 ### 4.2 Chat 模块扩展（Chattynator）
 
-保留现有 3 个特性 id 与命令 `/wm chatcopy`、`/wm chathistory`，向后兼容已保存选项：
+保留现有 3 个特性 id 与命令 `/wbm chatcopy`、`/wbm chathistory`，向后兼容已保存选项：
 
 | 特性 id | 名称（中/英） | 默认 | 说明 / 选项 |
 |---|---|---|---|

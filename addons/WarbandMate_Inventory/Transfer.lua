@@ -9,7 +9,7 @@ end
 -- Native cross-container transfer --------------------------------------------
 -- Moves items between the player's bags and the open character/warband bank
 -- by driving Blizzard's own C_Container pickup API. No custom container UI is
--- created; callers use the settings action buttons, /wm inv commands or the
+-- created; callers use the settings action buttons, /wbm inv commands or the
 -- items service.
 local Transfer = {}
 ns.Transfer = Transfer

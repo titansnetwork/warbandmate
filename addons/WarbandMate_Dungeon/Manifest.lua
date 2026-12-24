@@ -19,7 +19,7 @@ local manifest = {
     commands = {
         {
             id = "dungeon",
-            usage = "/wm dungeon [diff [next|prev]|reset]",
+            usage = "/wbm dungeon [diff [next|prev]|reset]",
             help = L.WM_DG_CMD_HELP,
             run = function(rest)
                 if ns.Toolbar and type(ns.Toolbar.HandleCommand) == "function" then

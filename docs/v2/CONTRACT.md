@@ -39,7 +39,7 @@ All code must be Lua 5.1 compatible (Retail WoW) and also parse under Lua 5.4.
   `SetManual`, `Clear`, `GetDiagnostics`, `RegisterProvider`/`UnregisterProvider`,
   built-in optional Auctionator API v1 provider (`auctionator`), and user-triggered
   single-item `C_AuctionHouse` scan (`ScanItem`/`OnSearchResults`, source
-  `warbandmate`). Command: `/wm price [itemID | scan <itemID> | clear | status]`.
+  `warbandmate`). Command: `/wbm price [itemID | scan <itemID> | clear | status]`.
 - Host service `ledger` (v1, `Modules/Ledger.lua`): read-only access to
   `WarbandMateDB.modules.ledger.data` (`version = 1`, bounded `entries` up to
   the configured 500–5000 limit, per-realm `market` statistics).
@@ -164,7 +164,7 @@ All code must be Lua 5.1 compatible (Retail WoW) and also parse under Lua 5.4.
 
 ```lua
 {
-  id = "inventory",                     -- unique, equals tab id and /wm command
+  id = "inventory",                     -- unique, equals tab id and /wbm command
   api = 1,
   title = "背包与物品", description = "…",
   category = "items",                   -- adventure|character|items|collection|interface|macros|profession|settings
@@ -212,7 +212,7 @@ All code must be Lua 5.1 compatible (Retail WoW) and also parse under Lua 5.4.
   },
   commands = {
     { id = "inventory", aliases = { "inv" }, help = "打开背包与物品页面。" },
-    { id = "inv", usage = "/wm inv …", help = "…", run = function(rest) … end },
+    { id = "inv", usage = "/wbm inv …", help = "…", run = function(rest) … end },
   },
 }
 ```
@@ -224,7 +224,7 @@ All code must be Lua 5.1 compatible (Retail WoW) and also parse under Lua 5.4.
   config-only module settings are merged into grouped sections in one settings
   page, and modules with views contribute sub-tabs plus one merged settings
   sub-tab. Page headers never add sibling page tabs/switchers. Module ids,
-  `/wm <id>` commands, settings slices, views/sub-tabs and search deep links
+  `/wbm <id>` commands, settings slices, views/sub-tabs and search deep links
   stay per module; reset on a merged page resets all modules in the group.
   On grouped multi-module settings pages module titles are the only
   classification headers (inner feature `group`/custom headers are suppressed);
@@ -410,7 +410,7 @@ Approved page/tab titles (zh / en) and ids:
 - `profession` companions: `fishing` 钓鱼 / Fishing (view: 专业/统计 + auto settings); `cooking` 烹饪 / Cooking (view: 总览/配方); `archaeology` 考古学 / Archaeology (view: 总览/进度)
 - `leveling` 升级 / Leveling (view: 当前进度/升级记录 character cards + auto settings) — companion
 - `profiles` 配置方案 / Profiles (view: 方案/备份/导入导出 + auto settings) — settings
-- Each top-level profession module registers `/wm <profId>` and its short aliases (for example `/wm bs` / `/wm mining`) as hidden shortcuts that open that profession page directly; `/wm professions` opens the overview hub
+- Each top-level profession module registers `/wbm <profId>` and its short aliases (for example `/wbm bs` / `/wbm mining`) as hidden shortcuts that open that profession page directly; `/wbm professions` opens the overview hub
 - `tooltip` 提示信息 / Tooltips (config)
 - `actionbars` 动作条 / Action Bars (config)
 - `unitframes` 单位框架 / Unit Frames (config)

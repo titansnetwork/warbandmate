@@ -9,7 +9,7 @@ user-visible text.
 |---|---|---|
 | Navigation group | category / 分类 | One of the categories below; drives bottom category strip and manifest `category`. |
 | Page group | group / 页面分组 | Optional manifest `group` key merging related module pages under one simplified top tab; grouped config-only settings render as grouped sections in one page, and page headers never add sibling tabs. |
-| Module page | page / module / 页面、模块 | A `DefineModule` manifest entry with an id used by `/wm <id>`. |
+| Module page | page / module / 页面、模块 | A `DefineModule` manifest entry with an id used by `/wbm <id>`. |
 | View sub-tab | view / 视图子页 | A manifest `views[]` entry with its own `create` (and optional `refresh`) rendered inside the module page. |
 | Settings sub-tab | settings / 设置 | Automatic last sub-tab rendered by `Settings/Renderer.lua` when `hasSettings` is true. |
 | Config-only page | config-only / 纯设置页 | Module with no `views`; settings fill the page directly. |
@@ -116,7 +116,7 @@ so there are not dozens of tiny pages:
   module title and their feature `group` section headers;
 - grouped modules with views expose all their views as the page's sub-tabs
   plus one merged `设置` sub-tab;
-- module ids, `/wm <id>` commands (including legacy profession commands),
+- module ids, `/wbm <id>` commands (including legacy profession commands),
   settings storage, views/sub-tabs and search deep links stay per module
   (search paths use `分类 › 分组 › 模块`);
 - a manifest may set `hidden = true` for legacy command compatibility without
@@ -277,8 +277,8 @@ brand/API tokens must not appear in `addons/` Lua files):
 - Module ids, view ids, feature ids, option keys and control keys are lowercase
   ASCII identifiers. Feature/option ids are usually namespaced with the module
   id (e.g. `tooltip.cursor`, `gearlv.panel`).
-- Commands are `/wm`, `/wm help`, `/wm settings [module]`, `/wm search <text>`,
-  `/wm errors`, `/wm version`, and `/wm <module-id>` (no legacy `/fm`, `/mm`
+- Commands are `/wbm`, `/wbm help`, `/wbm settings [module]`, `/wbm search <text>`,
+  `/wbm errors`, `/wbm version`, and `/wbm <module-id>` (no legacy `/fm`, `/mm`
   or other prefixes).
 - SavedVariables follow `WarbandMateDB` (host) and
   `WarbandMate_<Domain>DB` (companions).
