@@ -171,6 +171,34 @@ local function GetItemsService()
     return nil
 end
 
+local function GetRosterService()
+    local service = ns.RosterService
+    if type(service) == "table" then
+        return service
+    end
+    local api = _G.WarbandMateAPI
+    if type(api) ~= "table" or type(api.GetService) ~= "function" then
+        return nil
+    end
+    local ok, resolved = pcall(api.GetService, api, "roster")
+    if ok and type(resolved) == "table" then
+        return resolved
+    end
+    return nil
+end
+
+local function GetProfessionsService()
+    local api = _G.WarbandMateAPI
+    if type(api) ~= "table" or type(api.GetService) ~= "function" then
+        return nil
+    end
+    local ok, service = pcall(api.GetService, api, "professions")
+    if ok and type(service) == "table" then
+        return service
+    end
+    return nil
+end
+
 local function FindCurrentCharacterCount(row)
     if type(row) ~= "table" then
         return nil
@@ -304,68 +332,37 @@ local function GetItemInfoSafe(linkOrID)
     if not linkOrID then
         return nil
     end
-    if C_Item and type(C_Item.GetItemInfo) == "function" then
-        local ok, name, link, quality, _, _, _, _, maxStack, _, icon, _, _, _, _, expacID =
-            pcall(C_Item.GetItemInfo, linkOrID)
-        if ok then
-            local safeName = ReadString(name)
-            if safeName then
-                return {
-                    name = safeName,
-                    link = ReadString(link),
-                    quality = ReadNumber(quality),
-                    maxStack = ReadNumber(maxStack),
-                    icon = ReadNumber(icon),
-                    expacID = ReadNumber(expacID),
-                }
-            end
-        end
+    local Data = ns.UI and ns.UI.Data
+    if not Data or type(Data.ItemProfile) ~= "function" then
+        return nil
     end
-    if type(GetItemInfo) == "function" then
-        local ok, name, link, quality, _, _, _, _, maxStack, _, icon, _, _, _, _, expacID =
-            pcall(GetItemInfo, linkOrID)
-        if ok then
-            local safeName = ReadString(name)
-            if safeName then
-                return {
-                    name = safeName,
-                    link = ReadString(link),
-                    quality = ReadNumber(quality),
-                    maxStack = ReadNumber(maxStack),
-                    icon = ReadNumber(icon),
-                    expacID = ReadNumber(expacID),
-                }
-            end
-        end
+    local profile = Data.ItemProfile(linkOrID, { detailedLevel = false })
+    if not profile or not profile.resolved then
+        return nil
     end
-    return nil
+    return {
+        name = profile.name,
+        link = profile.link,
+        quality = profile.quality,
+        maxStack = profile.maxStack,
+        icon = profile.icon,
+        expacID = profile.expansionID,
+    }
 end
 
 local function GetItemIconIDSafe(linkOrID)
     if not linkOrID then
         return nil
     end
-    if C_Item and type(C_Item.GetItemInfoInstant) == "function" then
-        local results = { pcall(C_Item.GetItemInfoInstant, linkOrID) }
-        if results[1] then
-            if type(results[2]) == "table" then
-                local info = results[2]
-                local icon = info.icon or info.iconID
-                if type(icon) == "number" or type(icon) == "string" then
-                    return icon
-                end
-            end
-            local icon = results[6]
-            if type(icon) == "number" or type(icon) == "string" then
-                return icon
-            end
-        end
-    end
-    if type(GetItemInfoInstant) == "function" then
-        local results = { pcall(GetItemInfoInstant, linkOrID) }
-        if results[1] then
-            local icon = results[6]
-            if type(icon) == "number" or type(icon) == "string" then
+    local Data = ns.UI and ns.UI.Data
+    if Data and type(Data.ItemProfile) == "function" then
+        local ok, profile = pcall(Data.ItemProfile, linkOrID, { detailedLevel = false })
+        if ok and type(profile) == "table" then
+            local icon = profile.icon
+            if (profile.resolved == true or type(profile.name) == "string")
+                and (type(icon) == "number" and icon > 0 or type(icon) == "string"
+                    and icon ~= "" and icon ~= "Interface\\Icons\\INV_Misc_QuestionMark")
+            then
                 return icon
             end
         end
@@ -472,10 +469,9 @@ local function AddItemIDLine(ctx, tooltip, data)
     if forceAll or GetOption(ctx, "expansion", false) == true then
         local expacID = info and info.expacID or nil
         if expacID then
-            local expacName = _G["EXPANSION_NAME" .. tostring(expacID)]
-            if type(expacName) ~= "string" or expacName == "" then
-                expacName = tostring(expacID)
-            end
+            local Data = ns.UI and ns.UI.Data
+            local expacName = Data and type(Data.ExpansionName) == "function"
+                and Data.ExpansionName(expacID) or ns.T("Unknown expansion", "未知资料片")
             AddItemDetailLine(tooltip, ns.T("Expansion", "资料片"), expacName, added)
         end
     end
@@ -637,16 +633,145 @@ local function AddLedgerItemLines(ctx, tooltip, data)
     end
 end
 
-local function AddInventoryItemLines(ctx, tooltip, data)
-    if not IsActiveCtx(ctx) then
+local function GetRecipeClassID()
+    local enum = rawget(_G, "Enum")
+    local class = type(enum) == "table" and type(enum.ItemClass) == "table"
+        and enum.ItemClass.Recipe or nil
+    return tonumber(class) or 9
+end
+
+local function AddRecipeKnowledgeLine(ctx, tooltip, itemID, added)
+    if GetOption(ctx, "showRecipeStatus", false) ~= true then
         return
     end
+    local Data = ns.UI and ns.UI.Data
+    if not Data or type(Data.ItemProfile) ~= "function" then
+        return
+    end
+    local okProfile, profile = pcall(Data.ItemProfile, itemID, {
+        cachedOnly = true,
+        detailedLevel = false,
+    })
+    if not okProfile or type(profile) ~= "table"
+        or tonumber(profile.classID) ~= GetRecipeClassID()
+    then
+        return
+    end
+    local itemAPI = rawget(_G, "C_Item")
+    if type(itemAPI) ~= "table" or type(itemAPI.GetItemSpell) ~= "function" then
+        return
+    end
+    local okSpell, _, spellID = pcall(itemAPI.GetItemSpell, itemID)
+    spellID = okSpell and tonumber(spellID) or nil
+    if not spellID or spellID <= 0 then
+        return
+    end
+    local professions = GetProfessionsService()
+    if not professions or type(professions.GetRecipeKnowledge) ~= "function" then
+        return
+    end
+    local okKnowledge, knowledge = pcall(professions.GetRecipeKnowledge,
+        professions, spellID)
+    if not okKnowledge or type(knowledge) ~= "table" then
+        return
+    end
+    local names = {}
+    for _, char in ipairs(knowledge.chars or {}) do
+        if #names >= 3 then
+            break
+        end
+        if type(char) == "table" then
+            local name = ReadString(char.charName or char.charKey)
+            if name then
+                local realm = ReadString(char.charRealm)
+                if realm and not name:find("-", 1, true) then
+                    name = name .. "-" .. realm
+                end
+                names[#names + 1] = name
+            end
+        end
+    end
+    local text
+    if knowledge.known == true then
+        local suffix = #names > 0 and (" (" .. table.concat(names, ", ") .. ")") or ""
+        text = string.format(ns.T("Recipe status: learned%s", "配方状态：已学%s"), suffix)
+    else
+        text = ns.T("Recipe status: not learned yet", "配方状态：尚未学习")
+    end
+    local r, g, b = 0.4, 0.9, 0.4
+    if knowledge.known ~= true then
+        r, g, b = 1, 0.74, 0.36
+    end
+    if AddTooltipLine(tooltip, text, r, g, b) then
+        added[#added + 1] = text
+    end
+end
+
+local function AddRecipeSourceLines(ctx, tooltip, itemID, added)
+    if GetOption(ctx, "showRecipes", false) ~= true then
+        return
+    end
+    local professions = GetProfessionsService()
+    if not professions or type(professions.GetRecipeUses) ~= "function" then
+        return
+    end
+    local ok, uses = pcall(professions.GetRecipeUses, professions, itemID)
+    if not ok or type(uses) ~= "table" then
+        return
+    end
+    local shown = 0
+    for _, use in ipairs(uses) do
+        if shown >= 3 then
+            break
+        end
+        if type(use) == "table" then
+            local professionName = ReadString(use.profession or use.profName or use.profId)
+            local recipeName = ReadString(use.name or use.recipeName)
+            if professionName and recipeName then
+                local names = {}
+                for _, char in ipairs(use.chars or {}) do
+                    if #names >= 3 then
+                        break
+                    end
+                    if type(char) == "table" then
+                        local charName = ReadString(char.charName or char.name or char.charKey)
+                        if charName then
+                            local realm = ReadString(char.charRealm or char.realm)
+                            if realm and not charName:find("-", 1, true) then
+                                charName = charName .. "-" .. realm
+                            end
+                            names[#names + 1] = charName
+                        end
+                    end
+                end
+                local line = string.format(ns.T("Recipe: %s · %s", "配方：%s · %s"),
+                    professionName, recipeName)
+                if #names > 0 then
+                    line = line .. " (" .. table.concat(names, ", ") .. ")"
+                end
+                if AddTooltipLine(tooltip, line, 0.82, 0.68, 0.48) then
+                    added[#added + 1] = line
+                    shown = shown + 1
+                end
+            end
+        end
+    end
+end
+
+local function ListLimit(ctx)
+    local value = tonumber(GetOption(ctx, "listLimit", 4)) or 4
+    value = math.floor(value)
+    if value < 4 then
+        return 4
+    elseif value > 12 then
+        return 12
+    end
+    return value
+end
+
+local function AddStorageItemLines(ctx, tooltip, itemID, limit, added)
     local items = GetItemsService()
     if not items then
-        return
-    end
-    local itemID = ResolveItemID(tooltip, data)
-    if not itemID then
         return
     end
     local row, total = GetItemCounts(items, itemID)
@@ -654,7 +779,6 @@ local function AddInventoryItemLines(ctx, tooltip, data)
         return
     end
     local current = FindCurrentCharacterCount(row)
-    local added = {}
     local text
     if current ~= nil then
         text = string.format(ns.T("Inventory: %d total, %d on this character",
@@ -666,10 +790,37 @@ local function AddInventoryItemLines(ctx, tooltip, data)
     if AddTooltipLine(tooltip, text, 0.4, 0.9, 0.4) then
         added[#added + 1] = text
     end
+    if GetOption(ctx, "showBreakdown", false) == true and type(row) == "table" then
+        local kinds = {
+            { "bags", ns.T("Bags", "背包") },
+            { "bank", ns.T("Bank", "角色银行") },
+            { "warband", ns.T("Warband bank", "战团银行") },
+            { "reagent", ns.T("Reagent bag", "材料包") },
+            { "equipped", ns.T("Equipped", "已装备") },
+            { "mail", ns.T("Mail", "邮件") },
+            { "auctions", ns.T("Auctions", "拍卖行") },
+            { "guild", ns.T("Guild bank", "公会银行") },
+            { "void", ns.T("Void storage", "虚空仓库") },
+        }
+        local parts = {}
+        for _, kind in ipairs(kinds) do
+            local count = ReadNumber(row[kind[1]])
+            if count and count > 0 then
+                parts[#parts + 1] = string.format("%s %d", kind[2], math.floor(count + 0.5))
+            end
+        end
+        if #parts > 0 then
+            local breakdown = string.format("%s: %s",
+                ns.T("Storage breakdown", "存储拆分"), table.concat(parts, " · "))
+            if AddTooltipLine(tooltip, breakdown, 0.62, 0.82, 0.88) then
+                added[#added + 1] = breakdown
+            end
+        end
+    end
     if GetOption(ctx, "showChars", false) == true and type(row) == "table" and type(row.chars) == "table" then
         local shown = 0
         for _, char in ipairs(row.chars) do
-            if shown >= 4 then
+            if shown >= limit then
                 break
             end
             local count = ReadNumber(char.count)
@@ -696,7 +847,7 @@ local function AddInventoryItemLines(ctx, tooltip, data)
     if GetOption(ctx, "showGuilds", false) == true and type(row) == "table" and type(row.guilds) == "table" then
         local shown = 0
         for _, guild in ipairs(row.guilds) do
-            if shown >= 4 then
+            if shown >= limit then
                 break
             end
             local count = ReadNumber(guild.count)
@@ -707,6 +858,32 @@ local function AddInventoryItemLines(ctx, tooltip, data)
                 end
                 local line = string.format(ns.T("Guild bank %s: %d", "公会银行 %s：%d"),
                     name, math.floor(count + 0.5))
+                if GetOption(ctx, "showGuildTabs", false) == true
+                    and type(guild.tabs) == "table" and #guild.tabs > 0
+                then
+                    local tabParts = {}
+                    for index, tab in ipairs(guild.tabs) do
+                        if index > 3 then
+                            tabParts[#tabParts + 1] = string.format(
+                                ns.T("+%d tabs", "另有 %d 个页签"), #guild.tabs - 3)
+                            break
+                        end
+                        local tabCount = type(tab) == "table" and ReadNumber(tab.count) or nil
+                        if tabCount and tabCount > 0 then
+                            local tabIndex = type(tab) == "table" and tonumber(tab.index) or index
+                            local tabName = type(tab) == "table" and ReadString(tab.name) or nil
+                            if not tabName then
+                                tabName = string.format(ns.T("Tab %d", "页签 %d"),
+                                    tabIndex or index)
+                            end
+                            tabParts[#tabParts + 1] = string.format("%s %d", tabName,
+                                math.floor(tabCount + 0.5))
+                        end
+                    end
+                    if #tabParts > 0 then
+                        line = line .. " (" .. table.concat(tabParts, ", ") .. ")"
+                    end
+                end
                 if AddTooltipLine(tooltip, line, 0.75, 0.72, 0.55) then
                     added[#added + 1] = line
                     shown = shown + 1
@@ -714,6 +891,84 @@ local function AddInventoryItemLines(ctx, tooltip, data)
             end
         end
     end
+end
+
+local function AddInventoryItemLines(ctx, tooltip, data)
+    if not IsActiveCtx(ctx) then
+        return
+    end
+    local itemID = ResolveItemID(tooltip, data)
+    if not itemID then
+        return
+    end
+    local limit = ListLimit(ctx)
+    local added = {}
+    AddStorageItemLines(ctx, tooltip, itemID, limit, added)
+    if GetOption(ctx, "showBankAlts", false) == true then
+        local roster = GetRosterService()
+        local entries = roster and type(roster.GetEntries) == "function"
+            and select(2, pcall(roster.GetEntries, roster)) or nil
+        if type(entries) == "table" then
+            local parts = {}
+            for _, entry in ipairs(entries) do
+                if #parts >= limit then
+                    break
+                end
+                local bankTags = type(entry) == "table" and type(entry.bankTypes) == "table"
+                    and entry.bankTypes or nil
+                local name = type(entry) == "table" and ReadString(entry.name) or nil
+                if bankTags and #bankTags > 0 and name then
+                    local realm = ReadString(entry.realm)
+                    if realm and not name:find("-", 1, true) then
+                        name = name .. "-" .. realm
+                    end
+                    parts[#parts + 1] = string.format("%s [%s]", name, table.concat(bankTags, ", "))
+                end
+            end
+            if #parts > 0 then
+                local text = string.format(ns.T("Storage characters: %s", "仓库角色：%s"),
+                    table.concat(parts, " · "))
+                if AddTooltipLine(tooltip, text, 0.72, 0.78, 0.92) then
+                    added[#added + 1] = text
+                end
+            end
+        end
+    end
+    if GetOption(ctx, "showHearthstones", false) == true and itemID == 6948 then
+        local roster = GetRosterService()
+        local entries = roster and type(roster.GetEntries) == "function"
+            and select(2, pcall(roster.GetEntries, roster)) or nil
+        if type(entries) == "table" then
+            local parts = {}
+            local recorded = 0
+            for _, entry in ipairs(entries) do
+                if type(entry) == "table" then
+                    local binding = ReadString(entry.hearthstone)
+                    local name = ReadString(entry.name)
+                    if binding and name then
+                        recorded = recorded + 1
+                        if #parts < limit then
+                            local realm = ReadString(entry.realm)
+                            if realm and not name:find("-", 1, true) then
+                                name = name .. "-" .. realm
+                            end
+                            parts[#parts + 1] = string.format("%s: %s", name, binding)
+                        end
+                    end
+                end
+            end
+            if recorded > 0 and #parts > 0 then
+                local text = string.format(
+                    ns.T("Hearthstone bindings (%d): %s", "炉石绑定（%d）：%s"),
+                    recorded, table.concat(parts, " · "))
+                if AddTooltipLine(tooltip, text, 0.62, 0.82, 0.92) then
+                    added[#added + 1] = text
+                end
+            end
+        end
+    end
+    AddRecipeKnowledgeLine(ctx, tooltip, itemID, added)
+    AddRecipeSourceLines(ctx, tooltip, itemID, added)
     if #added > 0 then
         RefreshTooltip(tooltip)
     end
@@ -761,7 +1016,7 @@ end
 
 -- Restored tooltip detail features (item info, collections, player info, IDs)
 local itemInfoState = { ctx = nil }
-local collectionsState = { ctx = nil }
+local collectionsState = { ctx = nil, catalyzeLines = setmetatable({}, { __mode = "k" }) }
 local playerState = { ctx = nil }
 local currencyIDState = { ctx = nil }
 local questIDState = { ctx = nil }
@@ -780,16 +1035,7 @@ local function FormatMoneyText(copper)
             return text
         end
     end
-    if type(GetMoneyString) == "function" then
-        local ok, text = pcall(GetMoneyString, copper)
-        if ok and type(text) == "string" and text ~= "" then
-            return text
-        end
-    end
-    local gold = math.floor(copper / 10000)
-    local silver = math.floor((copper % 10000) / 100)
-    local rest = copper % 100
-    return string.format(ns.T("%dG %dS %dC", "%d金 %d银 %d铜"), gold, silver, rest)
+    return tostring(copper)
 end
 
 local function GetPricesService()
@@ -848,25 +1094,12 @@ local function GetItemExtraInfo(linkOrID)
     if not linkOrID then
         return nil, nil
     end
-    local itemLevel, sellPrice
-    if type(GetDetailedItemLevelInfo) == "function" then
-        local ok, value = pcall(GetDetailedItemLevelInfo, linkOrID)
-        if ok then
-            itemLevel = ReadNumber(value)
-        end
+    local Data = ns.UI and ns.UI.Data
+    if not Data or type(Data.ItemProfile) ~= "function" then
+        return nil, nil
     end
-    local getInfo = (C_Item and type(C_Item.GetItemInfo) == "function" and C_Item.GetItemInfo)
-        or (type(GetItemInfo) == "function" and GetItemInfo) or nil
-    if getInfo then
-        local results = { pcall(getInfo, linkOrID) }
-        if results[1] then
-            if not itemLevel then
-                itemLevel = ReadNumber(results[5])
-            end
-            sellPrice = ReadNumber(results[12])
-        end
-    end
-    return itemLevel, sellPrice
+    local profile = Data.ItemProfile(linkOrID, { detailedLevel = true })
+    return profile.displayItemLevel, profile.sellPrice
 end
 
 local function AddItemInfoLines(ctx, tooltip, data)
@@ -878,105 +1111,102 @@ local function AddItemInfoLines(ctx, tooltip, data)
         return
     end
     local itemLevel, sellPrice = GetItemExtraInfo(link)
-    local added = {}
+    local parts = {}
     if GetOption(ctx, "showIlvl", true) ~= false and itemLevel then
-        AddItemDetailLine(tooltip, ns.T("Item Level", "物品等级"), math.floor(itemLevel + 0.5), added)
+        parts[#parts + 1] = string.format(ns.T("Item level %d", "物品等级 %d"),
+            math.floor(itemLevel + 0.5))
     end
     if GetOption(ctx, "showPrice", true) ~= false and sellPrice and sellPrice > 0 then
-        local text = FormatMoneyText(sellPrice)
-        if text then
-            AddItemDetailLine(tooltip, ns.T("Sell Price", "出售价格"), text, added)
+        local money = FormatMoneyText(sellPrice)
+        if money then
+            parts[#parts + 1] = string.format(ns.T("Sell price %s", "出售价格 %s"), money)
         end
     end
-    if #added > 0 then
-        RefreshTooltip(tooltip)
+    if #parts > 0 then
+        local text = table.concat(parts, " · ")
+        if AddTooltipLine(tooltip, text, 0.68, 0.82, 0.96) then
+            RefreshTooltip(tooltip)
+        end
     end
 end
 
-local function GetCollectionState(itemID)
-    if not itemID then
-        return nil
-    end
-    if C_MountJournal and type(C_MountJournal.GetMountFromItem) == "function" then
-        local ok, mountID = pcall(C_MountJournal.GetMountFromItem, itemID)
-        if ok and mountID and type(C_MountJournal.GetMountInfoByID) == "function" then
-            local okInfo, collected = pcall(function()
-                local info = { C_MountJournal.GetMountInfoByID(mountID) }
-                -- Retail order: name, spellID, icon, isActive, isUsable,
-                -- sourceType, isFavorite, isFactionSpecific, faction,
-                -- shouldHideOnChar, isCollected, mountID, isSteadyFlight.
-                if type(info[1]) == "table" then
-                    local data = info[1]
-                    return data.isCollected == true or data.collected == true
-                end
-                if type(info[12]) == "boolean" then
-                    return info[12]
-                end
-                if type(info[8]) == "boolean" then
-                    return info[8]
-                end
-                local last
-                for _, value in ipairs(info) do
-                    if type(value) == "boolean" then
-                        last = value
-                    end
-                end
-                return last
-            end)
-            if okInfo and type(collected) == "boolean" then
-                return ns.T("Mount", "坐骑"), collected
-            end
+local function ResolveCollectionTarget(tooltip, data)
+    if type(data) == "table" then
+        local link = data.hyperlink or data.link or data.itemLink
+        if type(link) == "string" and link ~= "" then
+            return link
+        end
+        local id = ReadID(data.itemID or data.id or data.itemId)
+        if id then
+            return id
         end
     end
-    if C_PetJournal and type(C_PetJournal.GetPetInfoByItemID) == "function"
-        and type(C_PetJournal.GetNumCollectedInfo) == "function" then
-        local ok, speciesID = pcall(C_PetJournal.GetPetInfoByItemID, itemID)
-        if ok and speciesID then
-            local okNum, num = pcall(C_PetJournal.GetNumCollectedInfo, speciesID)
-            if okNum and num ~= nil then
-                return ns.T("Pet", "宠物"), (tonumber(num) or 0) > 0
-            end
+    if tooltip and type(tooltip.GetItem) == "function" then
+        local ok, _, link = pcall(tooltip.GetItem, tooltip)
+        if ok and type(link) == "string" and link ~= "" then
+            return link
         end
     end
-    if C_ToyBox and type(PlayerHasToy) == "function" then
-        local isToy = false
-        if type(C_ToyBox.GetToyFromItem) == "function" then
-            local ok, toyID = pcall(C_ToyBox.GetToyFromItem, itemID)
-            isToy = ok and toyID ~= nil
-        elseif type(C_ToyBox.GetToyInfo) == "function" then
-            local ok, name = pcall(C_ToyBox.GetToyInfo, itemID)
-            isToy = ok and name ~= nil
-        end
-        if isToy then
-            local okHas, hasToy = pcall(PlayerHasToy, itemID)
-            if okHas and hasToy ~= nil then
-                return ns.T("Toy", "玩具"), hasToy and true or false
-            end
-        end
-    end
-    return nil
+    return ResolveItemID(tooltip, data)
 end
 
 local function AddCollectionLines(ctx, tooltip, data)
     if not IsActiveCtx(ctx) then
         return
     end
-    local itemID = ResolveItemID(tooltip, data)
-    if not itemID then
+    local UI = ns.UI
+    local status = UI and UI.CollectionStatus
+    if not status or type(status.Resolve) ~= "function" or type(status.GetTooltipLines) ~= "function" then
         return
     end
-    local kind, collected = GetCollectionState(itemID)
-    if not kind then
+    local target = ResolveCollectionTarget(tooltip, data)
+    if not target then
         return
     end
-    local text
-    if collected then
-        text = string.format(ns.T("Collected: %s", "已收集：%s"), kind)
-    else
-        text = string.format(ns.T("Not collected: %s", "未收集：%s"), kind)
+    local location = type(data) == "table" and (data.location or data.itemLocation) or nil
+    local state
+    local utility = UI and UI.ItemUtility
+    if utility and type(utility.Evaluate) == "function" then
+        local okUtility, result = pcall(utility.Evaluate, target, {
+            location = location,
+            source = "tooltip",
+        })
+        if okUtility and type(result) == "table" and type(result.collection) == "table" then
+            state = result.collection
+        end
     end
-    if AddTooltipLine(tooltip, text, collected and 0.35 or 0.72, collected and 0.95 or 0.72,
-            collected and 0.55 or 0.72) then
+    if not state then
+        local ok, resolved = pcall(status.Resolve, target, { location = location })
+        if ok and resolved then
+            state = resolved
+        end
+    end
+    if not state then
+        return
+    end
+    local lines = status.GetTooltipLines(state, {
+        showTransmog = GetOption(ctx, "transmog", true) ~= false,
+        showBindType = GetOption(ctx, "bindType", true) ~= false,
+        -- Catalyze readiness needs an ItemLocation and is added once from the
+        -- guarded SetBagItem / SetInventoryItem post-hooks instead.
+        showCatalyze = false,
+    })
+    local added = false
+    for _, line in ipairs(lines or {}) do
+        local text = line.text
+        if type(text) ~= "string" or text == "" then
+            text = nil
+        end
+        if text then
+            if type(line.icon) == "string" and line.icon ~= "" then
+                text = "|T" .. line.icon .. ":12:12:0:0|t " .. text
+            end
+            if AddTooltipLine(tooltip, text, line.r, line.g, line.b) then
+                added = true
+            end
+        end
+    end
+    if added then
         RefreshTooltip(tooltip)
     end
 end
@@ -1573,6 +1803,73 @@ local function SetOrAddTooltipLine(tooltip, line, text, r, g, b)
     return nil
 end
 
+local collectionCatalyzeHooksInstalled = false
+
+local function AddCatalyzedLine(ctx, tooltip, location)
+    if not IsActiveCtx(ctx) or GetOption(ctx, "catalyze", true) == false then
+        return
+    end
+    local UI = ns.UI
+    local status = UI and UI.CollectionStatus
+    if not status or type(status.CanCatalyze) ~= "function" or not status.CanCatalyze(location) then
+        return
+    end
+    local existing = collectionsState.catalyzeLines[tooltip]
+    local line = SetOrAddTooltipLine(tooltip, existing,
+        ns.T("Can be catalyzed", "可催化"), 1.0, 0.82, 0.35)
+    if line then
+        collectionsState.catalyzeLines[tooltip] = line
+        RefreshTooltip(tooltip)
+    end
+end
+
+local function EnsureCollectionCatalyzeHooks()
+    if collectionCatalyzeHooksInstalled then
+        return
+    end
+    if not GameTooltip or type(hooksecurefunc) ~= "function" then
+        return
+    end
+    collectionCatalyzeHooksInstalled = true
+    if type(GameTooltip.SetBagItem) == "function" then
+        pcall(hooksecurefunc, GameTooltip, "SetBagItem", function(tooltip, bag, slot)
+            local activeCtx = collectionsState.ctx
+            if not IsActiveCtx(activeCtx) then
+                return
+            end
+            local locAPI = _G.ItemLocation
+            if not locAPI or type(locAPI.CreateFromBagAndSlot) ~= "function" then
+                return
+            end
+            local ok, location = pcall(locAPI.CreateFromBagAndSlot, locAPI, bag, slot)
+            if ok and location then
+                AddCatalyzedLine(activeCtx, tooltip, location)
+            end
+        end)
+    end
+    if type(GameTooltip.SetInventoryItem) == "function" then
+        pcall(hooksecurefunc, GameTooltip, "SetInventoryItem", function(tooltip, unit, slot)
+            local activeCtx = collectionsState.ctx
+            if not IsActiveCtx(activeCtx) then
+                return
+            end
+            local locAPI = _G.ItemLocation
+            if not locAPI or type(locAPI.CreateFromEquipmentSlot) ~= "function" then
+                return
+            end
+            local ok, location = pcall(locAPI.CreateFromEquipmentSlot, locAPI, slot)
+            if ok and location then
+                AddCatalyzedLine(activeCtx, tooltip, location)
+            end
+        end)
+    end
+    if type(GameTooltip.HookScript) == "function" then
+        pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipCleared", function(tooltip)
+            collectionsState.catalyzeLines[tooltip] = nil
+        end)
+    end
+end
+
 local function RenderUnitInfo(ctx, tooltip)
     if not IsActiveCtx(ctx) then
         return
@@ -1730,8 +2027,8 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
         id = "tooltip",
         api = 1,
         title = ns.T("Tooltips", "提示信息"),
-        description = ns.T("Adds item and spell details, market prices, warband inventory totals, unit targets, cursor anchoring and instant hiding to game tooltips.",
-            "在游戏鼠标提示中显示物品与法术详情、市场行情、战团背包总数、单位目标，并提供光标定位与立即隐藏。"),
+        description = ns.T("Adds item and spell details, price information, warband inventory totals, unit targets, cursor anchoring and instant hiding to game tooltips.",
+            "在游戏鼠标提示中显示物品与法术详情、价格信息、战团背包总数、单位目标，并提供光标定位与立即隐藏。"),
         category = "interface",
         group = "tooltip",
         order = 10,
@@ -1913,6 +2210,15 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                 requires = { { id = "items", min = 1, optional = true } },
                 options = {
                     {
+                        key = "showBreakdown",
+                        type = "boolean",
+                        default = false,
+                        name = ns.T("Show storage breakdown", "显示存储拆分"),
+                        description = ns.T("List how many copies are in bags, bank, warband bank, reagent bag, equipped, mail, auctions, guild bank and void storage.",
+                            "列出物品在背包、角色银行、战团银行、材料包、已装备、邮件、拍卖行、公会银行与虚空仓库中的数量。"),
+                        keywords = { "storage", "breakdown", "bank", "mail", "auction", "存储", "拆分", "银行", "邮件", "拍卖行" },
+                    },
+                    {
                         key = "showChars",
                         type = "boolean",
                         default = false,
@@ -1931,6 +2237,51 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                         keywords = { "guild", "bank", "公会", "银行" },
                     },
                     {
+                        key = "showGuildTabs",
+                        type = "boolean",
+                        default = false,
+                        parent = "tooltip.inventory",
+                        dependsOn = "showGuilds",
+                        name = ns.T("Show guild bank tabs", "显示公会银行页签"),
+                        description = ns.T(
+                            "Append per-tab quantities to each guild bank line, listing up to three tabs.",
+                            "在每条公会银行数量后追加各页签数量，最多列出三个页签。"),
+                        keywords = { "guild", "bank", "tab", "公会", "银行", "页签" },
+                    },
+                    {
+                        key = "showBankAlts",
+                        type = "boolean",
+                        default = false,
+                        name = ns.T("Show storage characters", "显示仓库角色"),
+                        description = ns.T("List up to four characters tagged with bank markers under the inventory total.", "在背包总数下方列出最多四个带银行标记的角色。"),
+                        keywords = { "bank", "alt", "storage", "仓库", "银行", "角色", "小号" },
+                    },
+                    {
+                        key = "showHearthstones",
+                        type = "boolean",
+                        default = false,
+                        name = ns.T("Show hearthstone bindings", "显示炉石绑定"),
+                        description = ns.T(
+                            "When hovering a Hearthstone, list how many characters have a recorded binding and up to four binding locations.",
+                            "悬停炉石时，列出已记录绑定位置的角色数量及最多四个绑定地点。"),
+                        keywords = { "hearthstone", "bind", "home", "炉石", "绑定", "位置", "角色" },
+                    },
+                    {
+                        key = "listLimit",
+                        type = "select",
+                        default = "4",
+                        name = ns.T("Detail lines per section", "每组明细条数"),
+                        description = ns.T(
+                            "Maximum characters, guild banks or storage characters listed under the inventory total (4–12).",
+                            "背包总数下方每个分组最多列出的角色、公会银行或仓库角色数量（4–12）。"),
+                        choices = {
+                            { value = "4", label = ns.T("4 lines", "4 条") },
+                            { value = "8", label = ns.T("8 lines", "8 条") },
+                            { value = "12", label = ns.T("12 lines", "12 条") },
+                        },
+                        keywords = { "limit", "lines", "characters", "guild", "条数", "限制", "角色", "公会" },
+                    },
+                    {
                         key = "showCurrency",
                         type = "boolean",
                         default = true,
@@ -1938,6 +2289,25 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                         description = ns.T("Include warband currency totals in currency tooltips when inventory counts are enabled.",
                             "启用背包数量后，在货币提示中同时显示战团货币总数。"),
                         keywords = { "currency", "货币", "total", "总数" },
+                    },
+                    {
+                        key = "showRecipes",
+                        type = "boolean",
+                        default = false,
+                        name = ns.T("Show recipe sources", "显示配方归属"),
+                        description = ns.T("List crafting professions, recipes and learned characters for the hovered item from profession scans.",
+                            "根据打开专业窗口时扫描的数据，列出可制作该物品的专业、配方与已学角色。"),
+                        keywords = { "recipe", "craft", "profession", "source", "配方", "专业", "来源", "制造", "归属" },
+                    },
+                    {
+                        key = "showRecipeStatus",
+                        type = "boolean",
+                        default = false,
+                        name = ns.T("Show recipe learned status", "显示配方学习状态"),
+                        description = ns.T(
+                            "When hovering a recipe item, show whether it is learned by any character and up to three learners from profession scans.",
+                            "悬停配方物品时，根据专业扫描数据显示是否已有角色学会及最多三个已学角色。"),
+                        keywords = { "recipe", "learn", "known", "status", "配方", "学习", "已学", "状态" },
                     },
                 },
                 activate = function(ctx)
@@ -1966,8 +2336,8 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
             },
             {
                 id = "tooltip.ledger",
-                name = ns.T("Market Prices", "市场行情"),
-                description = ns.T("Append recently recorded auction prices and sale rates from the Ledger to item tooltips.",
+                name = ns.T("Ledger Sale Prices", "账本成交价"),
+                description = ns.T("Append recently recorded auction prices and sale rates from your Ledger to item tooltips.",
                     "在物品提示中追加收支账本记录到的最近拍卖价格与成交率。"),
                 default = false,
                 order = 25,
@@ -2051,7 +2421,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
             {
                 id = "tooltip.market",
                 name = ns.T("Auction Reference Price", "拍卖行参考价"),
-                description = ns.T("Append cached Auction House reference prices from the shared prices service (Auctionator or manual scans) to item tooltips.",
+                description = ns.T("Append cached Auction House reference prices from the shared prices service (Auctionator, scans or manual entries) to item tooltips.",
                     "在物品提示中追加共享价格服务（Auctionator 或手动扫描）的拍卖行参考价。"),
                 default = false,
                 order = 27,
@@ -2132,6 +2502,8 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                     },
                     {
                         key = "modifierShowInCombat",
+                        parent = "tooltip.cursor",
+                        dependsOn = "hideInCombat",
                         type = "select",
                         default = "none",
                         name = ns.T("Reveal modifier in combat", "战斗中显示修饰键"),
@@ -2216,12 +2588,13 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
             },
             {
                 id = "tooltip.itemInfo",
-                name = ns.T("Item Level and Sell Price", "物品等级与售价"),
-                description = ns.T("Show the item level and vendor sell price on item tooltips.", "在物品提示中显示物品等级与商人出售价格。"),
+                name = ns.T("Item Level and Sell Price", "物品等级与出售价格"),
+                description = ns.T("Show the item level and sell price on item tooltips.",
+                    "在物品提示中显示物品等级与出售价格。"),
                 default = false,
                 order = 50,
                 group = contentGroup,
-                keywords = { "tooltip", "item level", "sell", "price", "提示信息", "物品等级", "售价" },
+                keywords = { "tooltip", "item level", "sell", "price", "提示信息", "物品等级", "出售价格" },
                 options = {
                     {
                         key = "showIlvl",
@@ -2265,12 +2638,43 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
             },
             {
                 id = "tooltip.collections",
-                name = ns.T("Collection Status", "收藏状态"),
-                description = ns.T("Mark mounts, pets and toys that are already collected on this account.", "标记已在本账号收集的坐骑、宠物与玩具。"),
+                name = ns.T("Collection & Appearance Status", "收藏与幻化状态"),
+                description = ns.T("Append learned transmog appearance state, bind type, mount/pet/toy/decor collection status and catalyze reminders to item tooltips.",
+                    "在物品提示中追加幻化外观学习状态、绑定类型、坐骑/宠物/玩具/装饰收集状态与可催化提醒。"),
                 default = false,
                 order = 55,
                 group = contentGroup,
-                keywords = { "tooltip", "collection", "mount", "pet", "toy", "提示信息", "收藏", "坐骑", "宠物", "玩具" },
+                keywords = { "tooltip", "collection", "mount", "pet", "toy", "transmog", "appearance", "bind", "catalyze",
+                    "提示信息", "收藏", "坐骑", "宠物", "玩具", "幻化", "外观", "绑定", "催化" },
+                options = {
+                    {
+                        key = "transmog",
+                        type = "boolean",
+                        default = true,
+                        name = ns.T("Show transmog appearance status", "显示幻化外观状态"),
+                        description = ns.T("Show whether the item's appearance is learned, learned from another item, unusable by this character or not transmoggable.",
+                            "显示该物品的幻化外观是否已学会、来自其他物品、当前角色无法使用或无法幻化。"),
+                        keywords = { "transmog", "appearance", "learned", "幻化", "外观", "学会" },
+                    },
+                    {
+                        key = "bindType",
+                        type = "boolean",
+                        default = true,
+                        name = ns.T("Show bind type", "显示绑定类型"),
+                        description = ns.T("Show soulbound, bind on equip or warbound bind type with its color.",
+                            "用对应颜色显示灵魂绑定、装备后绑定或战团绑定。"),
+                        keywords = { "bind", "boe", "warbound", "soulbound", "绑定", "装备后绑定", "战团绑定", "灵魂绑定" },
+                    },
+                    {
+                        key = "catalyze",
+                        type = "boolean",
+                        default = true,
+                        name = ns.T("Show catalyze reminder", "显示可催化提醒"),
+                        description = ns.T("Mark items that can currently be catalyzed for this character.",
+                            "标记当前角色可以使用催化转化的物品。"),
+                        keywords = { "catalyze", "convert", "催化", "转化" },
+                    },
+                },
                 activate = function(ctx)
                     collectionsState.ctx = ctx
                     if type(ctx.AddCleanup) == "function" then
@@ -2279,6 +2683,29 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                                 collectionsState.ctx = nil
                             end
                         end)
+                    end
+                    EnsureCollectionCatalyzeHooks()
+                    local status = ns.UI and ns.UI.CollectionStatus
+                    if status and type(status.Invalidate) == "function" then
+                        for _, event in ipairs({
+                            "TRANSMOG_COLLECTION_SOURCE_ADDED",
+                            "TRANSMOG_COLLECTION_SOURCE_REMOVED",
+                            "TRANSMOG_COLLECTION_UPDATED",
+                            "TRANSMOG_COLLECTION_UPDATE",
+                            "TRANSMOG_CATEGORY_UPDATE",
+                            "TRANSMOG_SET_COLLECTION_UPDATE",
+                            "NEW_MOUNT_ADDED",
+                            "NEW_TOY_ADDED",
+                            "NEW_PET_ADDED",
+                            "PET_JOURNAL_LIST_UPDATE",
+                            "HOUSE_DECOR_ADDED_TO_CHEST",
+                            "GARRISON_HIDE_LANDING_PAGE",
+                            "ITEM_DATA_LOAD_RESULT",
+                        }) do
+                            ctx:RegisterEvent(event, function()
+                                pcall(status.Invalidate)
+                            end)
+                        end
                     end
                     local registered = EnsureProcessorType("Item", OnItemTooltipData)
                     if not registered and GameTooltip and type(ctx.HookScript) == "function" then
@@ -2332,7 +2759,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                 name = ns.T("Currency ID", "货币 ID"),
                 description = ns.T("Append the numeric currency ID to currency tooltips.", "在货币提示中追加数字货币 ID。"),
                 default = false,
-                order = 65,
+                order = 11,
                 group = contentGroup,
                 keywords = { "tooltip", "currency", "id", "提示信息", "货币", "ID" },
                 activate = function(ctx)
@@ -2357,7 +2784,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                 name = ns.T("Quest ID", "任务 ID"),
                 description = ns.T("Append the numeric quest ID to quest tooltips.", "在任务提示中追加数字任务 ID。"),
                 default = false,
-                order = 70,
+                order = 12,
                 group = contentGroup,
                 keywords = { "tooltip", "quest", "id", "提示信息", "任务", "ID" },
                 activate = function(ctx)
@@ -2383,7 +2810,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                 name = ns.T("Achievement ID", "成就 ID"),
                 description = ns.T("Append the numeric achievement ID to achievement tooltips.", "在成就提示中追加数字成就 ID。"),
                 default = false,
-                order = 75,
+                order = 13,
                 group = contentGroup,
                 keywords = { "tooltip", "achievement", "id", "提示信息", "成就", "ID" },
                 activate = function(ctx)

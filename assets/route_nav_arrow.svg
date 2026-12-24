@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">route_nav_arrow.tga preview</title>
+  <desc id="desc">Preview of the 64x64 navigation arrow texture; same polygon, outline and transparent corners as addons/WarbandMate/media/route_nav_arrow.tga, shown on a dark map background.</desc>
+  <rect width="64" height="64" fill="#26313b"/>
+  <polygon points="59,32 7,7 21,32 7,57" fill="#0a0e18" stroke="#0a0e18" stroke-width="6.4" stroke-linejoin="round"/>
+  <polygon points="59,32 7,7 21,32 7,57" fill="#ffffff"/>
+</svg>

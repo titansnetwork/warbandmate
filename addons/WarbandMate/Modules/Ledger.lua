@@ -27,6 +27,17 @@ local KIND_LABELS = {
     mission = { en = "Mission", zh = "任务台" },
 }
 
+local SUB_LABELS = {
+    expired = { en = "Expired", zh = "已过期" },
+    cancelled = { en = "Cancelled", zh = "已取消" },
+    purchase = { en = "Purchase", zh = "购买" },
+    refund = { en = "Refund", zh = "退款" },
+    fulfilled = { en = "Fulfilled", zh = "已完成" },
+    rejected = { en = "Rejected", zh = "已拒绝" },
+    gm = { en = "Game Master", zh = "游戏管理员" },
+    invalid = { en = "Unavailable", zh = "不可用" },
+}
+
 local CATEGORY_KINDS = {
     auction = { ah_sale = true, ah_buy = true, ah_posting = true, ah_fail = true, token = true },
     vendors = { vendor_sell = true, vendor_buy = true, repair = true, taxi = true, training = true, tradingpost = true },
@@ -599,14 +610,14 @@ end
 
 -- Public read-only service ----------------------------------------------------
 local LedgerService = {}
-function LedgerService:GetItemStats(item, realm)
-    return GetItemStats(item, realm)
-end
 function LedgerService:GetEntries(filter)
-    return GetEntries(filter)
+    return ns.CopyTable(GetEntries(filter))
+end
+function LedgerService:GetItemStats(item, realm)
+    return ns.CopyTable(GetItemStats(item, realm))
 end
 function LedgerService:GetSummary(filter)
-    return GetSummary(filter)
+    return ns.CopyTable(GetSummary(filter))
 end
 function LedgerService:HasData()
     local data = GetData()
@@ -628,6 +639,13 @@ ns.Ledger = {
             return ns.T(label.en, label.zh)
         end
         return tostring(kind or "")
+    end,
+    SubLabel = function(sub)
+        local label = SUB_LABELS[sub]
+        if label then
+            return ns.T(label.en, label.zh)
+        end
+        return sub ~= nil and tostring(sub) or nil
     end,
 }
 
@@ -666,10 +684,11 @@ local function GetItemNameFromLink(link)
     if type(link) ~= "string" or link == "" then
         return nil
     end
-    if C_Item and type(C_Item.GetItemInfo) == "function" then
-        local ok, name = pcall(C_Item.GetItemInfo, link)
-        if ok then
-            local safe = SafeString(name)
+    local Data = ns.UI and ns.UI.Data
+    if Data and type(Data.ItemProfile) == "function" then
+        local ok, profile = pcall(Data.ItemProfile, link, { detailedLevel = false })
+        if ok and type(profile) == "table" and profile.resolved == true then
+            local safe = SafeString(profile.name)
             if safe then
                 return safe
             end
@@ -1279,11 +1298,14 @@ local function EnableVendorMonitor(ctx)
                 price = ReadNumber(tonumber(info.price))
             end
         end
-        if itemID and C_Item and type(C_Item.GetItemInfo) == "function" then
-            local ok, name, link = pcall(C_Item.GetItemInfo, itemID)
-            if ok then
-                itemName = SafeString(name)
-                itemLink = SafeString(link)
+        if itemID then
+            local Data = ns.UI and ns.UI.Data
+            if Data and type(Data.ItemProfile) == "function" then
+                local ok, profile = pcall(Data.ItemProfile, itemID, { detailedLevel = false })
+                if ok and type(profile) == "table" and profile.resolved == true then
+                    itemName = SafeString(profile.name) or itemName
+                    itemLink = SafeString(profile.link) or itemLink
+                end
             end
         end
         AppendEntry({
@@ -2161,7 +2183,8 @@ local function BindLedgerRow(row, entry)
     row.char:SetText(tostring(entry.char or ""))
     local sourceText = entry.other or entry.src or ns.Ledger.KindLabel(entry.kind)
     if entry.sub then
-        sourceText = tostring(sourceText) .. " · " .. tostring(entry.sub)
+        sourceText = tostring(sourceText) .. " · "
+            .. tostring(ns.Ledger.SubLabel(entry.sub) or entry.sub)
     end
     row.source:SetText(tostring(sourceText or ""))
 end
@@ -2604,7 +2627,8 @@ WarbandMateAPI:DefineModule({
     title = ns.T("Ledger", "收支账本"),
     description = ns.T("Records gold and item transactions from the auction house, vendors, mail, trades and rewards.",
         "记录拍卖行、商人、邮件、交易与各类奖励的金币和物品往来。"),
-    category = "character",
+    category = "items",
+    group = "economy",
     order = 55,
     keywords = {
         "ledger", "journal", "gold", "transaction", "auction", "vendor", "mail", "trade",
@@ -2803,7 +2827,7 @@ WarbandMateAPI:DefineModule({
     views = {
         {
             id = "ledger.summary",
-            title = ns.T("Summary", "总览"),
+            title = ns.T("Overview", "流水总览"),
             keywords = { "ledger", "summary", "overview", "收支", "账本", "总览", "汇总" },
             create = function(panel, ctx)
                 CreateSummaryView(panel)
@@ -2830,7 +2854,7 @@ WarbandMateAPI:DefineModule({
         },
         {
             id = "ledger.vendors",
-            title = ns.T("Vendors", "商人"),
+            title = ns.T("Vendor History", "商人往来"),
             keywords = { "ledger", "vendor", "merchant", "repair", "商人", "账本", "修理" },
             create = function(panel, ctx)
                 refreshVendorsView = CreateVendorsView(panel)

@@ -305,9 +305,7 @@ local function EnsurePanel(module)
             canMove = function()
                 return PanelOption("allowMove", true) and true or false
             end,
-            getModifier = function()
-                return PanelOption("moveModifier", "shift")
-            end,
+            modifier = "shift",
             onDragStop = function(panel)
                 local target = panelState.module or module
                 SaveFramePosition(panel, target)
@@ -691,7 +689,9 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
         category = "interface",
         group = "units",
         order = 80,
-        keywords = { "stats", "panel", "hud", "attributes", "属性", "面板", "力量", "敏捷", "智力", "耐力", "护甲", "爆击", "急速", "精通", "全能", "移速", "item level", "物品等级" },
+        keywords = { "stats", "panel", "hud", "attributes",
+            "属性", "面板", "力量", "敏捷", "智力", "耐力", "护甲", "爆击", "急速", "精通", "全能", "移速",
+            "item level", "物品等级" },
         features = {
             {
                 id = FEATURE_ID,
@@ -699,6 +699,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                 description = ns.T("Enable the compact floating stats panel; choose which groups to show and configure dragging below.",
                     "启用紧凑悬浮属性面板；可在下方选择展示分组并配置拖动方式。"),
                 default = false,
+                panel = true,
                 order = 10,
                 group = ns.T("Display", "显示"),
                 keywords = { "stats", "panel", "hud", "属性", "面板", "物品等级", "强化属性" },
@@ -732,21 +733,10 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                         key = "allowMove",
                         type = "boolean",
                         default = true,
-                        name = ns.T("Allow moving", "允许移动"),
-                        description = ns.T("Enable dragging the panel; hold the selected modifier key while dragging.",
-                            "开启后可拖动面板调整位置；拖动时需按住所选修饰键。"),
-                    },
-                    {
-                        key = "moveModifier",
-                        type = "select",
-                        default = "shift",
-                        name = ns.T("Move modifier", "移动修饰键"),
-                        description = ns.T("Modifier key to hold while dragging the panel.", "拖动面板时需要按住的修饰键。"),
-                        choices = {
-                            { value = "shift", label = "Shift" },
-                            { value = "ctrl", label = "Ctrl" },
-                            { value = "alt", label = "Alt" },
-                        },
+                        name = ns.T("Shift-drag to move", "按住 Shift 拖动移动"),
+                        description = ns.T("Hold Shift while dragging the panel to reposition it; uncheck to disable dragging.",
+                            "按住 Shift 拖动面板可调整位置；取消勾选后无法拖动。"),
+                        keywords = { "shift", "move", "drag", "position", "移动", "拖动", "位置" },
                     },
                     {
                         key = "panelWidth",
@@ -793,6 +783,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                     },
                     {
                         key = "rowSpacing",
+                        hidden = true,
                         type = "slider",
                         default = ROW_PITCH,
                         min = 10,
@@ -807,6 +798,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                     },
                     {
                         key = "groupSpacing",
+                        hidden = true,
                         type = "slider",
                         default = GROUP_GAP,
                         min = 0,
@@ -822,6 +814,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                     },
                     {
                         key = "horizontalPadding",
+                        hidden = true,
                         type = "slider",
                         default = PAD_X,
                         min = 4,
@@ -837,6 +830,7 @@ if WarbandMateAPI and WarbandMateAPI.DefineModule then
                     },
                     {
                         key = "verticalPadding",
+                        hidden = true,
                         type = "slider",
                         default = TOP_PAD,
                         min = 2,

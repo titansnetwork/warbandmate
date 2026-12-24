@@ -73,6 +73,64 @@ local function GetPricesService()
     return nil
 end
 
+local function GetProfessionsService()
+    local api = _G.WarbandMateAPI
+    if api and type(api.GetService) == "function" then
+        local ok, service = pcall(api.GetService, api, "professions")
+        if ok and service then
+            return service
+        end
+    end
+    return nil
+end
+
+local function GetItemDisplayName(itemID)
+    itemID = tonumber(itemID)
+    if not itemID or itemID <= 0 then
+        return nil
+    end
+    local UI = GetUI()
+    local Data = UI and UI.Data
+    if Data and type(Data.ItemProfile) == "function" then
+        local ok, profile = pcall(Data.ItemProfile, itemID, { detailedLevel = false })
+        if ok and type(profile) == "table" and profile.resolved == true
+            and type(profile.name) == "string" and profile.name ~= ""
+        then
+            return profile.name
+        end
+    end
+    return nil
+end
+
+local function RecipeReagentSummary(recipe)
+    local service = GetProfessionsService()
+    if not service or type(service.GetRecipeReagents) ~= "function" then
+        return nil
+    end
+    local ok, reagents = pcall(service.GetRecipeReagents, service, recipe)
+    if not ok or type(reagents) ~= "table" or #reagents == 0 then
+        return nil
+    end
+    local parts = {}
+    local limit = 5
+    local shown = math.min(#reagents, limit)
+    for index = 1, shown do
+        local reagent = reagents[index]
+        if type(reagent) == "table" then
+            parts[#parts + 1] = string.format("%s ×%d",
+                tostring(reagent.name or ("#" .. tostring(reagent.itemID or "?"))),
+                math.floor(tonumber(reagent.quantity) or 1))
+        end
+    end
+    if #reagents > limit then
+        parts[#parts + 1] = string.format("+%d", #reagents - limit)
+    end
+    if #parts == 0 then
+        return nil
+    end
+    return table.concat(parts, ", ")
+end
+
 local function Notify(text)
     local api = _G.WarbandMateAPI
     if api and type(api.Print) == "function" then
@@ -83,17 +141,14 @@ local function Notify(text)
 end
 
 local function FormatMoney(copper)
-    copper = math.floor(tonumber(copper) or 0)
-    if type(GetMoneyString) == "function" then
-        local ok, text = pcall(GetMoneyString, copper)
+    local hostUI = GetUI()
+    if hostUI and type(hostUI.FormatMoney) == "function" then
+        local ok, text = pcall(hostUI.FormatMoney, hostUI, copper)
         if ok and type(text) == "string" and text ~= "" then
             return text
         end
     end
-    local gold = math.floor(copper / 10000)
-    local silver = math.floor((copper % 10000) / 100)
-    local rest = copper % 100
-    return string.format("%dG %dS %dC", gold, silver, rest)
+    return tostring(math.floor(tonumber(copper) or 0))
 end
 
 local function ParsePositiveInt(text)
@@ -164,6 +219,78 @@ local function ClassColor(classFile)
     return nil
 end
 
+local function ExpansionName(id)
+    local L = GetL()
+    local numeric = tonumber(id)
+    local fallback = string.format(
+        L.WM_INV_EXPANSION_FALLBACK or "Expansion #%d", numeric or 0)
+    local UI = GetUI()
+    local Data = UI and UI.Data
+    if Data and type(Data.ExpansionName) == "function" then
+        local ok, text = pcall(Data.ExpansionName, numeric, fallback)
+        if ok and type(text) == "string" and text ~= "" then
+            return text
+        end
+    end
+    return fallback
+end
+
+local REALM_COLOR_KEYS = { "accent", "good", "warn", "info" }
+
+local function SearchRowColor(UI, row, colorByCharacter, colorByRealm, baseColor)
+    if type(row) ~= "table" or row.kind == "recipe" then
+        return baseColor
+    end
+    local chars = type(row.chars) == "table" and row.chars or nil
+    if not chars or #chars == 0 then
+        return baseColor
+    end
+    if colorByCharacter then
+        local first = chars[1]
+        local key = first.key or first.name
+        local single = key ~= nil
+        if single then
+            for index = 2, #chars do
+                local other = chars[index]
+                if (other.key or other.name) ~= key then
+                    single = false
+                    break
+                end
+            end
+        end
+        if single then
+            local color = ClassColor(first.classFile)
+            if color then
+                return color
+            end
+        end
+    end
+    if colorByRealm then
+        local realm = chars[1].realm
+        if type(realm) == "string" and realm ~= "" then
+            local single = true
+            for index = 2, #chars do
+                if chars[index].realm ~= realm then
+                    single = false
+                    break
+                end
+            end
+            if single then
+                local hash = 0
+                for index = 1, #realm do
+                    hash = (hash * 31 + realm:byte(index)) % 1000003
+                end
+                local key = REALM_COLOR_KEYS[(hash % #REALM_COLOR_KEYS) + 1]
+                local color = UI and UI:GetColor(key) or nil
+                if color then
+                    return color
+                end
+            end
+        end
+    end
+    return baseColor
+end
+
 local function BreakdownText(L, entry)
     if type(entry) ~= "table" then
         return ""
@@ -177,6 +304,21 @@ local function BreakdownText(L, entry)
         end
     end
     return table.concat(parts, ", ")
+end
+
+local function CurrencyIconMarkup(UI, entry, size)
+    if not UI or type(UI.IconMarkup) ~= "function" or type(entry) ~= "table" then
+        return ""
+    end
+    local icon = entry.icon or entry.iconFileID
+    if icon == nil then
+        return ""
+    end
+    local ok, markup = pcall(UI.IconMarkup, UI, icon, size or 16)
+    if ok and type(markup) == "string" then
+        return markup
+    end
+    return ""
 end
 
 local function CreateLineDetail(UI, parent, opts)
@@ -251,11 +393,28 @@ function Views.Search(panel, ctx)
     panel.searchText = panel.searchText or ""
     panel.category = panel.category or "all"
     panel.sort = panel.sort or "count"
+    panel.location = panel.location or "all"
+    panel.minQuality = tonumber(panel.minQuality) or 0
+    panel.equipLoc = panel.equipLoc or ""
+    panel.minItemLevel = panel.minItemLevel or ""
+    panel.maxItemLevel = panel.maxItemLevel or ""
+    panel.includeRecipes = panel.includeRecipes == true
+    panel.expansionFilter = tonumber(panel.expansionFilter)
+    if panel.expansionFilter == nil then
+        panel.expansionFilter = -1
+    end
+    panel.colorByCharacter = panel.colorByCharacter == true
+    panel.colorByRealm = panel.colorByRealm == true
     panel.selectedItemID = panel.selectedItemID
+    panel.selectedKey = panel.selectedKey
 
     local selected = nil
     local searchBox, categoryDropdown, sortDropdown
+    local locationDropdown, qualityDropdown, slotDropdown, resetButton
+    local minLevelInput, maxLevelInput, includeRecipesCheckbox
+    local expansionDropdown, colorByCharacterCheckbox, colorByRealmCheckbox
     local statsLabel, listView, detail, addButton, statusLabel
+    local expansionLabels = {}
 
     local left = UI:CreatePanel(panel, {
         variant = "transparent",
@@ -290,7 +449,7 @@ function Views.Search(panel, ctx)
     end
 
     searchBox = UI:CreateSearchBox(left, {
-        width = 356,
+        width = 216,
         height = 24,
         x = 0,
         y = 0,
@@ -332,6 +491,46 @@ function Views.Search(panel, ctx)
     })
     left.scanButton = scanButton
     panel.scanButton = scanButton
+
+    local actionChoices = {
+        { value = "tobank", text = L.WM_INV_ACTION_TO_BANK or L.WM_INV_TRANSFER_TO_BANK },
+        { value = "frombank", text = L.WM_INV_ACTION_FROM_BANK or L.WM_INV_TRANSFER_FROM_BANK },
+        { value = "towarband", text = L.WM_INV_ACTION_TO_WARBAND or L.WM_INV_TRANSFER_TO_WARBAND },
+        { value = "fromwarband", text = L.WM_INV_ACTION_FROM_WARBAND or L.WM_INV_TRANSFER_FROM_WARBAND },
+        { value = "toguild", text = L.WM_INV_ACTION_TO_GUILD or L.WM_INV_TRANSFER_TO_GUILD },
+        { value = "fromguild", text = L.WM_INV_ACTION_FROM_GUILD or L.WM_INV_TRANSFER_FROM_GUILD },
+        { value = "sortbags", text = L.WM_INV_ACTION_SORT_BAGS or L.WM_INV_SORT_BAGS },
+        { value = "sortbank", text = L.WM_INV_ACTION_SORT_BANK or L.WM_INV_SORT_BANK },
+        { value = "sortwarband", text = L.WM_INV_ACTION_SORT_WARBAND or L.WM_INV_SORT_WARBAND },
+    }
+    local actionDropdown
+    actionDropdown = UI:CreateDropdown(left, {
+        width = 132,
+        height = 24,
+        x = 224,
+        y = 0,
+        items = actionChoices,
+        onChange = function(value)
+            local actions = ns.InventoryActions
+            if actions then
+                if value == "sortbags" then
+                    actions.Sort("bags")
+                elseif value == "sortbank" then
+                    actions.Sort("bank")
+                elseif value == "sortwarband" then
+                    actions.Sort("warband")
+                elseif actions.Transfer then
+                    actions.Transfer(value)
+                end
+            end
+            if actionDropdown then
+                actionDropdown:SetValue("__menu__", L.WM_INV_ACTION_MENU or L.WM_INV_SETTINGS_TRANSFER or "")
+            end
+        end,
+    })
+    actionDropdown:SetValue("__menu__", L.WM_INV_ACTION_MENU or L.WM_INV_SETTINGS_TRANSFER or "")
+    left.actionDropdown = actionDropdown
+    panel.actionDropdown = actionDropdown
 
     local function CategoryItems()
         local service = GetService()
@@ -398,7 +597,7 @@ function Views.Search(panel, ctx)
         kind = "muted",
         text = "",
         x = 322,
-        y = -36,
+        y = -38,
         width = 146,
         align = "right",
         wrap = false,
@@ -406,10 +605,296 @@ function Views.Search(panel, ctx)
     left.statsLabel = statsLabel
     panel.searchStats = statsLabel
 
+    local locationOrder = { "all" }
+    for _, kind in ipairs(CONTAINER_ORDER) do
+        locationOrder[#locationOrder + 1] = kind
+    end
+    local locationLabels = {
+        all = L.WM_INV_FILTER_ANY or L.WM_INV_CATEGORY_ALL or "Any",
+    }
+    local locationItems = {}
+    for _, kind in ipairs(locationOrder) do
+        local label = kind == "all"
+            and (L.WM_INV_FILTER_ANY or L.WM_INV_CATEGORY_ALL or "Any")
+            or tostring(L[CONTAINER_LABELS[kind]] or kind)
+        locationLabels[kind] = label
+        locationItems[#locationItems + 1] = { value = kind, text = label }
+    end
+    locationDropdown = UI:CreateDropdown(left, {
+        width = 118,
+        height = 24,
+        x = 0,
+        y = -64,
+        items = locationItems,
+        onChange = function(value)
+            panel.location = value or "all"
+            ApplyFilter()
+        end,
+    })
+    locationDropdown:SetValue(panel.location, locationLabels[panel.location] or locationLabels.all)
+    left.locationDropdown = locationDropdown
+    panel.locationDropdown = locationDropdown
+
+    local qualityChoices = {
+        { value = 0, label = L.WM_INV_FILTER_ANY or L.WM_INV_CATEGORY_ALL or "Any" },
+        { value = 2, label = L.WM_INV_QUALITY_2 or "Uncommon" },
+        { value = 3, label = L.WM_INV_QUALITY_3 or "Rare" },
+        { value = 4, label = L.WM_INV_QUALITY_4 or "Epic" },
+        { value = 5, label = L.WM_INV_QUALITY_5 or "Legendary" },
+        { value = 7, label = L.WM_INV_QUALITY_7 or "Heirloom" },
+    }
+    local qualityLabels = {}
+    local qualityItems = {}
+    for _, choice in ipairs(qualityChoices) do
+        local text = choice.value == 0 and choice.label
+            or string.format(L.WM_INV_FILTER_QUALITY_AT_LEAST or "Quality ≥ %s", choice.label)
+        qualityLabels[choice.value] = text
+        qualityItems[#qualityItems + 1] = { value = choice.value, text = text }
+    end
+    qualityDropdown = UI:CreateDropdown(left, {
+        width = 106,
+        height = 24,
+        x = 124,
+        y = -64,
+        items = qualityItems,
+        onChange = function(value)
+            panel.minQuality = tonumber(value) or 0
+            ApplyFilter()
+        end,
+    })
+    qualityDropdown:SetValue(panel.minQuality, qualityLabels[panel.minQuality] or qualityLabels[0])
+    left.qualityDropdown = qualityDropdown
+    panel.qualityDropdown = qualityDropdown
+
+    local slotOrder = {
+        "", "HEAD", "SHOULDER", "CHEST", "WAIST", "LEGS", "FEET", "WRIST", "HANDS",
+        "NECK", "BACK", "FINGER", "TRINKET", "MAINHAND", "OFFHAND", "HOLDABLE", "RANGED",
+        "TABARD", "SHIRT",
+    }
+    local slotLabels = {
+        [""] = L.WM_INV_FILTER_ANY or L.WM_INV_CATEGORY_ALL or "Any",
+        HEAD = L.WM_INV_SLOT_HEAD or "Head",
+        SHOULDER = L.WM_INV_SLOT_SHOULDER or "Shoulder",
+        CHEST = L.WM_INV_SLOT_CHEST or "Chest",
+        WAIST = L.WM_INV_SLOT_WAIST or "Waist",
+        LEGS = L.WM_INV_SLOT_LEGS or "Legs",
+        FEET = L.WM_INV_SLOT_FEET or "Feet",
+        WRIST = L.WM_INV_SLOT_WRIST or "Wrist",
+        HANDS = L.WM_INV_SLOT_HANDS or "Hands",
+        NECK = L.WM_INV_SLOT_NECK or "Neck",
+        BACK = L.WM_INV_SLOT_BACK or "Back",
+        FINGER = L.WM_INV_SLOT_FINGER or "Finger",
+        TRINKET = L.WM_INV_SLOT_TRINKET or "Trinket",
+        MAINHAND = L.WM_INV_SLOT_MAINHAND or "Main hand",
+        OFFHAND = L.WM_INV_SLOT_OFFHAND or "Off hand",
+        HOLDABLE = L.WM_INV_SLOT_HOLDABLE or "Held in off-hand",
+        RANGED = L.WM_INV_SLOT_RANGED or "Ranged",
+        TABARD = L.WM_INV_SLOT_TABARD or "Tabard",
+        SHIRT = L.WM_INV_SLOT_SHIRT or "Shirt",
+    }
+    local slotItems = {}
+    for _, key in ipairs(slotOrder) do
+        slotItems[#slotItems + 1] = { value = key, text = slotLabels[key] or key }
+    end
+    slotDropdown = UI:CreateDropdown(left, {
+        width = 122,
+        height = 24,
+        x = 236,
+        y = -64,
+        items = slotItems,
+        onChange = function(value)
+            panel.equipLoc = type(value) == "string" and value or ""
+            ApplyFilter()
+        end,
+    })
+    slotDropdown:SetValue(panel.equipLoc, slotLabels[panel.equipLoc] or slotLabels[""])
+    left.slotDropdown = slotDropdown
+    panel.slotDropdown = slotDropdown
+
+    minLevelInput = UI:CreateInput(left, {
+        width = 130,
+        height = 24,
+        x = 0,
+        y = -96,
+        placeholder = L.WM_INV_FILTER_LEVEL_MIN or "Min item level",
+        maxLetters = 4,
+        value = panel.minItemLevel,
+        onChange = function(text)
+            panel.minItemLevel = text or ""
+            ApplyFilter()
+        end,
+    })
+    left.minLevelInput = minLevelInput
+    panel.minLevelInput = minLevelInput
+
+    maxLevelInput = UI:CreateInput(left, {
+        width = 130,
+        height = 24,
+        x = 136,
+        y = -96,
+        placeholder = L.WM_INV_FILTER_LEVEL_MAX or "Max item level",
+        maxLetters = 4,
+        value = panel.maxItemLevel,
+        onChange = function(text)
+            panel.maxItemLevel = text or ""
+            ApplyFilter()
+        end,
+    })
+    left.maxLevelInput = maxLevelInput
+    panel.maxLevelInput = maxLevelInput
+
+    includeRecipesCheckbox = UI:CreateCheckbox(left, {
+        size = 18,
+        x = 274,
+        y = -99,
+        text = L.WM_INV_FILTER_RECIPES or "Include recipes",
+        labelWidth = 120,
+        checked = panel.includeRecipes == true,
+        onChange = function(checked)
+            panel.includeRecipes = checked and true or false
+            ApplyFilter()
+        end,
+        tooltip = {
+            title = L.WM_INV_FILTER_RECIPES or "Include recipes",
+            description = L.WM_INV_FILTER_RECIPES_DESC
+                or "Also list recipes learned by your warband when searching.",
+            width = 260,
+        },
+    })
+    left.includeRecipesCheckbox = includeRecipesCheckbox
+    panel.includeRecipesCheckbox = includeRecipesCheckbox
+
+    local expansionItems = {
+        { value = -1, text = L.WM_INV_FILTER_ANY or L.WM_INV_CATEGORY_ALL or "Any" },
+    }
+    expansionLabels[-1] = expansionItems[1].text
+    for expansionID = 0, 12 do
+        local label = ExpansionName(expansionID)
+        expansionLabels[expansionID] = label
+        expansionItems[#expansionItems + 1] = {
+            value = expansionID,
+            text = label,
+        }
+    end
+    expansionDropdown = UI:CreateDropdown(left, {
+        width = 156,
+        height = 24,
+        x = 0,
+        y = -128,
+        items = expansionItems,
+        onChange = function(value)
+            panel.expansionFilter = tonumber(value) or -1
+            ApplyFilter()
+        end,
+    })
+    expansionDropdown:SetValue(panel.expansionFilter,
+        expansionLabels[panel.expansionFilter] or expansionLabels[-1])
+    left.expansionDropdown = expansionDropdown
+    panel.expansionDropdown = expansionDropdown
+
+    colorByCharacterCheckbox = UI:CreateCheckbox(left, {
+        size = 18,
+        x = 166,
+        y = -131,
+        text = L.WM_INV_FILTER_COLOR_CHARACTER or "Character colors",
+        labelWidth = 126,
+        checked = panel.colorByCharacter == true,
+        onChange = function(checked)
+            panel.colorByCharacter = checked and true or false
+            ApplyFilter()
+        end,
+        tooltip = {
+            title = L.WM_INV_FILTER_COLOR_CHARACTER or "Character colors",
+            description = L.WM_INV_FILTER_COLOR_CHARACTER_DESC
+                or "Color an item result by its holder's class when only one character holds it.",
+            width = 280,
+        },
+    })
+    left.colorByCharacterCheckbox = colorByCharacterCheckbox
+    panel.colorByCharacterCheckbox = colorByCharacterCheckbox
+
+    colorByRealmCheckbox = UI:CreateCheckbox(left, {
+        size = 18,
+        x = 300,
+        y = -131,
+        text = L.WM_INV_FILTER_COLOR_REALM or "Realm colors",
+        labelWidth = 116,
+        checked = panel.colorByRealm == true,
+        onChange = function(checked)
+            panel.colorByRealm = checked and true or false
+            ApplyFilter()
+        end,
+        tooltip = {
+            title = L.WM_INV_FILTER_COLOR_REALM or "Realm colors",
+            description = L.WM_INV_FILTER_COLOR_REALM_DESC
+                or "Color an item result by a stable realm color when all holders are on one realm.",
+            width = 280,
+        },
+    })
+    left.colorByRealmCheckbox = colorByRealmCheckbox
+    panel.colorByRealmCheckbox = colorByRealmCheckbox
+
+    resetButton = UI:CreateButton(left, {
+        text = L.WM_INV_FILTER_RESET or L.SHOP_CLEAR or "Reset",
+        width = 70,
+        height = 24,
+        x = 366,
+        y = -64,
+        onClick = function()
+            panel.location = "all"
+            panel.minQuality = 0
+            panel.equipLoc = ""
+            panel.minItemLevel = ""
+            panel.maxItemLevel = ""
+            panel.includeRecipes = false
+            panel.expansionFilter = -1
+            panel.colorByCharacter = false
+            panel.colorByRealm = false
+            panel.category = "all"
+            panel.searchText = ""
+            if searchBox and searchBox.SetText then
+                searchBox:SetText("")
+            end
+            if categoryDropdown then
+                categoryDropdown:SetValue("all", L.WM_INV_CATEGORY_ALL or "All")
+            end
+            if locationDropdown then
+                locationDropdown:SetValue("all", locationLabels.all)
+            end
+            if qualityDropdown then
+                qualityDropdown:SetValue(0, qualityLabels[0])
+            end
+            if slotDropdown then
+                slotDropdown:SetValue("", slotLabels[""])
+            end
+            if minLevelInput then
+                minLevelInput:SetText("")
+            end
+            if maxLevelInput then
+                maxLevelInput:SetText("")
+            end
+            if includeRecipesCheckbox then
+                includeRecipesCheckbox:SetChecked(false)
+            end
+            if expansionDropdown then
+                expansionDropdown:SetValue(-1, expansionLabels[-1])
+            end
+            if colorByCharacterCheckbox then
+                colorByCharacterCheckbox:SetChecked(false)
+            end
+            if colorByRealmCheckbox then
+                colorByRealmCheckbox:SetChecked(false)
+            end
+            ApplyFilter()
+        end,
+    })
+    left.resetFiltersButton = resetButton
+    panel.resetFiltersButton = resetButton
+
     local listHolder = UI:CreatePanel(left, {
         variant = "transparent",
         anchor = {
-            { "TOPLEFT", left, "TOPLEFT", 0, -64 },
+            { "TOPLEFT", left, "TOPLEFT", 0, -162 },
             { "BOTTOMRIGHT", left, "BOTTOMRIGHT", 0, 0 },
         },
     })
@@ -417,7 +902,8 @@ function Views.Search(panel, ctx)
 
     local function SelectEntry(entry, index)
         selected = entry
-        panel.selectedItemID = entry and entry.itemID or nil
+        panel.selectedKey = entry and entry.key or nil
+        panel.selectedItemID = entry and entry.kind ~= "recipe" and entry.itemID or nil
         if entry and index and listView then
             listView:Select(index)
         end
@@ -494,18 +980,35 @@ function Views.Search(panel, ctx)
             end
             if entry then
                 row.entry = entry
-                row.itemButton:SetItem({
-                    id = entry.itemID,
-                    name = entry.name,
-                    icon = entry.icon,
-                    quality = entry.quality,
-                    count = entry.total,
-                })
-                row.nameText:SetText(tostring(entry.name or ("#" .. tostring(entry.itemID or ""))))
-                UI:SetTextColor(row.nameText, GetQualityColor(UI, entry, entry.quality))
-                row.countText:SetText(BigNumber(entry.total or 0))
-                local kinds = BreakdownText(L, entry)
-                row.locText:SetText(kinds ~= "" and kinds or (L.NO_LOCATIONS or "None"))
+                if entry.kind == "recipe" then
+                    row.itemButton:SetItem({
+                        id = (tonumber(entry.itemID) and tonumber(entry.itemID) > 0) and entry.itemID or 0,
+                        name = entry.name,
+                        icon = entry.icon,
+                        quality = entry.quality,
+                        count = entry.learned,
+                    })
+                    row.nameText:SetText(tostring(entry.name or ("#" .. tostring(entry.recipeID or ""))))
+                    UI:SetTextColor(row.nameText, "accent")
+                    row.countText:SetText(tostring(tonumber(entry.learned) or #(entry.chars or {}) or 0))
+                    row.locText:SetText(tostring(entry.profession
+                        or L.WM_INV_SEARCH_RECIPE_META or "Recipe"))
+                else
+                    row.itemButton:SetItem({
+                        id = entry.itemID,
+                        name = entry.name,
+                        icon = entry.icon,
+                        quality = entry.quality,
+                        count = entry.total,
+                    })
+                    row.nameText:SetText(tostring(entry.name or ("#" .. tostring(entry.itemID or ""))))
+                    local baseColor = GetQualityColor(UI, entry, entry.quality)
+                    UI:SetTextColor(row.nameText, SearchRowColor(UI, entry,
+                        panel.colorByCharacter == true, panel.colorByRealm == true, baseColor))
+                    row.countText:SetText(BigNumber(entry.total or 0))
+                    local kinds = BreakdownText(L, entry)
+                    row.locText:SetText(kinds ~= "" and kinds or (L.NO_LOCATIONS or "None"))
+                end
             else
                 row.entry = nil
             end
@@ -546,7 +1049,7 @@ function Views.Search(panel, ctx)
             if not service or not selected then
                 return
             end
-            local ok, target = service:AddShoppingItem(selected.itemID, 1)
+            local ok, target = service:AdjustShoppingTarget(selected.itemID, 1)
             if ok then
                 local name = selected.name or ("#" .. tostring(selected.itemID))
                 local message = string.format(L.WM_INV_SHOP_ADDED or "%s",
@@ -577,10 +1080,74 @@ function Views.Search(panel, ctx)
 
     local function ShowDetail(row)
         if not row then
+            if addButton and type(addButton.SetEnabled) == "function" then
+                addButton:SetEnabled(true)
+            end
             detail:SetLines({
                 { text = L.WM_INV_SEARCH_SELECT or L.SELECT_ITEM_HINT, color = "muted" },
             })
             return
+        end
+        if row.kind == "recipe" then
+            if addButton and type(addButton.SetEnabled) == "function" then
+                addButton:SetEnabled(false)
+            end
+            local lines = {
+                {
+                    text = tostring(row.name or ("#" .. tostring(row.recipeID or ""))),
+                    color = "accent",
+                },
+            }
+            if row.recipeID then
+                lines[#lines + 1] = {
+                    text = string.format(L.WM_INV_SEARCH_RECIPE_ID or "Recipe ID: %d",
+                        tonumber(row.recipeID) or 0),
+                }
+            end
+            lines[#lines + 1] = {
+                text = string.format(L.WM_INV_SEARCH_RECIPE_PROFESSION or "Profession: %s",
+                    tostring(row.profession or "?")),
+                color = "section",
+            }
+            if row.itemID then
+                local outputName = GetItemDisplayName(row.itemID)
+                lines[#lines + 1] = {
+                    text = string.format(L.WM_INV_SEARCH_RECIPE_OUTPUT or "Output item: %s",
+                        outputName or ("#" .. tostring(row.itemID))),
+                }
+            end
+            local names = {}
+            for _, char in ipairs(row.chars or {}) do
+                if type(char) == "table" then
+                    local name = tostring(char.charName or char.name or char.charKey or "?")
+                    if char.charRealm and char.charRealm ~= "" then
+                        name = name .. "-" .. char.charRealm
+                    end
+                    names[#names + 1] = name
+                    if #names >= 6 then
+                        break
+                    end
+                end
+            end
+            lines[#lines + 1] = {
+                text = string.format(L.WM_INV_SEARCH_RECIPE_LEARNED or "Learned by: %s",
+                    #names > 0 and table.concat(names, ", ")
+                    or (L.WM_INV_SEARCH_RECIPE_EMPTY or "None")),
+                color = #names > 0 and "text" or "muted",
+            }
+            local reagentText = RecipeReagentSummary(row)
+            if reagentText then
+                lines[#lines + 1] = {
+                    text = string.format(L.WM_INV_SEARCH_RECIPE_REAGENTS or "Reagents: %s",
+                        reagentText),
+                    color = "muted",
+                }
+            end
+            detail:SetLines(lines)
+            return
+        end
+        if addButton and type(addButton.SetEnabled) == "function" then
+            addButton:SetEnabled(true)
         end
         local quality = tonumber(row.quality) or 1
         local lines = {}
@@ -608,6 +1175,12 @@ function Views.Search(panel, ctx)
                 service and service.GetQualityLabel and service:GetQualityLabel(row.quality)
                 or tostring(row.quality or 0)),
         }
+        if tonumber(row.expansionID) ~= nil then
+            lines[#lines + 1] = {
+                text = string.format(L.WM_INV_DETAIL_EXPANSION or "Expansion: %s",
+                    ExpansionName(row.expansionID)),
+            }
+        end
         if tonumber(row.itemLevel) and tonumber(row.itemLevel) > 0 then
             lines[#lines + 1] = {
                 text = string.format(L.WM_INV_DETAIL_ILVL, tonumber(row.itemLevel)),
@@ -684,6 +1257,12 @@ function Views.Search(panel, ctx)
                 search = panel.searchText or "",
                 category = panel.category or "all",
                 sort = panel.sort or "count",
+                location = panel.location or "all",
+                minQuality = tonumber(panel.minQuality) or 0,
+                equipLoc = panel.equipLoc or "",
+                minItemLevel = tonumber(panel.minItemLevel),
+                maxItemLevel = tonumber(panel.maxItemLevel),
+                expansionID = tonumber(panel.expansionFilter),
             })
             if ok and type(result) == "table" then
                 entries = result
@@ -692,6 +1271,20 @@ function Views.Search(panel, ctx)
             local ok, result = pcall(service.Search, service, panel.searchText or "")
             if ok and type(result) == "table" then
                 entries = result
+            end
+        end
+        local searchText = type(panel.searchText) == "string" and panel.searchText or ""
+        local trimmedSearch = (searchText:gsub("^%s+", ""):gsub("%s+$", ""))
+        if panel.includeRecipes and trimmedSearch ~= "" then
+            local professions = GetProfessionsService()
+            if professions and type(professions.SearchRecipes) == "function" then
+                local okRecipes, recipes = pcall(professions.SearchRecipes, professions,
+                    trimmedSearch, { limit = 60 })
+                if okRecipes and type(recipes) == "table" then
+                    for _, recipe in ipairs(recipes) do
+                        entries[#entries + 1] = recipe
+                    end
+                end
             end
         end
         panel.searchResults = entries
@@ -706,9 +1299,17 @@ function Views.Search(panel, ctx)
         statsLabel:SetText(string.format(L.SEARCH_STATS or "%d / %d", totalTypes, #entries))
 
         local foundIndex
-        if panel.selectedItemID then
+        if panel.selectedKey then
             for index, entry in ipairs(entries) do
-                if entry.itemID == panel.selectedItemID then
+                if entry.key == panel.selectedKey then
+                    foundIndex = index
+                    break
+                end
+            end
+        end
+        if not foundIndex and panel.selectedItemID then
+            for index, entry in ipairs(entries) do
+                if entry.kind ~= "recipe" and entry.itemID == panel.selectedItemID then
                     foundIndex = index
                     break
                 end
@@ -716,15 +1317,19 @@ function Views.Search(panel, ctx)
         end
         if foundIndex then
             selected = entries[foundIndex]
+            panel.selectedKey = selected.key
+            panel.selectedItemID = selected.kind ~= "recipe" and selected.itemID or nil
             listView:Select(foundIndex)
             ShowDetail(selected)
         elseif #entries > 0 then
             selected = entries[1]
-            panel.selectedItemID = selected.itemID
+            panel.selectedKey = selected.key
+            panel.selectedItemID = selected.kind ~= "recipe" and selected.itemID or nil
             listView:Select(1)
             ShowDetail(selected)
         else
             selected = nil
+            panel.selectedKey = nil
             panel.selectedItemID = nil
             ShowDetail(nil)
         end
@@ -835,32 +1440,39 @@ function Views.Currency(panel, ctx)
             })
             return
         end
+        local currencyName = tostring(summary.name or ("#" .. tostring(summary.currencyID or "")))
+        local iconMarkup = CurrencyIconMarkup(UI, summary, 16)
+        if iconMarkup ~= "" then
+            currencyName = iconMarkup .. " " .. currencyName
+        end
         local lines = {
-            { text = tostring(summary.name or ("#" .. tostring(summary.currencyID or ""))), color = "section" },
-            { text = string.format(L.WM_INV_DETAIL_ID, tonumber(summary.currencyID) or 0) },
+            { text = currencyName, color = "section" },
+            { text = string.format(L.WM_INV_DETAIL_CURRENCY_ID or L.WM_INV_DETAIL_ID,
+                tonumber(summary.currencyID) or 0) },
             { text = string.format(L.WM_INV_DETAIL_TOTAL, tonumber(summary.total) or 0), color = "good" },
         }
         if summary.accountWide then
             lines[#lines + 1] = {
                 text = L.WM_INV_DETAIL_ACCOUNT_WIDE or L.DETAIL_ACCOUNT_WIDE,
-                color = "accent",
+                color = "info",
             }
-        end
-        lines[#lines + 1] = { text = L.WM_INV_DETAIL_CHARS or L.DETAIL_LOCATIONS, color = "section" }
-        local chars = summary.chars or {}
-        if #chars == 0 then
-            lines[#lines + 1] = { text = L.WM_INV_DETAIL_NO_CHARS, color = "muted" }
         else
-            for _, char in ipairs(chars) do
-                local name = tostring(char.name or char.key or "?")
-                if char.realm and char.realm ~= "" then
-                    name = name .. "-" .. char.realm
+            lines[#lines + 1] = { text = L.WM_INV_DETAIL_CHARS or L.DETAIL_LOCATIONS, color = "section" }
+            local chars = summary.chars or {}
+            if #chars == 0 then
+                lines[#lines + 1] = { text = L.WM_INV_DETAIL_NO_CHARS, color = "muted" }
+            else
+                for _, char in ipairs(chars) do
+                    local name = tostring(char.name or char.key or "?")
+                    if char.realm and char.realm ~= "" then
+                        name = name .. "-" .. char.realm
+                    end
+                    lines[#lines + 1] = {
+                        text = string.format(L.WM_INV_DETAIL_CHAR_LINE_PLAIN,
+                            name, tonumber(char.quantity or char.count) or 0),
+                        color = ClassColor(char.classFile),
+                    }
                 end
-                lines[#lines + 1] = {
-                    text = string.format(L.WM_INV_DETAIL_CHAR_LINE_PLAIN,
-                        name, tonumber(char.quantity or char.count) or 0),
-                    color = ClassColor(char.classFile),
-                }
             end
         end
         detail:SetLines(lines)
@@ -904,20 +1516,29 @@ function Views.Currency(panel, ctx)
             SelectCurrency(entry, index)
         end,
         onBind = function(row, entry, index)
+            if not row.icon then
+                row.icon = UI:CreateIcon(row, {
+                    size = 16,
+                    point = "LEFT",
+                    relativePoint = "LEFT",
+                    x = 8,
+                    y = 0,
+                })
+            end
             if not row.nameText then
                 row.nameText = UI:CreateLabel(row, {
                     kind = "value",
                     point = "LEFT",
                     relativePoint = "LEFT",
-                    x = 8,
+                    x = 30,
                     y = 0,
-                    width = 270,
+                    width = 248,
                     wrap = false,
                 })
             end
             if not row.wideText then
                 row.wideText = UI:CreateLabel(row, {
-                    kind = "accent",
+                    kind = "info",
                     point = "LEFT",
                     relativePoint = "LEFT",
                     x = 286,
@@ -942,11 +1563,17 @@ function Views.Currency(panel, ctx)
             end
             if entry then
                 row.entry = entry
+                row.icon:SetIcon(entry.icon or entry.iconFileID)
                 row.nameText:SetText(tostring(entry.name or ("#" .. tostring(entry.currencyID or ""))))
-                row.wideText:SetText(entry.accountWide and L.DETAIL_ACCOUNT_WIDE or "")
+                row.wideText:SetText(entry.accountWide
+                    and (L.WM_INV_DETAIL_ACCOUNT_WIDE or L.DETAIL_ACCOUNT_WIDE) or "")
                 row.countText:SetText(BigNumber(entry.total or 0))
             else
                 row.entry = nil
+                row.icon:SetIcon(nil)
+                row.nameText:SetText("")
+                row.wideText:SetText("")
+                row.countText:SetText("")
             end
         end,
     })
@@ -1012,6 +1639,22 @@ function Views.Guild(panel, ctx)
     end
 
     panel.selectedGuildKey = panel.selectedGuildKey
+    panel.guildMinQuality = tonumber(panel.guildMinQuality) or 0
+    panel.guildSelectedTab = tonumber(panel.guildSelectedTab) or 0
+
+    local function FormatVisitTime(timestamp)
+        timestamp = tonumber(timestamp) or 0
+        if timestamp <= 0 then
+            return L.WM_INV_NEVER or "·"
+        end
+        if type(date) == "function" then
+            local ok, text = pcall(date, "%Y-%m-%d %H:%M", timestamp)
+            if ok and type(text) == "string" and text ~= "" then
+                return text
+            end
+        end
+        return tostring(math.floor(timestamp))
+    end
 
     local statsLabel, guildList, itemList, detailText
 
@@ -1074,10 +1717,114 @@ function Views.Guild(panel, ctx)
     right.guildDetailText = detailText
     panel.guildDetailText = detailText
 
+    local qualityChoices = {
+        { value = 0, label = L.WM_INV_FILTER_ANY or L.WM_INV_CATEGORY_ALL or "Any" },
+        { value = 2, label = L.WM_INV_QUALITY_2 or "Uncommon" },
+        { value = 3, label = L.WM_INV_QUALITY_3 or "Rare" },
+        { value = 4, label = L.WM_INV_QUALITY_4 or "Epic" },
+        { value = 5, label = L.WM_INV_QUALITY_5 or "Legendary" },
+        { value = 7, label = L.WM_INV_QUALITY_7 or "Heirloom" },
+    }
+    local qualityLabels = {}
+    local qualityItems = {}
+    for _, choice in ipairs(qualityChoices) do
+        local text = choice.value == 0 and choice.label
+            or string.format(L.WM_INV_FILTER_QUALITY_AT_LEAST or "Quality ≥ %s", choice.label)
+        qualityLabels[choice.value] = text
+        qualityItems[#qualityItems + 1] = { value = choice.value, text = text }
+    end
+    local qualityDropdown = UI:CreateDropdown(right, {
+        width = 160,
+        height = 24,
+        point = "TOPLEFT",
+        relativePoint = "TOPLEFT",
+        x = 16,
+        y = -76,
+        items = qualityItems,
+        onChange = function(value)
+            panel.guildMinQuality = tonumber(value) or 0
+            if panel.RefreshGuildItems then
+                panel.RefreshGuildItems()
+            end
+        end,
+    })
+    qualityDropdown:SetValue(panel.guildMinQuality,
+        qualityLabels[panel.guildMinQuality] or qualityLabels[0])
+    right.guildQualityDropdown = qualityDropdown
+    panel.guildQualityDropdown = qualityDropdown
+    if type(UI.AttachTooltip) == "function" then
+        pcall(UI.AttachTooltip, UI, qualityDropdown, {
+            title = L.WM_INV_FILTER_QUALITY or "Quality",
+            description = L.WM_INV_GUILD_QUALITY_FILTER
+                or "Filter guild bank items by quality.",
+            width = 260,
+        })
+    end
+
+    panel.guildTabItems = {
+        { value = 0, text = L.WM_INV_GUILD_TAB_ALL or "All tabs" },
+    }
+    local tabDropdown = UI:CreateDropdown(right, {
+        width = 200,
+        height = 24,
+        point = "TOPLEFT",
+        relativePoint = "TOPLEFT",
+        x = 184,
+        y = -76,
+        items = function()
+            return panel.guildTabItems or {}
+        end,
+        onChange = function(value)
+            panel.guildSelectedTab = tonumber(value) or 0
+            if panel.RefreshGuildItems then
+                panel.RefreshGuildItems()
+            end
+        end,
+    })
+    tabDropdown:SetValue(0, L.WM_INV_GUILD_TAB_ALL or "All tabs")
+    right.guildTabDropdown = tabDropdown
+    panel.guildTabDropdown = tabDropdown
+    if type(UI.AttachTooltip) == "function" then
+        pcall(UI.AttachTooltip, UI, tabDropdown, {
+            title = L.WM_INV_GUILD_TAB_FILTER_TITLE or "Guild bank tab",
+            description = L.WM_INV_GUILD_TAB_FILTER
+                or "Filter guild bank items by tab.",
+            width = 260,
+        })
+    end
+
+    local function UpdateGuildTabDropdown(selectedGuild)
+        local allLabel = L.WM_INV_GUILD_TAB_ALL or "All tabs"
+        local items = { { value = 0, text = allLabel } }
+        local labels = { [0] = allLabel }
+        local tabs = selectedGuild and type(selectedGuild.tabs) == "table"
+            and selectedGuild.tabs or {}
+        for position, tab in ipairs(tabs) do
+            if type(tab) == "table" then
+                local index = tonumber(tab.index) or position
+                local name = type(tab.name) == "string" and tab.name or ""
+                if name == "" then
+                    name = string.format(L.WM_INV_GUILD_TAB or "Tab %d", index)
+                end
+                items[#items + 1] = { value = index, text = name }
+                labels[index] = name
+            end
+        end
+        local active = tonumber(panel.guildSelectedTab) or 0
+        if not labels[active] then
+            active = 0
+            panel.guildSelectedTab = 0
+        end
+        panel.guildTabItems = items
+        if tabDropdown then
+            tabDropdown:SetValue(active, labels[active] or allLabel)
+        end
+    end
+
     local itemHolder = UI:CreatePanel(right, {
         variant = "transparent",
         anchor = {
-            { "TOPLEFT", right, "TOPLEFT", 16, -88 },
+            { "TOPLEFT", right, "TOPLEFT", 16, -112 },
             { "BOTTOMRIGHT", right, "BOTTOMRIGHT", -24, 16 },
         },
     })
@@ -1094,20 +1841,30 @@ function Views.Guild(panel, ctx)
             end
         end
         if not selectedGuild then
+            UpdateGuildTabDropdown(nil)
             detailText:SetText(L.WM_INV_GUILD_DETAIL_EMPTY or L.EMPTY_GUILD)
             itemList:SetData({})
             panel.guildItems = {}
             return
         end
+        UpdateGuildTabDropdown(selectedGuild)
         local label = tostring(selectedGuild.name or selectedGuild.key or "?")
         if selectedGuild.realm and selectedGuild.realm ~= "" then
             label = label .. "-" .. selectedGuild.realm
         end
-        detailText:SetText(string.format(L.WM_INV_GUILD_DETAIL or "%s: %d",
-            label, tonumber(selectedGuild.itemCount) or 0, FormatMoney(selectedGuild.money or 0)))
+        local tabCount = tonumber(selectedGuild.tabCount) or #(selectedGuild.tabs or {})
+        local visitText = FormatVisitTime(selectedGuild.updatedAt)
+        local detailFormat = L.WM_INV_GUILD_DETAIL_VISIT or L.WM_INV_GUILD_DETAIL or "%s: %d"
+        detailText:SetText(string.format(detailFormat, label,
+            tonumber(selectedGuild.itemCount) or 0,
+            FormatMoney(selectedGuild.money or 0), tabCount, visitText))
         local items = {}
         if service and service.GetGuildItems then
-            local ok, result = pcall(service.GetGuildItems, service, guildKey)
+            local selectedTab = tonumber(panel.guildSelectedTab) or 0
+            local ok, result = pcall(service.GetGuildItems, service, guildKey, {
+                minQuality = panel.guildMinQuality or 0,
+                tab = selectedTab > 0 and selectedTab or nil,
+            })
             if ok and type(result) == "table" then
                 items = result
             end
@@ -1117,8 +1874,21 @@ function Views.Guild(panel, ctx)
         for index, row in ipairs(items) do
             entries[#entries + 1] = { key = row.itemID or index, index = index, row = row }
         end
+        if itemList.empty and type(itemList.empty.SetText) == "function" then
+            local selectedTab = tonumber(panel.guildSelectedTab) or 0
+            if #entries == 0 and selectedTab > 0 then
+                itemList.empty:SetText(L.WM_INV_GUILD_TAB_FILTER_EMPTY
+                    or "No guild bank items in this tab match the quality filter.")
+            elseif #entries == 0 and (tonumber(panel.guildMinQuality) or 0) > 0 then
+                itemList.empty:SetText(L.WM_INV_GUILD_FILTER_EMPTY
+                    or "No guild bank items match this quality filter.")
+            else
+                itemList.empty:SetText(L.WM_INV_GUILD_DETAIL_EMPTY or L.EMPTY_GUILD or "")
+            end
+        end
         itemList:SetData(entries)
     end
+    panel.RefreshGuildItems = RefreshGuildItems
 
     local function SelectGuild(entry, index)
         if not entry then
@@ -1626,7 +2396,7 @@ function Views.Shop(panel, ctx)
         if not service then
             return
         end
-        local ok, target = service:AddShoppingItem(itemID, qty)
+        local ok, target = service:AdjustShoppingTarget(itemID, qty)
         if ok then
             local row = service.Find and service:Find(itemID) or nil
             local name = row and row.name or ("#" .. tostring(itemID))
@@ -1654,7 +2424,7 @@ function Views.Shop(panel, ctx)
         if not service then
             return
         end
-        local ok, target = service:AddShoppingItem(itemID, 1)
+        local ok, target = service:AdjustShoppingTarget(itemID, 1)
         if ok then
             local row = service.Find and service:Find(itemID) or nil
             local name = row and row.name or ("#" .. tostring(itemID))

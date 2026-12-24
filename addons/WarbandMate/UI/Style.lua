@@ -19,11 +19,15 @@ UI.Style = {
         good = { 0.45, 0.86, 0.55 },
         warn = { 0.96, 0.78, 0.32 },
         bad = { 0.95, 0.42, 0.42 },
+        info = { 0.55, 0.74, 0.95 },
         accent = { 0.94, 0.74, 0.36 },
         waypoint = { 1.0, 0.945098, 0.705882, 1.0 },
         accentText = { 0.09, 0.08, 0.05 },
         progressFill = { 0.42, 0.86, 0.46 },
         progressTrack = { 0.040, 0.044, 0.054, 0.96 },
+        skillProgressFill = { 0.62, 0.91, 0.78 },
+        skillProgressTrack = { 0.044, 0.052, 0.058, 0.98 },
+        skillProgressTrackBorder = { 0.52, 0.68, 0.62, 0.24 },
 
         -- Leveling HUD overlays (quest completion projections + rested pool) and
         -- the calm horizontal micro-gradients used for the bar segments.
@@ -43,9 +47,9 @@ UI.Style = {
         sliderFill = { 0.66, 0.52, 0.27, 0.97 },
         sliderThumb = { 0.94, 0.74, 0.36, 1.00 },
         sliderThumbHover = { 1.00, 0.86, 0.54, 1.00 },
-        scrollTrack = { 0.100, 0.112, 0.134, 0.95 },
-        scrollThumb = { 0.500, 0.435, 0.325, 0.96 },
-        scrollThumbHover = { 0.780, 0.640, 0.380, 0.97 },
+        scrollTrack = { 0.085, 0.095, 0.115, 0.95 },
+        scrollThumb = { 0.42, 0.365, 0.27, 0.94 },
+        scrollThumbHover = { 0.72, 0.59, 0.35, 0.97 },
 
         -- Flat surfaces and borders (used by all large/static areas)
         surface = { 0.052, 0.050, 0.056, 0.97 },
@@ -82,6 +86,8 @@ UI.Style = {
         -- slider tracks/fills, checkbox fill, progress fill, active tab).
         progressFillTop = { 0.500, 0.820, 0.540, 1.00 },
         progressFillBottom = { 0.390, 0.710, 0.430, 0.98 },
+        skillProgressFillTop = { 0.700, 0.945, 0.835, 1.00 },
+        skillProgressFillBottom = { 0.500, 0.845, 0.705, 0.98 },
         sliderTrackTop = { 0.130, 0.143, 0.172, 0.96 },
         sliderTrackBottom = { 0.164, 0.180, 0.214, 0.96 },
         sliderFillTop = { 0.740, 0.590, 0.330, 0.98 },
@@ -123,6 +129,15 @@ UI.Style = {
             warn = { 0.96, 0.78, 0.32 },
             bad = { 0.95, 0.42, 0.42 },
             info = { 0.55, 0.74, 0.95 },
+        },
+        -- Official lockout cadence hues (None / Daily / Weekly / Once).
+        -- Compact difficulty buttons derive fill + darker border from these
+        -- base hues instead of ad-hoc status colors.
+        lockoutRule = {
+            none = { 0.46, 0.82, 0.56 },
+            daily = { 0.42, 0.72, 0.98 },
+            weekly = { 0.95, 0.76, 0.38 },
+            once = { 0.78, 0.58, 0.96 },
         },
     },
     fonts = {
@@ -172,8 +187,13 @@ UI.Style = {
     spacing = {
         contentWidth = 948,
         pageHeaderHeight = 50,
+        pageHeaderTitleOffset = 4,
+        pageHeaderDescriptionOffset = 28,
+        pageHeaderToolbarOffset = 4,
         subtabOffset = 50,
         subtabContentOffset = 90,
+        sectionBarHeight = 24,
+        sectionBarGap = 8,
         windowTabTop = 54,
         windowTabOverlap = 1,
         windowPanelLeft = 16,
@@ -221,7 +241,7 @@ UI.Style = {
         levelingStatGap = 10,
         levelingLabelGap = 5,
         levelingDefaultTop = 24,
-        scrollBarWidth = 5,
+        scrollBarWidth = 4,
         motionFast = 0.12,
     },
     sizes = {
@@ -259,7 +279,7 @@ UI.Style = {
         cardIcon = 32,
         cardGap = 4,
         scrollGutter = 20,
-        scrollBarWidth = 5,
+        scrollBarWidth = 4,
         scrollBarMinThumb = 24,
         settingHeaderHeight = 30,
         settingRowHeight = 30,
@@ -300,9 +320,127 @@ UI.Style = {
     },
     surfaceAssets = {
         rounded = "Interface\\AddOns\\WarbandMate\\media\\ui_round_<r>.tga",
+        round3 = "Interface\\AddOns\\WarbandMate\\media\\ui_round_3.tga",
         topRounded = "Interface\\AddOns\\WarbandMate\\media\\ui_round_top_3.tga",
         roundedBorder = "Interface\\AddOns\\WarbandMate\\media\\ui_round_3_border.tga",
         topBorder = "Interface\\AddOns\\WarbandMate\\media\\ui_round_top_3_border.tga",
+    },
+    -- Non-icon artwork masks. Artwork/scenes/key art always sit behind text
+    -- as backgrounds and fade through these alpha masks instead of appearing
+    -- as standalone thumbnails. The diagonal pair fades bottom-left ->
+    -- top-right and adds a surface-colored scrim to blend into the card.
+    artwork = {
+        fadeRight = "Interface\\AddOns\\WarbandMate\\media\\ui_fade_right.tga",
+        fadeLeft = "Interface\\AddOns\\WarbandMate\\media\\ui_fade_left.tga",
+        fadeEdges = "Interface\\AddOns\\WarbandMate\\media\\ui_fade_edges.tga",
+        fadeDiagonal = "Interface\\AddOns\\WarbandMate\\media\\ui_fade_diag_bl_tr.tga",
+        scrimDiagonal = "Interface\\AddOns\\WarbandMate\\media\\ui_scrim_diag_bl_tr.tga",
+        fadeDiagonalCard = "Interface\\AddOns\\WarbandMate\\media\\ui_fade_diag_bl_tr_card.tga",
+        scrimDiagonalCard = "Interface\\AddOns\\WarbandMate\\media\\ui_scrim_diag_bl_tr_card.tga",
+        circleMask = "Interface\\CharacterFrame\\TempPortraitAlphaMask",
+        roundMask = "Interface\\AddOns\\WarbandMate\\media\\ui_round_4.tga",
+        roundMaskSlice = 5,
+        -- Combined single-pass masks (diagonal fade + rounded corners baked
+        -- into one TGA) for watermark/artwork/catalog surfaces. Applying one
+        -- plain mask instead of multiple/sliced masks avoids corrupt mask
+        -- sampling in the retail client.
+        watermarkFade = "Interface\\AddOns\\WarbandMate\\media\\ui_watermark_fade.tga",
+        watermarkScrim = "Interface\\AddOns\\WarbandMate\\media\\ui_watermark_scrim.tga",
+        artFade = "Interface\\AddOns\\WarbandMate\\media\\ui_art_fade.tga",
+        artScrim = "Interface\\AddOns\\WarbandMate\\media\\ui_art_scrim.tga",
+        catalogFade = "Interface\\AddOns\\WarbandMate\\media\\ui_catalog_fade.tga",
+        catalogScrim = "Interface\\AddOns\\WarbandMate\\media\\ui_catalog_scrim.tga",
+    },
+    -- Unified icon/texture registry (see docs/v2/ICON_STYLE.md).
+    -- Official Blizzard atlas/file assets are referenced by name at runtime and
+    -- validated through UI.Data.IsAtlasAvailable; custom TGAs are the minimal
+    -- host-owned set under media/. Never add extracted Blizzard art here.
+    icons = {
+        brand = {
+            app = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\icon.tga" },
+            minimap = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\icon_minimap.tga" },
+            portrait = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\icon_portrait.tga" },
+        },
+        glyph = {
+            arrowLeft = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\ui_arrow_left.tga" },
+            arrowRight = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\ui_arrow_right.tga" },
+            dropdown = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\ui_dropdown_arrow.tga" },
+            sortUp = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\sort_up.tga" },
+            sortDown = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\sort_down.tga" },
+            markerPanel = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\ui_marker_panel.tga" },
+            markerReload = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\ui_marker_reload.tga" },
+        },
+        status = {
+            collectionKnown = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\collection_known.tga" },
+            collectionKnownOther = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\collection_known_other.tga" },
+            collectionPartial = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\collection_partial.tga" },
+            collectionUnusable = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\collection_unusable.tga" },
+            collectionUnknown = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\collection_unknown.tga" },
+            collectionUntransmoggable = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\collection_untransmoggable.tga" },
+        },
+        marker = {
+            waypointBeam = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\waypoint_beam.tga" },
+            waypointCore = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\waypoint_core.tga" },
+            waypointFlare = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\waypoint_flare.tga" },
+            waypointGlow = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\waypoint_glow.tga" },
+            waypointMarker = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\waypoint_marker.tga" },
+            waypointPlate = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\waypoint_plate.tga" },
+            routeNavArrow = { kind = "texture", path = "Interface\\AddOns\\WarbandMate\\media\\route_nav_arrow.tga" },
+        },
+        -- Shared official defaults/fallbacks. Prefer an atlas when one exists;
+        -- texture entries are stock client file paths, never bundled copies.
+        official = {
+            white = { kind = "texture", path = "Interface\\Buttons\\WHITE8X8" },
+            optionsButton = { kind = "texture", path = "Interface\\Buttons\\UI-OptionsButton" },
+            refreshButton = { kind = "texture", path = "Interface\\Buttons\\UI-RefreshButton" },
+            defaultItemIcon = { kind = "texture", path = "Interface\\Icons\\INV_Misc_QuestionMark" },
+            defaultBossPortrait = { kind = "texture", path = "Interface\\EncounterJournal\\UI-EJ-BOSS-Default" },
+            mapDungeon = { kind = "texture", path = "Interface\\MINIMAP\\Dungeon" },
+            mapRaid = { kind = "texture", path = "Interface\\MINIMAP\\Raid" },
+            mapPin = { kind = "texture", path = "Interface\\Icons\\INV_Misc_Map_01" },
+            mapBountiful = { kind = "texture", path = "Interface\\Icons\\INV_Misc_Gem_01" },
+            mapNote = { kind = "texture", path = "Interface\\Icons\\INV_Misc_Note_01" },
+            currencyGold = { kind = "texture", path = "Interface\\MoneyFrame\\UI-GoldIcon" },
+            currencySilver = { kind = "texture", path = "Interface\\MoneyFrame\\UI-SilverIcon" },
+            currencyCopper = { kind = "texture", path = "Interface\\MoneyFrame\\UI-CopperIcon" },
+            minimapBackground = { kind = "texture", path = "Interface\\Minimap\\UI-Minimap-Background" },
+            minimapBorder = { kind = "texture", path = "Interface\\Minimap\\MiniMap-TrackingBorder" },
+            minimapHighlight = { kind = "texture", path = "Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight" },
+            factionAlliance = {
+                kind = "atlas",
+                path = "FactionIcon-Alliance",
+                fallback = { kind = "texture", path = "Interface\\FriendsFrame\\PlusManz-Alliance" },
+            },
+            factionHorde = {
+                kind = "atlas",
+                path = "FactionIcon-Horde",
+                fallback = { kind = "texture", path = "Interface\\FriendsFrame\\PlusManz-Horde" },
+            },
+            questCompleted = { kind = "atlas", path = "UI-QuestPoi-QuestBangTurnIn" },
+            questActive = { kind = "atlas", path = "Quest-In-Progress-Icon-yellow" },
+            questTracked = { kind = "atlas", path = "Navigation-Tracked-Icon" },
+            corpseMarker = { kind = "atlas", path = "Navigation-Tombstone-Icon" },
+            worldQuest = { kind = "atlas", path = "worldquest-icon" },
+            vignetteKill = { kind = "atlas", path = "VignetteKill" },
+        },
+    },
+    -- Machine-readable icon style policy enforced by scripts/check_v2.py and
+    -- covered by the host icon registry tests.
+    iconPolicy = {
+        strategy = "official-atlas-first-plus-minimal-custom-tga",
+        officialAtlasFirst = true,
+        bundleExtractedBlizzardAssets = false,
+        customMediaDir = "media",
+        previewDir = "assets",
+        allowedCustomExtensions = { ".tga" },
+        categories = {
+            brand = { role = "application branding", tintable = false },
+            glyph = { role = "UI control glyph", tintable = true },
+            status = { role = "collection status badge", tintable = true },
+            marker = { role = "map/waypoint marker or fx", tintable = true },
+            surface = { role = "9-slice surface or mask", tintable = true },
+            artwork = { role = "fade or scrim artwork mask", tintable = false },
+        },
     },
     backdrop = {
         flat = {
@@ -334,6 +472,10 @@ UI.Style = {
         selected = { bg = "surfaceSelected", border = "borderFocus" },
         dim = { bg = "surfaceInset", border = "border" },
         dimHover = { bg = "surfaceHover", border = "border" },
+        collection = { bg = "surfacePanel", border = "borderStrong" },
+        collectionHover = { bg = "surfaceHover", border = "borderFocus" },
+        collectionDim = { bg = "surfaceInset", border = "borderStrong" },
+        collectionDimHover = { bg = "surfaceHover", border = "borderStrong" },
     },
     tileStates = {
         normal = { border = "border", iconAlpha = 1 },
@@ -355,6 +497,58 @@ UI.Style = {
     disabledAlpha = 0.45,
 }
 
+local function ResolveStyleIconSpec(spec)
+    if type(spec) ~= "table" then
+        return nil
+    end
+    if spec.kind == "atlas" or spec.atlas then
+        local atlas = spec.atlas or spec.path
+        if type(atlas) ~= "string" or atlas == "" then
+            return nil
+        end
+        local available = true
+        local ui = ns.UI
+        if ui and type(ui.Data) == "table"
+            and type(ui.Data.IsAtlasAvailable) == "function" then
+            local ok, value = pcall(ui.Data.IsAtlasAvailable, atlas)
+            available = ok and value == true
+        end
+        if available then
+            return { kind = "atlas", path = atlas }
+        end
+        return ResolveStyleIconSpec(spec.fallback)
+    end
+    local texture = spec.texture or (spec.kind == "texture" and spec.path) or spec.path
+    if type(texture) == "string" and texture ~= "" then
+        return { kind = "texture", path = texture }
+    end
+    return nil
+end
+
+-- Central registry lookup for shared official and custom icons. Returns a new
+-- normalized spec table so callers can never mutate UI.Style.icons.
+function UI:GetStyleIcon(name)
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local node = self.Style and self.Style.icons or nil
+    for part in name:gmatch("[^%.]+") do
+        if type(node) ~= "table" then
+            return nil
+        end
+        node = node[part]
+    end
+    return ResolveStyleIconSpec(node)
+end
+
+function UI:GetStyleTexture(name)
+    local spec = self:GetStyleIcon(name)
+    if spec and spec.kind == "texture" then
+        return spec.path
+    end
+    return nil
+end
+
 local STYLE_KIND_COLORS = {
     sectionTitle = "section",
     columnHeader = "header",
@@ -373,6 +567,7 @@ local STYLE_KIND_COLORS = {
     good = "good",
     warn = "warn",
     bad = "bad",
+    info = "info",
     accent = "accent",
     title = "section",
 }
@@ -458,6 +653,7 @@ local TOP_ROUND_ASSET = {
 }
 local ROUND_BORDER_ASSETS = {
     [3] = { file = "Interface\\AddOns\\WarbandMate\\media\\ui_round_3_border.tga", margin = 4 },
+    [4] = { file = "Interface\\AddOns\\WarbandMate\\media\\ui_round_4_border.tga", margin = 5 },
 }
 local TOP_ROUND_BORDER_ASSET = {
     file = "Interface\\AddOns\\WarbandMate\\media\\ui_round_top_3_border.tga",
@@ -584,11 +780,13 @@ function UI:SetupRoundedTexture(texture, radius, topOnly)
     return spec
 end
 
-function UI:SetupRoundedBorderTexture(texture, topOnly)
+function UI:SetupRoundedBorderTexture(texture, topOnly, radius)
     if not texture then
         return nil
     end
-    local spec = topOnly and TOP_ROUND_BORDER_ASSET or ROUND_BORDER_ASSETS[3]
+    local borderRadius = tonumber(radius) or 3
+    local spec = topOnly and TOP_ROUND_BORDER_ASSET
+        or (borderRadius >= 3.5 and ROUND_BORDER_ASSETS[4] or ROUND_BORDER_ASSETS[3])
     if texture.SetTexture then
         texture:SetTexture(spec.file)
     end
@@ -709,6 +907,85 @@ function UI:ApplySurface(frame, opts)
         self:SetSurfaceSheen(frame, "highlight", highlight)
     end
     return frame
+end
+
+-- Border ring overlay for frames whose fill/background is covered by artwork
+-- (flush edge-to-edge images). Sits above the artwork and is recolored with the
+-- frame's surface border state whenever the card state changes.
+function UI:ApplySurfaceBorderOverlay(frame, radius)
+    if not frame or not frame.CreateTexture then
+        return nil
+    end
+    local overlay = frame._wmBorderOverlay
+    if not overlay then
+        overlay = frame:CreateTexture(nil, "BORDER", nil, 2)
+        overlay:SetAllPoints(frame)
+        frame._wmBorderOverlay = overlay
+    end
+    self:SetupRoundedBorderTexture(overlay, false, radius or self.Style.radii.card or 4)
+    overlay:Show()
+    return overlay
+end
+
+-- Item icon quality border rule (UI_STANDARD): every item icon must show a
+-- quality-colored border driven by UI.Data.QualityColor (poor gray, common white,
+-- uncommon green, rare blue, epic purple, legendary orange, artifact gold,
+-- heirloom cyan). Raw UI:CreateIcon holders call SetItemQuality(quality) or
+-- UI:ApplyItemQualityBorder(frame, quality); item/collection buttons and cards
+-- use the same Data.QualityColor tokens through their own border surfaces.
+function UI:ApplyItemQualityBorder(frame, quality, opts)
+    if not frame then
+        return nil
+    end
+    opts = opts or {}
+    local color = opts.color or opts.qualityColor
+    if type(color) ~= "table" then
+        local q = tonumber(quality)
+        if q == nil then
+            q = 1
+        end
+        local data = self.Data
+        if data and type(data.QualityColor) == "function" then
+            local ok, resolved = pcall(data.QualityColor, q)
+            if ok and type(resolved) == "table" then
+                color = resolved
+            end
+        end
+    end
+    if type(color) ~= "table" then
+        if frame._wmQualityBorder then
+            pcall(frame._wmQualityBorder.Hide, frame._wmQualityBorder)
+        end
+        frame._itemQualityColor = nil
+        return nil
+    end
+    local radius = tonumber(opts.radius) or (self.Style.radii.card or 4)
+    local overlay = frame._wmQualityBorder
+    if not overlay then
+        overlay = frame:CreateTexture(nil, "OVERLAY", nil, 3)
+        frame._wmQualityBorder = overlay
+    end
+    self:SetupRoundedBorderTexture(overlay, false, radius)
+    if overlay.ClearAllPoints then
+        pcall(overlay.ClearAllPoints, overlay)
+    end
+    if overlay.SetAllPoints then
+        pcall(overlay.SetAllPoints, overlay, frame)
+    else
+        pcall(overlay.SetPoint, overlay, "TOPLEFT", frame, "TOPLEFT", 0, 0)
+        pcall(overlay.SetPoint, overlay, "BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    end
+    local alpha = tonumber(opts.alpha) or tonumber(color[4]) or 0.95
+    if overlay.SetVertexColor then
+        pcall(overlay.SetVertexColor, overlay, color[1] or 1, color[2] or 1, color[3] or 1, alpha)
+    elseif overlay.SetColorTexture then
+        pcall(overlay.SetColorTexture, overlay, color[1] or 1, color[2] or 1, color[3] or 1, alpha)
+    end
+    if overlay.Show then
+        pcall(overlay.Show, overlay)
+    end
+    frame._itemQualityColor = color
+    return color
 end
 
 function UI:StyleWindowPanel(frame)

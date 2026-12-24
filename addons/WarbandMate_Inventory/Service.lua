@@ -5,8 +5,30 @@ local Inventory = {}
 ns.Inventory = Inventory
 ns.ItemsService = Inventory
 
-local SCHEMA_VERSION = 3
+local SCHEMA_VERSION = 4
 local MAX_ITEMS_PER_CHAR = 2000
+
+local function DeepCopy(value, seen)
+    if type(value) ~= "table" then
+        return value
+    end
+    seen = seen or {}
+    if seen[value] then
+        return seen[value]
+    end
+    local copy = {}
+    seen[value] = copy
+    for key, item in pairs(value) do
+        copy[DeepCopy(key, seen)] = DeepCopy(item, seen)
+    end
+    return copy
+end
+
+local function GetHostData()
+    local api = rawget(_G, "WarbandMateAPI")
+    local ui = api and type(api.GetUI) == "function" and api:GetUI() or nil
+    return ui and ui.Data or nil
+end
 
 local defaults = {
     schemaVersion = SCHEMA_VERSION,
@@ -25,6 +47,10 @@ local defaults = {
         skinQuantityQualityColor = false,
     },
     guilds = {},
+    warband = {
+        items = {},
+        updatedAt = 0,
+    },
     shopping = {},
     chars = {},
     lastScan = 0,
@@ -78,6 +104,64 @@ local function Trim(text)
     return (text:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local MAX_ACTIVITY_MAIL = 60
+local MAX_ACTIVITY_AUCTIONS = 120
+local MAIL_ATTACHMENT_LIMIT = 8
+local AUCTION_TIME_LEFT_SECONDS = {
+    [0] = 1800,
+    [1] = 7200,
+    [2] = 43200,
+    [3] = 172800,
+}
+
+local function IsSecretValue(value)
+    if type(value) ~= "string" and type(value) ~= "number" and type(value) ~= "boolean" then
+        return false
+    end
+    local fn = rawget(_G, "issecretvalue")
+    if type(fn) == "function" then
+        local ok, secret = pcall(fn, value)
+        if ok and secret == true then
+            return true
+        end
+    end
+    local canaccess = rawget(_G, "canaccessvalue")
+    if type(canaccess) == "function" then
+        local ok, accessible = pcall(canaccess, value)
+        if ok and accessible == false then
+            return true
+        end
+    end
+    return false
+end
+
+local function ReadNumberValue(value)
+    if IsSecretValue(value) then
+        return nil
+    end
+    if type(value) == "number" and value == value then
+        return value
+    end
+    if type(value) == "string" then
+        return tonumber(value)
+    end
+    return nil
+end
+
+local function ReadTextValue(value)
+    if type(value) ~= "string" then
+        return nil
+    end
+    if IsSecretValue(value) then
+        return nil
+    end
+    local text = Trim(value)
+    if text == "" then
+        return nil
+    end
+    return text
+end
+
 local function GetModule()
     local api = rawget(_G, "WarbandMateAPI")
     if type(api) == "table" and type(api.GetModule) == "function" then
@@ -129,7 +213,21 @@ local function GetCharKey()
     if WarbandMateAPI and WarbandMateAPI.GetCurrentCharacter then
         local char = WarbandMateAPI:GetCurrentCharacter()
         if char and char.key then
-            return char.key, char
+            local classFile, classID = char.classFile, char.classID
+            if (classFile == nil or classID == nil) and type(UnitClass) == "function" then
+                local ok, _, token, id = pcall(UnitClass, "player")
+                if ok then
+                    classFile = classFile or token
+                    classID = classID or tonumber(id)
+                end
+            end
+            return char.key, {
+                key = char.key,
+                name = char.name,
+                realm = char.realm,
+                classID = classID,
+                classFile = classFile,
+            }
         end
     end
 
@@ -144,10 +242,20 @@ local function GetCharKey()
     else
         key = name .. "-" .. displayRealm
     end
+    local classFile, classID
+    if type(UnitClass) == "function" then
+        local okClass, _, token, id = pcall(UnitClass, "player")
+        if okClass then
+            classFile = token
+            classID = tonumber(id)
+        end
+    end
     return key, {
         key = key,
         name = name,
         realm = displayRealm,
+        classID = classID,
+        classFile = classFile,
     }
 end
 
@@ -196,68 +304,27 @@ local function GetContainerItem(bagID, slot)
     }
 end
 
-local function GetItemMetadata(itemID, fallbackIcon, fallbackQuality)
-    local name, icon, quality = nil, fallbackIcon, fallbackQuality
-    local classID, subclassID, equipLoc, itemLevel, sellPrice, itemType, itemSubType
-    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    if getInfo then
-        local ok, itemName, _, itemQuality, itemLevelValue, _, _, _, _, itemEquipLoc,
-            itemIcon, itemSellPrice, itemClassID, itemSubclassID = SafeCall(getInfo, itemID)
-        if ok then
-            if type(itemName) == "string" and itemName ~= "" then
-                name = itemName
-            end
-            if type(itemQuality) == "number" then
-                quality = itemQuality
-            end
-            if itemIcon then
-                icon = itemIcon
-            end
-            if type(itemLevelValue) == "number" then
-                itemLevel = itemLevelValue
-            end
-            if type(itemEquipLoc) == "string" then
-                equipLoc = itemEquipLoc
-            end
-            if type(itemSellPrice) == "number" then
-                sellPrice = itemSellPrice
-            end
-            if type(itemClassID) == "number" then
-                classID = itemClassID
-            end
-            if type(itemSubclassID) == "number" then
-                subclassID = itemSubclassID
-            end
-        end
+local function GetItemMetadata(itemID, fallbackIcon, fallbackQuality, fallbackLink, allowLoad)
+    local Data = GetHostData()
+    if not Data or type(Data.ItemProfile) ~= "function" then
+        return nil, fallbackIcon, fallbackQuality
     end
-
-    if (not classID or not equipLoc or not icon or not itemType)
-        and C_Item and C_Item.GetItemInfoInstant then
-        local okInst, _, instantType, instantSubType, instantEquipLoc, instantIcon,
-            instantClassID, instantSubclassID = SafeCall(C_Item.GetItemInfoInstant, itemID)
-        if okInst then
-            if type(instantType) == "string" then
-                itemType = instantType
-            end
-            if type(instantSubType) == "string" then
-                itemSubType = instantSubType
-            end
-            if type(instantClassID) == "number" and not classID then
-                classID = instantClassID
-            end
-            if type(instantSubclassID) == "number" and not subclassID then
-                subclassID = instantSubclassID
-            end
-            if type(instantEquipLoc) == "string" and (not equipLoc or equipLoc == "") then
-                equipLoc = instantEquipLoc
-            end
-            if not icon and instantIcon then
-                icon = instantIcon
-            end
-        end
+    local profile = Data.ItemProfile(itemID, {
+        detailedLevel = false,
+        cachedOnly = not allowLoad,
+        link = fallbackLink,
+    })
+    local name = profile.resolved and profile.name or nil
+    local icon = fallbackIcon or profile.icon
+    local quality
+    if type(fallbackQuality) == "number" then
+        quality = fallbackQuality
+    else
+        quality = profile.quality
     end
-
-    return name, icon, quality, classID, subclassID, equipLoc, itemLevel, sellPrice, itemType, itemSubType
+    return name, icon, quality, profile.classID, profile.subClassID, profile.equipLoc,
+        profile.itemLevel, profile.sellPrice, profile.itemType, profile.itemSubType,
+        profile.expansionID
 end
 
 local CONTAINER_KINDS = {
@@ -281,6 +348,23 @@ local function NewItemEntry(itemID)
     }
 end
 
+local function CopyEntryMetadata(dst, src)
+    if type(dst) ~= "table" or type(src) ~= "table" then
+        return
+    end
+    dst.name = dst.name or src.name
+    dst.icon = dst.icon or src.icon
+    dst.quality = dst.quality or src.quality
+    dst.classID = dst.classID or src.classID
+    dst.subclassID = dst.subclassID or src.subclassID
+    dst.equipLoc = dst.equipLoc or src.equipLoc
+    dst.itemLevel = dst.itemLevel or src.itemLevel
+    dst.sellPrice = dst.sellPrice or src.sellPrice
+    dst.itemType = dst.itemType or src.itemType
+    dst.itemSubType = dst.itemSubType or src.itemSubType
+    dst.expansionID = dst.expansionID or src.expansionID
+end
+
 local function RecalcTotal(entry)
     local total = 0
     for _, kind in ipairs(CONTAINER_KINDS) do
@@ -289,10 +373,11 @@ local function RecalcTotal(entry)
     entry.total = total
 end
 
-local function FillEntry(entry, itemID, icon, quality)
-    local name, classID, subclassID, equipLoc, itemLevel, sellPrice, itemType, itemSubType
-    name, icon, quality, classID, subclassID, equipLoc, itemLevel, sellPrice, itemType, itemSubType =
-        GetItemMetadata(itemID, icon or entry.icon, quality or entry.quality)
+local function FillEntry(entry, itemID, icon, quality, hyperlink)
+    local name, classID, subclassID, equipLoc, itemLevel, sellPrice, itemType, itemSubType, expansionID
+    name, icon, quality, classID, subclassID, equipLoc, itemLevel, sellPrice, itemType, itemSubType,
+        expansionID =
+        GetItemMetadata(itemID, icon or entry.icon, quality or entry.quality, hyperlink)
     if name then
         entry.name = name
     end
@@ -323,9 +408,12 @@ local function FillEntry(entry, itemID, icon, quality)
     if itemSubType ~= nil then
         entry.itemSubType = itemSubType
     end
+    if expansionID ~= nil then
+        entry.expansionID = expansionID
+    end
 end
 
-local function AddItem(items, itemID, quantity, kind, hyperlink, icon, quality)
+local function AddItem(items, itemID, quantity, kind, hyperlink, icon, quality, previous)
     if not itemID or (quantity or 0) <= 0 then
         return
     end
@@ -336,10 +424,16 @@ local function AddItem(items, itemID, quantity, kind, hyperlink, icon, quality)
             return
         end
         entry = NewItemEntry(itemID)
-        FillEntry(entry, itemID, icon, quality)
+        local old = previous and previous[itemID]
+        if type(old) == "table" then
+            CopyEntryMetadata(entry, old)
+        end
+        if not entry.name or not entry.icon or entry.classID == nil then
+            FillEntry(entry, itemID, icon or entry.icon, quality or entry.quality, hyperlink)
+        end
         items[itemID] = entry
     elseif not entry.name or not entry.icon or entry.classID == nil then
-        FillEntry(entry, itemID, entry.icon or icon, entry.quality or quality)
+        FillEntry(entry, itemID, entry.icon or icon, entry.quality or quality, hyperlink)
     end
 
     entry[kind] = (entry[kind] or 0) + quantity
@@ -354,6 +448,17 @@ function Inventory:CountItems(items)
     return count
 end
 
+local function TouchRevision(db)
+    if type(db) == "table" then
+        db.revision = (tonumber(db.revision) or 0) + 1
+    end
+end
+
+function Inventory:GetRevision()
+    local db = self:EnsureDB()
+    return tonumber(db.revision) or 0
+end
+
 function Inventory:EnsureDB()
     local db = rawget(_G, "WarbandMate_InventoryDB")
     if type(db) ~= "table" then
@@ -366,6 +471,15 @@ function Inventory:EnsureDB()
     end
     if type(db.guilds) ~= "table" then
         db.guilds = {}
+    end
+    if type(db.warband) ~= "table" then
+        db.warband = {}
+    end
+    if type(db.warband.items) ~= "table" then
+        db.warband.items = {}
+    end
+    if type(db.warband.updatedAt) ~= "number" then
+        db.warband.updatedAt = 0
     end
     if type(db.shopping) ~= "table" then
         db.shopping = {}
@@ -425,6 +539,55 @@ function Inventory:EnsureDB()
                     char.itemCount = self:CountItems(items)
                 end
             end
+        end
+    end
+
+    -- Schema 4: the warband bank is account-wide. Older scans copied the same
+    -- shared bank snapshot into every character that visited a warband bank,
+    -- multiplying its counts in aggregated totals. Collapse those duplicates
+    -- into db.warband once and strip warband counts from character rows.
+    if oldVersion < 4 and type(db.chars) == "table" then
+        local warbandItems = db.warband.items
+        local migrated = false
+        for _, char in pairs(db.chars) do
+            if type(char) == "table" then
+                local items = char.items or {}
+                local removed = false
+                for itemID, entry in pairs(items) do
+                    if type(entry) == "table" then
+                        local count = tonumber(entry.warband) or 0
+                        if count > 0 then
+                            migrated = true
+                            local shared = warbandItems[itemID]
+                            if not shared then
+                                shared = NewItemEntry(itemID)
+                                CopyEntryMetadata(shared, entry)
+                                warbandItems[itemID] = shared
+                            else
+                                CopyEntryMetadata(shared, entry)
+                            end
+                            local existing = tonumber(shared.warband) or tonumber(shared.total) or 0
+                            if count > existing then
+                                shared.warband = count
+                                shared.total = count
+                            end
+                            entry.warband = 0
+                            RecalcTotal(entry)
+                            if (entry.total or 0) <= 0 then
+                                items[itemID] = nil
+                                removed = true
+                            end
+                        end
+                    end
+                end
+                if removed then
+                    char.itemCount = self:CountItems(items)
+                end
+            end
+        end
+        if migrated then
+            db.warband.updatedAt = tonumber(db.lastScan) or (time and time() or 0)
+            self.aggregate = nil
         end
     end
     db.schemaVersion = SCHEMA_VERSION
@@ -495,7 +658,7 @@ function Inventory:GetBankBags()
     return result
 end
 
-function Inventory:ScanContainer(items, bagID, kind)
+function Inventory:ScanContainer(items, bagID, kind, previous)
     local slots = GetContainerSlots(bagID)
     if slots <= 0 then
         return
@@ -504,12 +667,13 @@ function Inventory:ScanContainer(items, bagID, kind)
     for slot = 1, slots do
         local info = GetContainerItem(bagID, slot)
         if info and info.itemID then
-            AddItem(items, info.itemID, info.quantity or 1, kind, info.hyperlink, info.icon, info.quality)
+            AddItem(items, info.itemID, info.quantity or 1, kind, info.hyperlink, info.icon,
+                info.quality, previous)
         end
     end
 end
 
-function Inventory:ScanEquipped(items)
+function Inventory:ScanEquipped(items, previous)
     if self.settings.includeEquipped == false then
         return
     end
@@ -526,67 +690,78 @@ function Inventory:ScanEquipped(items)
                     link = value
                 end
             end
-            AddItem(items, itemID, 1, "equipped", link)
+            AddItem(items, itemID, 1, "equipped", link, nil, nil, previous)
         end
     end
 end
 
-function Inventory:Scan()
+function Inventory:Scan(opts)
+    opts = type(opts) == "table" and opts or {}
     local db = self:EnsureDB()
     local key, char = GetCharKey()
     if not key then
         return false, "no character"
     end
 
+    local previous = db.chars[key] and db.chars[key].items or {}
     local items = {}
+    local warbandItems = {}
     local maxBag = NUM_BAG_SLOTS or 4
     for bagID = 0, maxBag do
-        self:ScanContainer(items, bagID, "bags")
+        self:ScanContainer(items, bagID, "bags", previous)
     end
     -- Retail reagent bag.
-    self:ScanContainer(items, 5, "reagent")
-    self:ScanEquipped(items)
+    self:ScanContainer(items, 5, "reagent", previous)
+    self:ScanEquipped(items, previous)
 
     local scannedBank = { bank = false, warband = false }
-    for _, bank in ipairs(self:GetBankBags()) do
-        if GetContainerSlots(bank.id) > 0 then
-            self:ScanContainer(items, bank.id, bank.kind)
-            scannedBank[bank.kind] = true
+    if not opts.skipBank then
+        for _, bank in ipairs(self:GetBankBags()) do
+            if GetContainerSlots(bank.id) > 0 then
+                if bank.kind == "warband" then
+                    self:ScanContainer(warbandItems, bank.id, "warband", previous)
+                    scannedBank.warband = true
+                else
+                    self:ScanContainer(items, bank.id, "bank", previous)
+                    scannedBank.bank = true
+                end
+            end
         end
     end
 
     -- Bank contents are only readable near a banker. If the bank is not
-    -- visible, keep the last known bank/warband counts instead of zeroing them.
+    -- visible, keep the last known bank counts instead of zeroing them.
     -- Offline container caches (mail, auctions, guild bank, void storage) are
     -- always preserved here and updated by their own event-driven scanners.
-    local previous = db.chars[key] and db.chars[key].items or {}
+    -- The warband bank is shared by the account, so it lives in db.warband.
+    local remove = {}
     for itemID, old in pairs(previous) do
         local entry = items[itemID]
         if not entry then
             entry = NewItemEntry(itemID)
-            entry.name = old.name
-            entry.icon = old.icon
-            entry.quality = old.quality
-            entry.classID = old.classID
-            entry.subclassID = old.subclassID
-            entry.equipLoc = old.equipLoc
-            entry.itemLevel = old.itemLevel
-            entry.sellPrice = old.sellPrice
-            entry.itemType = old.itemType
-            entry.itemSubType = old.itemSubType
+            CopyEntryMetadata(entry, old)
             items[itemID] = entry
         end
         if self.settings.includeBank and not scannedBank.bank then
             entry.bank = old.bank or 0
         end
-        if self.settings.includeWarband and not scannedBank.warband then
-            entry.warband = old.warband or 0
-        end
         for _, kind in ipairs({ "mail", "auctions", "void" }) do
             entry[kind] = old[kind] or 0
         end
+        entry.warband = 0
         entry.guild = 0
         RecalcTotal(entry)
+        if (entry.total or 0) <= 0 then
+            remove[#remove + 1] = itemID
+        end
+    end
+    for _, itemID in ipairs(remove) do
+        items[itemID] = nil
+    end
+
+    if scannedBank.warband then
+        db.warband.items = warbandItems
+        db.warband.updatedAt = time()
     end
 
     local itemCount = self:CountItems(items)
@@ -618,9 +793,11 @@ function Inventory:Scan()
         itemCount = itemCount,
         currencies = oldChar and oldChar.currencies or nil,
         currencyUpdatedAt = oldChar and oldChar.currencyUpdatedAt or nil,
+        activity = oldChar and oldChar.activity or nil,
     }
     db.lastScan = time()
     db.lastChar = key
+    TouchRevision(db)
     self.aggregate = nil
 
     if WarbandMateAPI and WarbandMateAPI.RequestRefresh then
@@ -631,90 +808,253 @@ end
 
 -- Offline external containers: mail, auctions, guild bank, void storage -----
 
-function Inventory:CollectMailItems()
+local function ScanMailbox(now)
     if type(GetInboxNumItems) ~= "function" or type(GetInboxItem) ~= "function" then
-        return nil, "no_api"
+        return nil, nil, "no_api"
     end
-    local okNum, num = pcall(GetInboxNumItems)
-    if not okNum or type(num) ~= "number" then
-        return nil, "no_api"
+    local okNum, rawNum = pcall(GetInboxNumItems)
+    local num = ReadNumberValue(rawNum)
+    if not okNum or not num or num < 0 then
+        return nil, nil, "no_api"
     end
+    num = math.floor(num)
     local items = {}
-    local maxAttachments = tonumber(ATTACHMENTS_MAX) or 16
+    local maxAttachments = math.floor(ReadNumberValue(ATTACHMENTS_MAX) or 16)
+    if maxAttachments < 1 then
+        maxAttachments = 1
+    end
+    local hasHeader = type(GetInboxHeaderInfo) == "function"
+    local entries = {}
+    local totalMoney, totalCod, unread, returned, earliestExpiry = 0, 0, 0, 0, nil
     for mailIndex = 1, num do
-        for attachmentIndex = 1, maxAttachments do
-            local results = { pcall(GetInboxItem, mailIndex, attachmentIndex) }
+        local entry
+        if mailIndex <= MAX_ACTIVITY_MAIL then
+            entry = { i = mailIndex, items = {} }
+            entries[#entries + 1] = entry
+        end
+        if hasHeader then
+            local results = { pcall(GetInboxHeaderInfo, mailIndex) }
             if results[1] then
-                local itemID, icon, count, quality
-                if type(results[2]) == "table" then
-                    local info = results[2]
-                    itemID = info.itemID
-                    icon = info.icon or info.texture
-                    count = info.count or info.quantity
-                    quality = info.quality
+                local first = results[2]
+                local sender, subject, money, cod, daysLeft, wasRead, wasReturned, isGM
+                if type(first) == "table" then
+                    local info = first
+                    sender = ReadTextValue(info.sender)
+                    subject = ReadTextValue(info.subject)
+                    money = ReadNumberValue(info.money)
+                    cod = ReadNumberValue(info.CODAmount or info.codAmount or info.cod)
+                    daysLeft = ReadNumberValue(info.daysLeft)
+                    wasRead = info.wasRead == true
+                    wasReturned = info.wasReturned == true
+                    isGM = info.isGM == true
                 else
-                    -- GetInboxItem returns: name, itemID, texture, count, quality, canUse
-                    itemID = results[3]
-                    icon = results[4]
-                    count = results[5]
-                    quality = results[6]
+                    sender = ReadTextValue(results[4])
+                    subject = ReadTextValue(results[5])
+                    money = ReadNumberValue(results[6])
+                    cod = ReadNumberValue(results[7])
+                    daysLeft = ReadNumberValue(results[8])
+                    wasRead = results[10] == true
+                    wasReturned = results[11] == true
+                    isGM = results[14] == true
                 end
-                if type(itemID) == "number" and itemID > 0 then
-                    AddItem(items, itemID, tonumber(count) or 1, "mail", nil, icon, quality)
+                money = math.max(0, math.floor(money or 0))
+                cod = math.max(0, math.floor(cod or 0))
+                totalMoney = totalMoney + money
+                totalCod = totalCod + cod
+                if not wasRead then
+                    unread = unread + 1
+                end
+                if wasReturned then
+                    returned = returned + 1
+                end
+                local expiresAt
+                if daysLeft and daysLeft >= 0 then
+                    expiresAt = now + math.floor(math.min(daysLeft, 3650) * 86400)
+                    if earliestExpiry == nil or expiresAt < earliestExpiry then
+                        earliestExpiry = expiresAt
+                    end
+                end
+                if entry then
+                    entry.sender = sender
+                    entry.subject = subject
+                    entry.money = money
+                    entry.cod = cod
+                    entry.daysLeft = daysLeft and math.min(daysLeft, 3650) or nil
+                    entry.expiresAt = expiresAt
+                    entry.read = wasRead and true or false
+                    entry.returned = wasReturned and true or false
+                    entry.gm = isGM and true or nil
                 end
             end
         end
+        for attachmentIndex = 1, maxAttachments do
+            local results = { pcall(GetInboxItem, mailIndex, attachmentIndex) }
+            if results[1] then
+                local itemID, rawIcon, count, rawQuality
+                if type(results[2]) == "table" then
+                    local info = results[2]
+                    itemID = info.itemID
+                    rawIcon = info.icon or info.texture
+                    count = info.count or info.quantity
+                    rawQuality = info.quality
+                else
+                    -- GetInboxItem returns: name, itemID, texture, count, quality, canUse
+                    itemID = results[3]
+                    rawIcon = results[4]
+                    count = results[5]
+                    rawQuality = results[6]
+                end
+                itemID = ReadNumberValue(itemID)
+                count = math.max(1, math.floor(ReadNumberValue(count) or 1))
+                local icon = ReadNumberValue(rawIcon) or ReadTextValue(rawIcon)
+                local quality = ReadNumberValue(rawQuality)
+                if itemID and itemID > 0 then
+                    itemID = math.floor(itemID)
+                    AddItem(items, itemID, count, "mail", nil, icon, quality)
+                    if entry and #entry.items < MAIL_ATTACHMENT_LIMIT then
+                        entry.items[#entry.items + 1] = {
+                            itemID = itemID,
+                            count = count,
+                        }
+                    end
+                end
+            end
+        end
+    end
+    local activity = {
+        scannedAt = now,
+        count = num,
+        shown = #entries,
+        unread = unread,
+        returned = returned,
+        money = totalMoney,
+        cod = totalCod,
+        earliestExpiry = earliestExpiry,
+        entries = entries,
+    }
+    return items, activity, nil
+end
+
+function Inventory:CollectMailItems()
+    local items, _, err = ScanMailbox(time())
+    if not items then
+        return nil, err
     end
     return items
 end
 
-function Inventory:CollectAuctionItems()
+local function ScanAuctionHouse(now)
     local ah = rawget(_G, "C_AuctionHouse")
     if type(ah) ~= "table" or type(ah.GetNumOwnedAuctions) ~= "function"
         or type(ah.GetOwnedAuctionInfo) ~= "function" then
-        return nil, "no_api"
+        return nil, nil, "no_api"
     end
-    local okNum, num = pcall(ah.GetNumOwnedAuctions)
-    if not okNum or type(num) ~= "number" then
-        return nil, "no_api"
+    local okNum, rawNum = pcall(ah.GetNumOwnedAuctions)
+    local num = ReadNumberValue(rawNum)
+    if not okNum or not num or num < 0 then
+        return nil, nil, "no_api"
     end
+    num = math.floor(num)
     local auctionStatus = Enum and type(Enum.AuctionStatus) == "table" and Enum.AuctionStatus or nil
     local activeStatus = auctionStatus and auctionStatus.Active
     local items = {}
+    local entries = {}
+    local totalCount, totalBid, totalBuyout, earliestExpiry = 0, 0, 0, nil
     for index = 1, num do
         local okInfo, info = pcall(ah.GetOwnedAuctionInfo, index)
         if okInfo and type(info) == "table" then
             if not activeStatus or info.status == nil or info.status == activeStatus then
-                local itemID = info.itemKey and info.itemKey.itemID or info.itemID
-                if type(itemID) == "number" and itemID > 0 then
-                    local count = tonumber(info.quantity or info.itemCount) or 1
-                    AddItem(items, itemID, count, "auctions", info.itemLink, nil,
-                        info.itemQuality or info.quality)
+                local itemID = ReadNumberValue(info.itemKey and info.itemKey.itemID or info.itemID)
+                local quantity = math.max(1, math.floor(
+                    ReadNumberValue(info.quantity or info.itemCount) or 1))
+                local quality = ReadNumberValue(info.itemQuality or info.quality)
+                if itemID and itemID > 0 then
+                    itemID = math.floor(itemID)
+                    AddItem(items, itemID, quantity, "auctions", info.itemLink, nil, quality)
+                    local bid = math.max(0, math.floor(ReadNumberValue(info.bidAmount) or 0))
+                    local buyout = math.max(0, math.floor(ReadNumberValue(info.buyoutAmount) or 0))
+                    local timeLeft = ReadNumberValue(info.timeLeft)
+                    if timeLeft then
+                        timeLeft = math.floor(timeLeft)
+                    end
+                    local timeLeftSeconds = ReadNumberValue(info.timeLeftSeconds)
+                    if timeLeftSeconds and timeLeftSeconds > 0 then
+                        timeLeftSeconds = math.floor(timeLeftSeconds)
+                    else
+                        timeLeftSeconds = nil
+                    end
+                    local bandSeconds = timeLeft and AUCTION_TIME_LEFT_SECONDS[timeLeft] or nil
+                    local duration = timeLeftSeconds or bandSeconds
+                    local expiresAt = duration and (now + duration) or nil
+                    totalCount = totalCount + 1
+                    totalBid = totalBid + bid
+                    totalBuyout = totalBuyout + buyout
+                    if expiresAt and (earliestExpiry == nil or expiresAt < earliestExpiry) then
+                        earliestExpiry = expiresAt
+                    end
+                    if #entries < MAX_ACTIVITY_AUCTIONS then
+                        entries[#entries + 1] = {
+                            itemID = itemID,
+                            quantity = quantity,
+                            bid = bid,
+                            buyout = buyout,
+                            timeLeft = timeLeft,
+                            timeLeftSeconds = timeLeftSeconds,
+                            expiresAt = expiresAt,
+                            hasBid = ReadTextValue(info.bidder) ~= nil,
+                        }
+                    end
                 end
             end
         end
+    end
+    local activity = {
+        scannedAt = now,
+        count = totalCount,
+        shown = #entries,
+        totalBid = totalBid,
+        totalBuyout = totalBuyout,
+        earliestExpiry = earliestExpiry,
+        entries = entries,
+    }
+    return items, activity, nil
+end
+
+function Inventory:CollectAuctionItems()
+    local items, _, err = ScanAuctionHouse(time())
+    if not items then
+        return nil, err
     end
     return items
 end
 
 function Inventory:CollectGuildBankItems()
     if type(GetNumGuildBankTabs) ~= "function" then
-        return nil, "no_api"
+        return nil, nil, "no_api"
     end
     local okTabs, tabs = pcall(GetNumGuildBankTabs)
     if not okTabs or type(tabs) ~= "number" or tabs <= 0 then
-        return nil, "no_api"
+        return nil, nil, "no_api"
     end
     local items = {}
+    local tabMeta = {}
     for tab = 1, tabs do
         local viewable = true
+        local tabName, tabIcon
         if type(GetGuildBankTabInfo) == "function" then
             local results = { pcall(GetGuildBankTabInfo, tab) }
-            if results[1] and results[4] == false then
-                viewable = false
+            if results[1] then
+                tabName = ReadTextValue(results[2])
+                if type(results[3]) == "string" or type(results[3]) == "number" then
+                    tabIcon = results[3]
+                end
+                if results[4] == false then
+                    viewable = false
+                end
             end
         end
         if viewable then
+            local tabItemCount = 0
             for slot = 1, 98 do
                 local link
                 if type(GetGuildBankItemLink) == "function" then
@@ -725,11 +1065,14 @@ function Inventory:CollectGuildBankItems()
                 end
                 if link then
                     local itemID
-                    local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
-                    if type(instant) == "function" then
-                        local okID, id = pcall(instant, link)
-                        if okID then
-                            itemID = tonumber(id)
+                    local Data = GetHostData()
+                    if Data and type(Data.ItemProfile) == "function" then
+                        local okID, profile = pcall(Data.ItemProfile, link, { detailedLevel = false })
+                        if okID and type(profile) == "table" then
+                            itemID = tonumber(profile.itemID)
+                            if not itemID or itemID <= 0 then
+                                itemID = tonumber(link:match("item:(%d+)"))
+                            end
                         end
                     end
                     if not itemID then
@@ -741,17 +1084,32 @@ function Inventory:CollectGuildBankItems()
                             local results = { pcall(GetGuildBankItemInfo, tab, slot) }
                             if results[1] then
                                 icon = results[2]
-                                count = tonumber(results[3]) or 1
-                                quality = results[6]
+                                count = math.max(1, math.floor(
+                                    ReadNumberValue(results[3]) or 1))
+                                quality = ReadNumberValue(results[6])
                             end
                         end
                         AddItem(items, itemID, count, "guild", link, icon, quality)
+                        local entry = items[itemID]
+                        if type(entry) == "table" then
+                            if type(entry.tabs) ~= "table" then
+                                entry.tabs = {}
+                            end
+                            entry.tabs[tab] = (tonumber(entry.tabs[tab]) or 0) + count
+                        end
+                        tabItemCount = tabItemCount + 1
                     end
                 end
             end
+            tabMeta[#tabMeta + 1] = {
+                index = tab,
+                name = tabName,
+                icon = tabIcon,
+                itemCount = tabItemCount,
+            }
         end
     end
-    return items
+    return items, tabMeta, nil
 end
 
 function Inventory:CollectVoidItems()
@@ -816,9 +1174,9 @@ function Inventory:ScanGuildBank()
     if not guild then
         return false, "no_guild"
     end
-    local scanned, err = self:CollectGuildBankItems()
+    local scanned, tabsMeta, err = self:CollectGuildBankItems()
     if not scanned then
-        return false, err
+        return false, tabsMeta or err
     end
     local db = self:EnsureDB()
     if type(db.guilds) ~= "table" then
@@ -839,6 +1197,7 @@ function Inventory:ScanGuildBank()
         items = scanned,
         itemCount = self:CountItems(scanned),
         money = money,
+        tabs = tabsMeta or {},
     }
     db.guilds[guild.key] = guildData
     self.aggregate = nil
@@ -860,6 +1219,8 @@ function Inventory:GetGuilds()
                 updatedAt = guild.updatedAt or 0,
                 money = tonumber(guild.money) or 0,
                 itemCount = tonumber(guild.itemCount) or self:CountItems(guild.items or {}),
+                tabs = type(guild.tabs) == "table" and guild.tabs or {},
+                tabCount = type(guild.tabs) == "table" and #guild.tabs or 0,
             }
         end
     end
@@ -870,10 +1231,16 @@ function Inventory:GetGuilds()
         end
         return an < bn
     end)
-    return list
+    return DeepCopy(list)
 end
 
-function Inventory:GetGuildItems(guildKey)
+function Inventory:GetGuildItems(guildKey, opts)
+    if type(opts) == "number" then
+        opts = { minQuality = opts }
+    end
+    opts = type(opts) == "table" and opts or {}
+    local minQuality = tonumber(opts.minQuality) or 0
+    local tabIndex = tonumber(opts.tab)
     local db = self:EnsureDB()
     local guild = guildKey and db.guilds and db.guilds[guildKey]
     local list = {}
@@ -881,14 +1248,25 @@ function Inventory:GetGuildItems(guildKey)
         return list
     end
     for itemID, entry in pairs(guild.items) do
-        local count = tonumber(entry.guild or entry.total) or 0
-        if count > 0 then
+        local count = 0
+        if tabIndex then
+            if type(entry.tabs) == "table" then
+                count = tonumber(entry.tabs[tabIndex]) or 0
+            else
+                count = tonumber(entry.guild or entry.total) or 0
+            end
+        else
+            count = tonumber(entry.guild or entry.total) or 0
+        end
+        local quality = tonumber(entry.quality) or 0
+        if count > 0 and (minQuality <= 0 or quality >= minQuality) then
             list[#list + 1] = {
                 itemID = itemID,
                 name = entry.name or ("#" .. tostring(itemID)),
                 icon = entry.icon,
                 quality = entry.quality,
                 count = count,
+                tabs = entry.tabs,
             }
         end
     end
@@ -898,7 +1276,16 @@ function Inventory:GetGuildItems(guildKey)
         end
         return tostring(a.name or "") < tostring(b.name or "")
     end)
-    return list
+    return DeepCopy(list)
+end
+
+function Inventory:GetGuildTabs(guildKey)
+    local db = self:EnsureDB()
+    local guild = guildKey and db.guilds and db.guilds[guildKey]
+    if type(guild) == "table" and type(guild.tabs) == "table" then
+        return DeepCopy(guild.tabs)
+    end
+    return {}
 end
 
 function Inventory:GetGuildSummary(itemID)
@@ -961,6 +1348,15 @@ function Inventory:ScanCurrencies()
             local id = tonumber(info.currencyID)
             if id and id > 0 then
                 local maxQuantity = tonumber(info.maxQuantity) or 0
+                local accountTransferable = info.isAccountTransferable == true
+                if info.isAccountTransferable == nil
+                    and type(infoAPI.IsAccountTransferableCurrency) == "function" then
+                    local okTransfer, transferable = pcall(
+                        infoAPI.IsAccountTransferableCurrency, id)
+                    if okTransfer and transferable == true then
+                        accountTransferable = true
+                    end
+                end
                 currencies[id] = {
                     currencyID = id,
                     name = type(info.name) == "string" and info.name or ("#" .. tostring(id)),
@@ -968,6 +1364,7 @@ function Inventory:ScanCurrencies()
                     quantity = tonumber(info.quantity) or 0,
                     maxQuantity = maxQuantity > 0 and maxQuantity or nil,
                     isAccountWide = (info.isAccountWide == true or info.isAccountWideCurrency == true) and true or nil,
+                    isAccountTransferable = accountTransferable and true or nil,
                 }
             end
         end
@@ -989,6 +1386,7 @@ function Inventory:ScanCurrencies()
     end
     charData.currencies = currencies
     charData.currencyUpdatedAt = time()
+    TouchRevision(db)
     self.currencyAggregate = nil
     self.currencyMap = nil
     self.currencyList = nil
@@ -996,6 +1394,60 @@ function Inventory:ScanCurrencies()
         WarbandMateAPI:RequestRefresh()
     end
     return true, self:CountItems(currencies)
+end
+
+function Inventory:UpdateCurrency(currencyID)
+    local id = tonumber(currencyID)
+    if not id or id <= 0 then
+        return false
+    end
+    local key = GetCharKey()
+    if not key then
+        return false
+    end
+    local infoAPI = rawget(_G, "C_CurrencyInfo")
+    if type(infoAPI) ~= "table" or type(infoAPI.GetCurrencyInfo) ~= "function" then
+        return false
+    end
+    local db = self:EnsureDB()
+    local charData = db.chars[key]
+    local currencies = charData and charData.currencies
+    local existing = type(currencies) == "table" and currencies[id] or nil
+    if type(existing) ~= "table" then
+        return false
+    end
+    local okInfo, info = pcall(infoAPI.GetCurrencyInfo, id)
+    if not okInfo or type(info) ~= "table" then
+        return false
+    end
+    local maxQuantity = tonumber(info.maxQuantity) or 0
+    local accountTransferable = info.isAccountTransferable == true
+    if info.isAccountTransferable == nil
+        and type(infoAPI.IsAccountTransferableCurrency) == "function" then
+        local okTransfer, transferable = pcall(infoAPI.IsAccountTransferableCurrency, id)
+        if okTransfer and transferable == true then
+            accountTransferable = true
+        end
+    end
+    currencies[id] = {
+        currencyID = id,
+        name = type(info.name) == "string" and info.name or existing.name or ("#" .. tostring(id)),
+        icon = info.iconFileID or existing.icon,
+        quantity = tonumber(info.quantity) or existing.quantity or 0,
+        maxQuantity = maxQuantity > 0 and maxQuantity or existing.maxQuantity,
+        isAccountWide = (info.isAccountWide == true or info.isAccountWideCurrency == true
+            or existing.isAccountWide == true) and true or nil,
+        isAccountTransferable = accountTransferable and true or existing.isAccountTransferable,
+    }
+    charData.currencyUpdatedAt = time()
+    TouchRevision(db)
+    self.currencyAggregate = nil
+    self.currencyMap = nil
+    self.currencyList = nil
+    if WarbandMateAPI and WarbandMateAPI.RequestRefresh then
+        WarbandMateAPI:RequestRefresh()
+    end
+    return true
 end
 
 function Inventory:QueueCurrencyScan()
@@ -1030,12 +1482,23 @@ function Inventory:GetCurrencies()
                             icon = info.icon or info.iconFileID,
                             total = 0,
                             accountWide = false,
+                            accountTransferable = false,
                             chars = {},
                             count = 0,
                             sum = 0,
                             accountWideMax = 0,
                         }
                         aggregate[id] = row
+                    else
+                        if row.icon == nil then
+                            row.icon = info.icon or info.iconFileID
+                        end
+                        if (not row.name or row.name:sub(1, 1) == "#") and info.name then
+                            row.name = info.name
+                        end
+                    end
+                    if info.isAccountTransferable then
+                        row.accountTransferable = true
                     end
                     local qty = tonumber(info.quantity) or 0
                     row.count = row.count + 1
@@ -1062,6 +1525,8 @@ function Inventory:GetCurrencies()
         end
         for _, row in pairs(aggregate) do
             row.total = row.accountWide and row.accountWideMax or row.sum
+            row.isAccountTransferable = row.accountTransferable and true or nil
+            row.accountTransferable = nil
             row.sum = nil
             row.accountWideMax = nil
             row.quantity = row.total
@@ -1086,7 +1551,7 @@ function Inventory:GetCurrencies()
         end)
         self.currencyList = list
     end
-    return self.currencyList
+    return DeepCopy(self.currencyList)
 end
 
 function Inventory:GetCurrencySummary(currencyID)
@@ -1095,7 +1560,8 @@ function Inventory:GetCurrencySummary(currencyID)
         return nil
     end
     self:GetCurrencies()
-    return self.currencyMap and self.currencyMap[currencyID] or nil
+    local row = self.currencyMap and self.currencyMap[currencyID] or nil
+    return row and DeepCopy(row) or nil
 end
 
 function Inventory:GetCurrencyTotal(currencyID)
@@ -1103,19 +1569,42 @@ function Inventory:GetCurrencyTotal(currencyID)
     return row and tonumber(row.total) or 0
 end
 
-function Inventory:AddShoppingItem(itemID, quantity)
+function Inventory:AdjustShoppingTarget(itemID, delta)
     itemID = tonumber(itemID)
-    quantity = tonumber(quantity)
+    delta = tonumber(delta)
     if not itemID or itemID <= 0 then
         return false
     end
-    if not quantity or quantity <= 0 then
-        quantity = 1
+    if not delta or delta <= 0 then
+        delta = 1
     end
     local db = self:EnsureDB()
     db.shopping = db.shopping or {}
     local current = tonumber(db.shopping[itemID]) or 0
-    db.shopping[itemID] = current + quantity
+    db.shopping[itemID] = current + delta
+    TouchRevision(db)
+    return true, db.shopping[itemID]
+end
+
+-- Compatibility alias: the stored value is the desired total target.
+function Inventory:AddShoppingItem(itemID, delta)
+    return self:AdjustShoppingTarget(itemID, delta)
+end
+
+function Inventory:SetShoppingTarget(itemID, target)
+    itemID = tonumber(itemID)
+    target = tonumber(target)
+    if not itemID or itemID <= 0 then
+        return false
+    end
+    local db = self:EnsureDB()
+    db.shopping = db.shopping or {}
+    if not target or target <= 0 then
+        db.shopping[itemID] = nil
+    else
+        db.shopping[itemID] = math.floor(target)
+    end
+    TouchRevision(db)
     return true, db.shopping[itemID]
 end
 
@@ -1126,12 +1615,14 @@ function Inventory:RemoveShoppingItem(itemID)
         return false
     end
     db.shopping[itemID] = nil
+    TouchRevision(db)
     return true
 end
 
 function Inventory:ClearShoppingList()
     local db = self:EnsureDB()
     db.shopping = {}
+    TouchRevision(db)
     return true
 end
 
@@ -1197,11 +1688,12 @@ function Inventory:ScanExternal(kind)
     if not key then
         return false, "no character"
     end
-    local scanned, err
+    local scanned, activity, err
+    local now = time()
     if kind == "mail" then
-        scanned, err = self:CollectMailItems()
+        scanned, activity, err = ScanMailbox(now)
     elseif kind == "auctions" then
-        scanned, err = self:CollectAuctionItems()
+        scanned, activity, err = ScanAuctionHouse(now)
     else
         scanned, err = self:CollectVoidItems()
     end
@@ -1245,9 +1737,20 @@ function Inventory:ScanExternal(kind)
         end
     end
     charData.itemCount = self:CountItems(items)
-    charData.updatedAt = time()
-    db.lastScan = time()
+    if activity then
+        if type(charData.activity) ~= "table" then
+            charData.activity = {}
+        end
+        if kind == "mail" then
+            charData.activity.mail = activity
+        elseif kind == "auctions" then
+            charData.activity.auctions = activity
+        end
+    end
+    charData.updatedAt = now
+    db.lastScan = now
     db.lastChar = key
+    TouchRevision(db)
     self.aggregate = nil
     if WarbandMateAPI and WarbandMateAPI.RequestRefresh then
         WarbandMateAPI:RequestRefresh()
@@ -1274,14 +1777,140 @@ end
 
 function Inventory:GetCharacter(key)
     local db = self:EnsureDB()
-    return db.chars[key]
+    local char = db.chars[key]
+    return char and DeepCopy(char) or nil
+end
+
+function Inventory:GetCharacterUsage(key)
+    local db = self:EnsureDB()
+    local char = type(db.chars) == "table" and db.chars[key] or nil
+    if type(char) ~= "table" then
+        return nil
+    end
+    local stamp = tostring(char.updatedAt or 0) .. ":" .. tostring(char.itemCount or 0)
+        .. ":" .. tostring(db.revision or 0) .. ":" .. tostring(db.lastScan or 0)
+    local cache = self._usageCache
+    if type(cache) ~= "table" then
+        cache = {}
+        self._usageCache = cache
+    end
+    local cached = cache[key]
+    if type(cached) == "table" and cached.stamp == stamp and type(cached.usage) == "table" then
+        return DeepCopy(cached.usage)
+    end
+    local usage = {
+        itemTypes = 0,
+        total = 0,
+        bags = 0,
+        bank = 0,
+        warband = 0,
+        reagent = 0,
+        equipped = 0,
+        mail = 0,
+        auctions = 0,
+        guild = 0,
+        ["void"] = 0,
+        currencies = 0,
+    }
+    local items = type(char.items) == "table" and char.items or {}
+    for _, entry in pairs(items) do
+        if type(entry) == "table" then
+            usage.itemTypes = usage.itemTypes + 1
+            usage.total = usage.total + (tonumber(entry.total) or 0)
+            usage.bags = usage.bags + (tonumber(entry.bags) or 0)
+            usage.bank = usage.bank + (tonumber(entry.bank) or 0)
+            usage.warband = usage.warband + (tonumber(entry.warband) or 0)
+            usage.reagent = usage.reagent + (tonumber(entry.reagent) or 0)
+            usage.equipped = usage.equipped + (tonumber(entry.equipped) or 0)
+            usage.mail = usage.mail + (tonumber(entry.mail) or 0)
+            usage.auctions = usage.auctions + (tonumber(entry.auctions) or 0)
+            usage.guild = usage.guild + (tonumber(entry.guild) or 0)
+            usage["void"] = usage["void"] + (tonumber(entry["void"]) or 0)
+        end
+    end
+    for _ in pairs(type(char.currencies) == "table" and char.currencies or {}) do
+        usage.currencies = usage.currencies + 1
+    end
+    cache[key] = { stamp = stamp, usage = usage }
+    return DeepCopy(usage)
+end
+
+function Inventory:GetCharacterCurrencies(key)
+    local db = self:EnsureDB()
+    local char = type(db.chars) == "table" and db.chars[key] or nil
+    if type(char) == "table" and type(char.currencies) == "table" then
+        return DeepCopy(char.currencies)
+    end
+    return nil
+end
+
+function Inventory:GetCharacterActivity(key)
+    local db = self:EnsureDB()
+    local char = type(db.chars) == "table" and db.chars[key] or nil
+    if type(char) == "table" and type(char.activity) == "table" then
+        return DeepCopy(char.activity)
+    end
+    return nil
+end
+
+function Inventory:GetActivities()
+    local db = self:EnsureDB()
+    local list = {}
+    for key, char in pairs(db.chars or {}) do
+        if type(char) == "table" and type(char.activity) == "table" then
+            list[#list + 1] = {
+                key = key,
+                name = char.name,
+                realm = char.realm,
+                classID = char.classID,
+                classFile = char.classFile,
+                updatedAt = char.updatedAt,
+                activity = char.activity,
+            }
+        end
+    end
+    table.sort(list, function(a, b)
+        local an = tostring(a.name or a.key or "")
+        local bn = tostring(b.name or b.key or "")
+        if an ~= bn then
+            return an < bn
+        end
+        return tostring(a.key or "") < tostring(b.key or "")
+    end)
+    return DeepCopy(list)
+end
+
+function Inventory:ClearActivity(key)
+    local db = self:EnsureDB()
+    if type(key) == "string" and key ~= "" then
+        local char = type(db.chars) == "table" and db.chars[key] or nil
+        if type(char) ~= "table" then
+            return false
+        end
+        char.activity = nil
+        TouchRevision(db)
+        if WarbandMateAPI and WarbandMateAPI.RequestRefresh then
+            pcall(WarbandMateAPI.RequestRefresh, WarbandMateAPI)
+        end
+        return true
+    end
+    for _, char in pairs(db.chars or {}) do
+        if type(char) == "table" then
+            char.activity = nil
+        end
+    end
+    TouchRevision(db)
+    if WarbandMateAPI and WarbandMateAPI.RequestRefresh then
+        pcall(WarbandMateAPI.RequestRefresh, WarbandMateAPI)
+    end
+    return true
 end
 
 function Inventory:GetCharacters()
     local db = self:EnsureDB()
     local list = {}
     for _, char in pairs(db.chars) do
-        list[#list + 1] = char
+        list[#list + 1] = DeepCopy(char)
     end
     table.sort(list, function(a, b)
         return (a.updatedAt or 0) > (b.updatedAt or 0)
@@ -1327,9 +1956,11 @@ function Inventory:BuildSearchText(row)
 end
 
 function Inventory:EnrichRow(row)
-    if (not row.name or not row.icon or row.classID == nil) and row.itemID then
-        local name, icon, quality, classID, subclassID, equipLoc, itemLevel, sellPrice, itemType, itemSubType =
-            GetItemMetadata(row.itemID, row.icon, row.quality)
+    if (not row.name or not row.icon or row.classID == nil or row.expansionID == nil)
+        and row.itemID then
+        local name, icon, quality, classID, subclassID, equipLoc, itemLevel, sellPrice, itemType, itemSubType,
+            expansionID =
+            GetItemMetadata(row.itemID, row.icon, row.quality, nil, true)
         row.name = row.name or name
         row.icon = row.icon or icon
         if row.quality == nil then
@@ -1356,12 +1987,15 @@ function Inventory:EnrichRow(row)
         if row.itemSubType == nil then
             row.itemSubType = itemSubType
         end
+        if row.expansionID == nil then
+            row.expansionID = expansionID
+        end
     end
     row.category = self:ClassifyItem(row)
     row.searchText = self:BuildSearchText(row)
 end
 
-function Inventory:GetAggregated()
+local function GetAggregateCache(self)
     if self.aggregate then
         return self.aggregate
     end
@@ -1383,6 +2017,7 @@ function Inventory:GetAggregated()
                 sellPrice = entry.sellPrice,
                 itemType = entry.itemType,
                 itemSubType = entry.itemSubType,
+                expansionID = entry.expansionID,
                 total = 0,
                 bags = 0,
                 bank = 0,
@@ -1403,46 +2038,90 @@ function Inventory:GetAggregated()
 
     for key, char in pairs(db.chars) do
         for itemID, entry in pairs(char.items or {}) do
-            local row = EnsureRow(itemID, entry)
-            row.total = row.total + (entry.total or 0)
-            for _, kind in ipairs(CONTAINER_KINDS) do
-                if kind ~= "guild" then
-                    row[kind] = (row[kind] or 0) + (entry[kind] or 0)
+            local total = tonumber(entry.total) or 0
+            if total > 0 then
+                local row = EnsureRow(itemID, entry)
+                row.total = row.total + total
+                for _, kind in ipairs(CONTAINER_KINDS) do
+                    if kind ~= "guild" and kind ~= "warband" then
+                        row[kind] = (row[kind] or 0) + (entry[kind] or 0)
+                    end
                 end
+                row.chars[#row.chars + 1] = {
+                    key = key,
+                    name = char.name or key,
+                    realm = char.realm,
+                    classID = char.classID,
+                    classFile = char.classFile,
+                    count = total,
+                    bags = entry.bags or 0,
+                    bank = entry.bank or 0,
+                    warband = 0,
+                    reagent = entry.reagent or 0,
+                    equipped = entry.equipped or 0,
+                    mail = entry.mail or 0,
+                    auctions = entry.auctions or 0,
+                    guild = 0,
+                    ["void"] = entry["void"] or 0,
+                }
             end
-            row.chars[#row.chars + 1] = {
-                key = key,
-                name = char.name or key,
-                realm = char.realm,
-                classID = char.classID,
-                classFile = char.classFile,
-                count = entry.total or 0,
-                bags = entry.bags or 0,
-                bank = entry.bank or 0,
-                warband = entry.warband or 0,
-                reagent = entry.reagent or 0,
-                equipped = entry.equipped or 0,
-                mail = entry.mail or 0,
-                auctions = entry.auctions or 0,
-                guild = 0,
-                ["void"] = entry["void"] or 0,
-            }
+        end
+    end
+
+    if self.settings.includeWarband ~= false and type(db.warband) == "table"
+        and type(db.warband.items) == "table" then
+        for itemID, entry in pairs(db.warband.items) do
+            local count = tonumber(entry.warband) or tonumber(entry.total) or 0
+            if count > 0 then
+                local row = EnsureRow(itemID, entry)
+                row.total = row.total + count
+                row.warband = (row.warband or 0) + count
+            end
         end
     end
 
     for guildKey, guild in pairs(db.guilds or {}) do
         if type(guild) == "table" and type(guild.items) == "table" then
+            local tabNames = {}
+            for _, tab in ipairs(type(guild.tabs) == "table" and guild.tabs or {}) do
+                local index = type(tab) == "table" and tonumber(tab.index) or nil
+                if index and index > 0 then
+                    local name = type(tab.name) == "string" and tab.name or nil
+                    if name == "" then
+                        name = nil
+                    end
+                    tabNames[index] = name
+                end
+            end
             for itemID, entry in pairs(guild.items) do
                 local count = tonumber(entry.guild or entry.total) or 0
                 if count > 0 then
                     local row = EnsureRow(itemID, entry)
                     row.total = row.total + count
                     row.guild = (row.guild or 0) + count
+                    local tabs = {}
+                    if type(entry.tabs) == "table" then
+                        for tabIndex, tabCount in pairs(entry.tabs) do
+                            local index = tonumber(tabIndex)
+                            local quantity = tonumber(tabCount) or 0
+                            if index and index > 0 and quantity > 0 then
+                                tabs[#tabs + 1] = {
+                                    index = index,
+                                    count = quantity,
+                                    name = tabNames[index],
+                                }
+                            end
+                        end
+                        table.sort(tabs, function(a, b)
+                            return a.index < b.index
+                        end)
+                    end
                     row.guilds[#row.guilds + 1] = {
                         key = guildKey,
                         name = guild.name or guildKey,
                         realm = guild.realm,
                         count = count,
+                        tabs = #tabs > 0 and tabs or nil,
                     }
                 end
             end
@@ -1473,8 +2152,8 @@ function Inventory:GetAggregated()
     return aggregate
 end
 
-function Inventory:GetAggregatedList()
-    local aggregate = self:GetAggregated()
+local function GetAggregateRowsSorted(self)
+    local aggregate = GetAggregateCache(self)
     local list = {}
     for _, row in pairs(aggregate) do
         list[#list + 1] = row
@@ -1488,17 +2167,26 @@ function Inventory:GetAggregatedList()
     return list
 end
 
+function Inventory:GetAggregated()
+    return DeepCopy(GetAggregateCache(self))
+end
+
+function Inventory:GetAggregatedList()
+    return DeepCopy(GetAggregateRowsSorted(self))
+end
+
 function Inventory:Find(itemID)
-    return self:GetAggregated()[itemID]
+    local row = GetAggregateCache(self)[itemID]
+    return row and DeepCopy(row) or nil
 end
 
 function Inventory:GetTotal(itemID)
-    local row = self:Find(itemID)
+    local row = GetAggregateCache(self)[itemID]
     return row and row.total or 0
 end
 
 function Inventory:GetTotalAt(itemID, kind)
-    local row = self:Find(itemID)
+    local row = GetAggregateCache(self)[itemID]
     if not row or type(kind) ~= "string" then
         return 0
     end
@@ -1506,7 +2194,7 @@ function Inventory:GetTotalAt(itemID, kind)
 end
 
 function Inventory:GetLocations(itemID)
-    local row = self:Find(itemID)
+    local row = GetAggregateCache(self)[itemID]
     local result = {}
     if not row then
         return result
@@ -1690,11 +2378,13 @@ function Inventory:ExportShoppingList(listName, entries)
 
         local name = customName
         if type(name) ~= "string" or name == "" then
-            local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-            if getInfo then
-                local ok, itemName = pcall(getInfo, itemID)
-                if ok and type(itemName) == "string" and itemName ~= "" then
-                    name = itemName
+            local Data = GetHostData()
+            if Data and type(Data.ItemProfile) == "function" then
+                local ok, profile = pcall(Data.ItemProfile, itemID, { detailedLevel = false })
+                if ok and type(profile) == "table" and profile.resolved == true
+                    and type(profile.name) == "string" and profile.name ~= ""
+                then
+                    name = profile.name
                 end
             end
         end
@@ -1827,11 +2517,51 @@ function Inventory:Query(options)
     local category = options.category or "all"
     local sort = options.sort or "category"
     local tokens = self:ParseSearchTokens(options.search)
+    local location = options.location
+    if type(location) ~= "string" or location == "" or location == "all" then
+        location = nil
+    end
+    local minQuality = tonumber(options.minQuality)
+    if minQuality and minQuality <= 0 then
+        minQuality = nil
+    end
+    local equipLoc = type(options.equipLoc) == "string" and options.equipLoc ~= ""
+        and string.upper(options.equipLoc) or nil
+    local minItemLevel = tonumber(options.minItemLevel)
+    if minItemLevel and minItemLevel <= 0 then
+        minItemLevel = nil
+    end
+    local maxItemLevel = tonumber(options.maxItemLevel)
+    if maxItemLevel and maxItemLevel <= 0 then
+        maxItemLevel = nil
+    end
+    local expansionID = tonumber(options.expansionID)
+    if expansionID and expansionID < 0 then
+        expansionID = nil
+    end
 
-    local list = self:GetAggregatedList()
+    local list = GetAggregateRowsSorted(self)
     local result = {}
     for _, row in ipairs(list) do
         local pass = category == "all" or row.category == category
+        if pass and location then
+            pass = (tonumber(row[location]) or 0) > 0
+        end
+        if pass and minQuality then
+            pass = (tonumber(row.quality) or 0) >= minQuality
+        end
+        if pass and equipLoc then
+            pass = type(row.equipLoc) == "string" and string.upper(row.equipLoc) == equipLoc
+        end
+        if pass and minItemLevel then
+            pass = (tonumber(row.itemLevel) or 0) >= minItemLevel
+        end
+        if pass and maxItemLevel then
+            pass = (tonumber(row.itemLevel) or 0) <= maxItemLevel
+        end
+        if pass and expansionID then
+            pass = tonumber(row.expansionID) == expansionID
+        end
         if pass and #tokens > 0 then
             pass = self:RowMatchesTokens(row, tokens)
         end
@@ -1846,11 +2576,11 @@ function Inventory:Query(options)
     if options.limit and #result > options.limit then
         local trimmed = {}
         for index = 1, options.limit do
-            trimmed[index] = result[index]
+            trimmed[index] = DeepCopy(result[index])
         end
         return trimmed
     end
-    return result
+    return DeepCopy(result)
 end
 
 function Inventory:Search(text)
@@ -1858,9 +2588,9 @@ function Inventory:Search(text)
     -- Preserve the old name-only fallback for callers passing plain text.
     if #result == 0 and type(text) == "string" and text ~= "" then
         local needle = string.lower(text)
-        for _, row in ipairs(self:GetAggregatedList()) do
+        for _, row in ipairs(GetAggregateRowsSorted(self)) do
             if string.find(string.lower(row.name or tostring(row.itemID)), needle, 1, true) then
-                result[#result + 1] = row
+                result[#result + 1] = DeepCopy(row)
                 if #result >= 200 then
                     break
                 end
@@ -1900,7 +2630,7 @@ function Inventory:CreateShoppingList(listName, entries)
 end
 
 function Inventory:GetDB()
-    return self:EnsureDB()
+    return DeepCopy(self:EnsureDB())
 end
 
 Inventory.bankOpen = false
@@ -1940,17 +2670,6 @@ end
 
 function Runtime:IsAutoScanOn()
     return Inventory:GetSettings().autoScan == true
-end
-
-function Runtime:SetAutoScan(enabled)
-    Inventory:EnsureDB()
-    self.settingsOverride = nil
-    return enabled and true or false
-end
-
-function Runtime:SetBagSkin(enabled)
-    Inventory:EnsureDB()
-    return enabled and true or false
 end
 
 function Runtime:IsBagSkinEnabled()
@@ -2006,37 +2725,37 @@ function Runtime:Enable(module)
         Inventory:EnsureDB()
         self:ApplyBagSkin()
         if self:IsAutoScanOn() then
-            self:RequestScan(0.5)
+            self:RequestScan(3.0)
         end
-        self:QueueCurrencyScan()
+        self:QueueCurrencyScan(3.0)
     end)
     Add("PLAYER_ENTERING_WORLD", function()
         Inventory:EnsureDB()
         self:ApplyBagSkin()
         if self:IsAutoScanOn() then
-            self:RequestScan(0.5)
+            self:RequestScan(3.0)
         end
-        self:QueueCurrencyScan()
+        self:QueueCurrencyScan(3.0)
     end)
     Add("BAG_UPDATE_DELAYED", function()
         self:ApplyBagSkin()
         if self:IsAutoScanOn() then
-            self:RequestScan(0.5)
+            self:RequestScan(0.8)
         end
     end)
     Add("PLAYER_EQUIPMENT_CHANGED", function()
         if self:IsAutoScanOn() then
-            self:RequestScan(0.5)
+            self:RequestScan(0.8)
         end
     end)
     Add("PLAYERBANKSLOTS_CHANGED", function()
-        if self:IsAutoScanOn() then
-            self:RequestScan(0.4)
+        if self:IsAutoScanOn() and Inventory.bankOpen then
+            self:RequestScan(0.5)
         end
     end)
     Add("PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", function()
-        if self:IsAutoScanOn() then
-            self:RequestScan(0.4)
+        if self:IsAutoScanOn() and Inventory.bankOpen then
+            self:RequestScan(0.5)
         end
     end)
     Add("BANKFRAME_OPENED", function()
@@ -2050,8 +2769,11 @@ function Runtime:Enable(module)
     Add("BANKFRAME_CLOSED", function()
         Inventory.bankOpen = false
     end)
-    Add("CURRENCY_DISPLAY_UPDATE", function()
-        self:QueueCurrencyScan()
+    Add("CURRENCY_DISPLAY_UPDATE", function(_, currencyID)
+        if currencyID and Inventory:UpdateCurrency(currencyID) then
+            return
+        end
+        self:QueueCurrencyScan(1.0)
     end)
     Add("MAIL_SHOW", function()
         self:QueueExternalScan("mail")
@@ -2097,19 +2819,8 @@ function Runtime:Enable(module)
         if ns.BagSkin and (ns.BagSkin.pending or ns.BagSkin:IsEnabled()) then
             pcall(ns.BagSkin.Apply, ns.BagSkin)
         end
-        if self:IsAutoScanOn() then
-            self:RequestScan(0.3)
-        end
     end)
-    Add("ITEM_DATA_LOAD_RESULT", function()
-        if self:IsAutoScanOn() then
-            self:RequestScan(0.8)
-        end
-    end)
-    if self:IsAutoScanOn() then
-        self:RequestScan(0.5)
-    end
-    self:QueueCurrencyScan()
+    self:QueueCurrencyScan(1.0)
 end
 
 function Runtime:Disable(module)
@@ -2159,7 +2870,9 @@ function Runtime:RequestScan(delay)
 end
 
 function Runtime:ScanNow()
-    local ok, result = pcall(Inventory.Scan, Inventory)
+    local ok, result = pcall(Inventory.Scan, Inventory, {
+        skipBank = not Inventory.bankOpen,
+    })
     if not ok then
         local api = rawget(_G, "WarbandMateAPI")
         if api and type(api.LogError) == "function" then
@@ -2168,18 +2881,17 @@ function Runtime:ScanNow()
         return nil
     end
     self.lastScanTime = Inventory:GetLastScan()
-    self:QueueCurrencyScan()
     return result
 end
 
-function Runtime:QueueCurrencyScan()
+function Runtime:QueueCurrencyScan(delay)
     if not self.enabled then
         return
     end
     self.currencyToken = (self.currencyToken or 0) + 1
     local token = self.currencyToken
     self.pendingCurrency = token
-    Schedule(0.5, function()
+    Schedule(tonumber(delay) or 0.5, function()
         if not self.enabled or self.pendingCurrency ~= token then
             return
         end

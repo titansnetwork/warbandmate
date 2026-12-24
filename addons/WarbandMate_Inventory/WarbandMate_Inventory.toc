@@ -1,10 +1,10 @@
-﻿## Interface: 120107
+## Interface: 120107
 ## Title: WarbandMate · Bags & Inventory
 ## Title-zhCN: WarbandMate · 背包与物品
 ## Notes: Bags and inventory search, currency overview, guild bank summary and shopping list.
 ## Notes-zhCN: 背包与物品搜索、货币概览、公会银行汇总与采购清单。
 ## Author: Jason
-## Version: 2.0.0
+## Version: 2.1.0
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: WarbandMate_InventoryDB
 ## Dependencies: WarbandMate

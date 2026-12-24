@@ -21,7 +21,7 @@ local function ZoneName()
 end
 
 function ErrorLog:Add(label, message, stack)
-    label = tostring(label or "error")
+    label = tostring(label or "log")
     message = tostring(message or "")
     local db = ns.db
     if type(db) ~= "table" then
@@ -91,7 +91,7 @@ function ErrorLog:GetText()
     local db = ns.db
     local errors = db and db.errors or {}
     if #errors == 0 then
-        return ns.T("No errors recorded.", "没有记录到错误。")
+        return ns.T("No logs recorded.", "暂无日志记录。")
     end
     local lines = {}
     for index, entry in ipairs(errors) do
@@ -112,7 +112,7 @@ end
 
 function ErrorLog:ShowWindow()
     if ns.UI and ns.UI.ShowViewerWindow then
-        return ns.UI:ShowViewerWindow(ns.T("WarbandMate Errors", "WarbandMate 错误日志"), self:GetText())
+        return ns.UI:ShowViewerWindow(ns.T("WarbandMate Log", "WarbandMate 日志"), self:GetText())
     end
     ns:Print(self:GetText())
     return true

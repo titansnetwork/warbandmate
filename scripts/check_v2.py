@@ -2,11 +2,12 @@
 """Static validation for the WarbandMate v2 addons in ``addons/``.
 
 Checks:
-- the addon directory layout (host + exactly eight companion folders)
+- the addon directory layout (host + exactly ten companion folders)
 - TOC metadata, listed file existence and Lua version assignments
 - Lua syntax with ``luac -p`` when available
 - banned legacy API/brand tokens
 - forbidden legacy display terminology inside Lua string literals
+- icon style policy: official atlas first, registered minimal custom TGA art
 
 This script only inspects ``addons/``; legacy root folders are intentionally ignored.
 """
@@ -33,6 +34,8 @@ EXPECTED_COMPANIONS = [
     "WarbandMate_Macros",
     "WarbandMate_Teleport",
     "WarbandMate_Waypoint",
+    "WarbandMate_Dungeon",
+    "WarbandMate_MapNotes",
 ]
 
 # Official WoW addon-list category names. Includes the Blizzard TOC
@@ -117,7 +120,6 @@ BANNED_DISPLAY_SUBSTRINGS = [
     "界面精简",
     "任务自动化",
     "每周活动",
-    "战利品",
     "路标",
     "库存助手",
     "拾取助手",
@@ -126,6 +128,12 @@ BANNED_DISPLAY_SUBSTRINGS = [
     "角色配置",
     "装等",
     "团本",
+    "账户汇总",
+    "商人售价",
+    "账号通用",
+    "战团共享",
+    "Warband Shared",
+    "Warband shared",
 ]
 BANNED_DISPLAY_EXACT = re.compile(r"^(?:prompt|prompts|clean|enhance)$", re.IGNORECASE)
 BANNED_CJK_REPLACEMENTS = [
@@ -307,8 +315,8 @@ def check_addon(addon_dir: Path, is_host: bool, lua_files: list[Path]) -> None:
     if interface != "120107":
         fail(f"{rel(toc)}: ## Interface must be 120107 (got {interface!r})")
     version = meta.get("Version")
-    if version != "2.0.0":
-        fail(f"{rel(toc)}: ## Version must be 2.0.0 (got {version!r})")
+    if version != "2.1.0":
+        fail(f"{rel(toc)}: ## Version must be 2.1.0 (got {version!r})")
     title = meta.get("Title", "")
     if not title.startswith("WarbandMate"):
         fail(f"{rel(toc)}: ## Title must start with 'WarbandMate' (got {title!r})")
@@ -346,7 +354,7 @@ def check_addon(addon_dir: Path, is_host: bool, lua_files: list[Path]) -> None:
                 line = text.count("\n", 0, match.start()) + 1
                 fail(f"{rel(lua)}:{line}: ns.version {match.group(2)!r} does not match TOC version {version!r}")
     if is_host and not found_version:
-        fail(f"{rel(addon_dir)}: host must set ns.version = \"{version or '2.0.0'}\"")
+        fail(f"{rel(addon_dir)}: host must set ns.version = \"{version or '2.1.0'}\"")
 
 
 def check_legacy_tokens(lua_files: list[Path]) -> None:
@@ -426,6 +434,96 @@ def check_component_discipline(lua_files: list[Path]) -> None:
                 fail(f"{rel(path)}:{line_no}: removed/non-standard component helper {name!r}: {lines[line_no - 1].strip()}")
 
 
+def check_consistency_rules(lua_files: list[Path]) -> None:
+    """Keep money/visual/migration/platform logic on one shared implementation."""
+    rules = [
+        (
+            "GetMoneyString",
+            re.compile(r"\bGetMoneyString\b"),
+            lambda relpath: relpath == f"{HOST}/UI/Data.lua",
+            "money formatting must go through UI:FormatMoney and UI.Data",
+        ),
+        (
+            "SetDesaturated",
+            re.compile(r"(?<!VisualState)\.SetDesaturated\b"),
+            lambda relpath: relpath.startswith(f"{HOST}/UI/"),
+            "texture dimming must use UI.VisualState or host UI components",
+        ),
+        (
+            "settings.migrations assignment",
+            re.compile(r"settings\.migrations\.[A-Za-z0-9_]+\s*="),
+            lambda relpath: False,
+            "persisted migrations must use ns.Migrations:Run(db, key, ...)",
+        ),
+        (
+            "direct CreateTexture method",
+            re.compile(r":\s*CreateTexture\s*\("),
+            lambda relpath: relpath.startswith(f"{HOST}/UI/"),
+            "specialized textures must use UI:CreateTextureRegion or host UI components",
+        ),
+    ]
+    for path in lua_files:
+        relpath = path.relative_to(ADDONS_DIR).as_posix()
+        text = read_text(path)
+        lines = text.splitlines()
+        for name, pattern, allowed, reason in rules:
+            if allowed(relpath):
+                continue
+            for match in pattern.finditer(text):
+                line_no = text.count("\n", 0, match.start()) + 1
+                fail(f"{rel(path)}:{line_no}: {name} forbidden: {reason}: {lines[line_no - 1].strip()}")
+
+
+def check_icon_style(lua_files: list[Path]) -> None:
+    """Enforce official-atlas-first with only registered minimal custom TGA art."""
+    style_path = ADDONS_DIR / HOST / "UI" / "Style.lua"
+    if not style_path.is_file():
+        fail("missing host UI/Style.lua for icon registry check")
+        return
+    style_text = read_text(style_path)
+    for marker, message in (
+        ("officialAtlasFirst = true",
+         "iconPolicy must enable officialAtlasFirst"),
+        ("bundleExtractedBlizzardAssets = false",
+         "iconPolicy must forbid bundling extracted Blizzard assets"),
+        ('previewDir = "assets"',
+         "iconPolicy must declare the non-deployed assets preview directory"),
+    ):
+        if marker not in style_text:
+            fail(f"{rel(style_path)}: {message}")
+
+    media_dir = ADDONS_DIR / HOST / "media"
+    tga_files = sorted(media_dir.glob("*.tga")) if media_dir.is_dir() else []
+    for tga in tga_files:
+        if tga.name not in style_text:
+            fail(f"{rel(tga)}: custom TGA asset is not registered in {rel(style_path)}")
+
+    # No extracted Blizzard or stray custom binary art outside the host media root.
+    for path in sorted(ADDONS_DIR.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in {".tga", ".blp"}:
+            continue
+        try:
+            path.relative_to(media_dir)
+            continue
+        except ValueError:
+            pass
+        fail(f"{rel(path)}: art binaries may only live in {rel(media_dir)}; "
+             "reference official Blizzard assets at runtime instead of bundling them")
+
+    custom_path_re = re.compile(
+        r"Interface[/\\]+AddOns[/\\]+WarbandMate[/\\]+media[/\\]",
+        re.IGNORECASE,
+    )
+    for path in lua_files:
+        if path == style_path:
+            continue
+        text = read_text(path)
+        for line_no, literal in iter_string_literals(text):
+            if custom_path_re.search(literal):
+                fail(f"{rel(path)}:{line_no}: custom media path outside UI/Style.lua; "
+                     "register it in UI.Style.icons and read via UI:GetStyleTexture()")
+
+
 def main() -> int:
     print("WarbandMate v2 static checks (addons/ only)")
     if not ADDONS_DIR.is_dir():
@@ -444,7 +542,7 @@ def main() -> int:
     for missing in [n for n in expected if n not in companions]:
         fail(f"missing expected companion addon folder addons/{missing}")
     for extra in [n for n in companions if n not in expected]:
-        fail(f"unexpected companion addon folder addons/{extra} (expected exactly the 8 documented companions)")
+        fail(f"unexpected companion addon folder addons/{extra} (expected exactly the 10 documented companions)")
 
     # Collect all Lua files in addons/ (also from unexpected directories, so checks still apply).
     lua_files = sorted(ADDONS_DIR.rglob("*.lua"))
@@ -463,6 +561,8 @@ def main() -> int:
     check_legacy_tokens(lua_files)
     check_terminology(lua_files)
     check_component_discipline(lua_files)
+    check_consistency_rules(lua_files)
+    check_icon_style(lua_files)
 
     print(f"\nChecked {len(lua_files)} Lua file(s) in {len(dirs)} addon folder(s).")
     if warnings:

@@ -189,6 +189,7 @@ local hudFeature = {
     description = L.HUD_FEATURE_DESC,
     group = L.GROUP_FISHING,
     default = false,
+    panel = true,
     order = 20,
     keywords = { "钓鱼", "fishing", "hud", "panel", "float", "面板" },
     options = {
@@ -242,18 +243,6 @@ local hudFeature = {
             description = L.HUD_OPT_ALLOW_MOVE_DESC,
         },
         {
-            key = "moveModifier",
-            type = "select",
-            default = "shift",
-            name = L.HUD_OPT_MOVE_MODIFIER,
-            description = L.HUD_OPT_MOVE_MODIFIER_DESC,
-            choices = {
-                { value = "shift", label = "Shift" },
-                { value = "ctrl", label = "Ctrl" },
-                { value = "alt", label = "Alt" },
-            },
-        },
-        {
             key = "panelWidth",
             type = "slider",
             default = 180,
@@ -283,6 +272,7 @@ local hudFeature = {
         },
         {
             key = "backgroundOpacity",
+            hidden = true,
             type = "slider",
             default = 0,
             min = 0,
@@ -297,6 +287,7 @@ local hudFeature = {
         },
         {
             key = "rowSpacing",
+            hidden = true,
             type = "slider",
             default = 16,
             min = 10,
@@ -311,6 +302,7 @@ local hudFeature = {
         },
         {
             key = "horizontalPadding",
+            hidden = true,
             type = "slider",
             default = 10,
             min = 4,
@@ -325,6 +317,7 @@ local hudFeature = {
         },
         {
             key = "verticalPadding",
+            hidden = true,
             type = "slider",
             default = 8,
             min = 2,
@@ -348,7 +341,7 @@ local manifest = {
     title = L.TITLE,
     description = L.DESCRIPTION,
     category = "profession",
-    order = 10,
+    order = 40,
     savedVariable = "WarbandMate_FishingDB",
     keywords = { "钓鱼", "fishing", "技能", "skill", "会话", "session", "统计", "stats" },
     views = {

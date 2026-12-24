@@ -1,0 +1,20 @@
+## Interface: 120107
+## Title: WarbandMate · Map Notes
+## Title-zhCN: WarbandMate · 地图笔记
+## Notes: Static map markers for instances, services, profession trainers, class halls and transport, with search, timeline safety, minimap sync and world map fog removal.
+## Notes-zhCN: 统一显示地下城入口、服务设施、专业训练师与采集点、职业大厅和交通等静态地图标记，支持搜索、时间线安全、小地图同步与一键去迷雾。
+## Author: Jason
+## Version: 2.1.0
+## LoadSavedVariablesFirst: 1
+## SavedVariables: WarbandMate_MapNotesDB
+## Dependencies: WarbandMate
+## Category: Map
+## Category-zhCN: 地图
+
+Localization.lua
+Data.lua
+Catalog.lua
+Pins.lua
+Minimap.lua
+Views.lua
+Manifest.lua

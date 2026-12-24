@@ -562,20 +562,15 @@ local function GetItemInfoSafe(link)
     if type(link) ~= "string" or link == "" then
         return nil, nil
     end
-    local getter
-    if C_Item and type(C_Item.GetItemInfo) == "function" then
-        getter = C_Item.GetItemInfo
-    elseif type(GetItemInfo) == "function" then
-        getter = GetItemInfo
-    end
-    if not getter then
+    local Data = ns.UI and ns.UI.Data
+    if not Data or type(Data.ItemProfile) ~= "function" then
         return nil, nil
     end
-    local ok, name, _, _, level = pcall(getter, link)
-    if not ok then
+    local profile = Data.ItemProfile(link, { detailedLevel = true })
+    if not profile or not profile.resolved then
         return nil, nil
     end
-    return type(name) == "string" and name or nil, type(level) == "number" and level or nil
+    return profile.name, profile.displayItemLevel
 end
 
 local function GetSlotItemLevel(link)
@@ -1229,22 +1224,6 @@ local function UpdateSlotOverlays(options)
     end
 end
 
-local function SyncItemOverlay(ctx)
-    if not UI or not UI.ItemLevel or not UI.ItemLevel.ConfigureOverlay then
-        return
-    end
-    UI.ItemLevel.ConfigureOverlay({
-        enabled = true,
-        position = ctx:GetOption("position") or "topCenter",
-        fontSize = ToNumber(ctx:GetOption("fontSize")) or 13,
-        showBags = ctx:GetOption("showBags") ~= false,
-        showBank = ctx:GetOption("showBank") ~= false,
-        showMerchant = ctx:GetOption("showMerchant") ~= false,
-        showAuction = ctx:GetOption("showAuction") ~= false,
-        showOther = ctx:GetOption("showOther") ~= false,
-        showFlyout = ctx:GetOption("showFlyout") ~= false,
-    })
-end
 
 -- Module: actionbars ----------------------------------------------------------
 local actionBarArtLive = nil
@@ -1274,7 +1253,7 @@ WarbandMateAPI:DefineModule({
                 "隐藏主动作条背景装饰、两端装饰和页码。"),
             group = T("Appearance", "外观"),
             order = 10,
-            default = true,
+            default = false,
             keywords = { "art", "background", "endcap", "page", "装饰", "背景", "页码" },
             options = {
                 {
@@ -1453,7 +1432,7 @@ WarbandMateAPI:DefineModule({
             description = T("Hides the default border texture around action buttons.", "隐藏动作按钮周围的默认边框。"),
             group = T("Appearance", "外观"),
             order = 20,
-            default = true,
+            default = false,
             keywords = { "border", "frame", "边框", "按钮" },
             activate = function(ctx)
                 local active = true
@@ -1545,7 +1524,7 @@ WarbandMateAPI:DefineModule({
                 "裁剪动作按钮图标边缘，让界面更整洁。"),
             group = T("Appearance", "外观"),
             order = 30,
-            default = true,
+            default = false,
             keywords = { "crop", "icon", "zoom", "图标", "裁剪" },
             options = {
                 {
@@ -1683,7 +1662,7 @@ WarbandMateAPI:DefineModule({
                 "隐藏动作按钮上的辅助战斗高亮和叠加效果。"),
             group = T("Appearance", "外观"),
             order = 40,
-            default = true,
+            default = false,
             keywords = { "assisted", "rotation", "highlight", "辅助", "高亮" },
             activate = function(ctx)
                 local active = true
@@ -1773,7 +1752,7 @@ WarbandMateAPI:DefineModule({
                 "隐藏动作按钮上的按键标签、宏名称与文字。"),
             group = T("Text", "文字"),
             order = 50,
-            default = true,
+            default = false,
             keywords = { "text", "keybind", "macro", "hotkey", "文字", "按键", "宏" },
             options = {
                 {
@@ -1932,7 +1911,7 @@ WarbandMateAPI:DefineModule({
                 "用缩写显示按键（例如将 Shift + 鼠标键 3 显示为 SM3）。"),
             group = T("Text", "文字"),
             order = 60,
-            default = true,
+            default = false,
             keywords = { "hotkey", "keybind", "short", "按键", "缩写" },
             activate = function(ctx)
                 local active = true
@@ -2083,7 +2062,7 @@ WarbandMateAPI:DefineModule({
                 "自定义按键与宏文字的字号和描边。"),
             group = T("Text", "文字"),
             order = 70,
-            default = true,
+            default = false,
             keywords = { "font", "text", "size", "outline", "字体", "文字", "字号", "描边" },
             options = {
                 {
@@ -2300,7 +2279,7 @@ WarbandMateAPI:DefineModule({
                 "当前目标超出技能射程时，将动作按钮图标染成红色。"),
             group = T("Gameplay", "辅助"),
             order = 80,
-            default = true,
+            default = false,
             keywords = { "range", "red", "out of range", "射程", "红色", "距离" },
             activate = function(ctx)
                 local active = true
@@ -2986,9 +2965,9 @@ WarbandMateAPI:DefineModule({
     title = T("Gear & Item Level", "装备与物品等级"),
     description = T("A character preview panel that follows the character and inspect panels with equipment, enchant and socket details, plus item level badges on character slots and item icons.",
         "跟随角色与观察面板的角色预览面板，显示装备、附魔与插槽信息，并在角色栏位与物品图标上显示物品等级角标。"),
-    category = "interface",
-    group = "gear",
-    order = 70,
+    category = "items",
+    group = "bags",
+    order = 30,
     keywords = { "gearlv", "gear", "item level", "ilvl", "badge", "preview", "enchant", "socket", "装备", "物品等级", "角标", "预览", "附魔", "插槽" },
     owns = { "CharacterFrame", "InspectFrame", "MerchantFrame", "BankFrame", "BankPanel", "AuctionHouseFrame",
         "InboxFrame", "OpenMailFrame", "GuildBankFrame", "GreatVaultFrame", "VaultFrame", "EquipmentFlyoutFrame" },
@@ -3001,6 +2980,7 @@ WarbandMateAPI:DefineModule({
             group = T("Gear", "装备"),
             order = 10,
             default = false,
+            panel = true,
             options = {
                 {
                     key = "showItemLevel",
@@ -3252,219 +3232,6 @@ WarbandMateAPI:DefineModule({
                 if slotOverlayRefreshHook then
                     slotOverlayRefreshHook()
                 end
-            end,
-        },
-        {
-            id = "gearlv.itemOverlay",
-            name = T("Item level on item icons", "物品图标显示物品等级"),
-            description = T("Displays item levels on equippable items in bags, banks, merchants, auction house, mail, guild bank, vault, equipment flyouts and WarbandMate item lists, colored by item quality.",
-                "在背包、银行、战团银行、商人、拍卖行、邮件、公会银行、宝库、装备选择弹窗以及 WarbandMate 物品列表中为装备物品显示物品等级，并按物品品质着色。"),
-            group = T("Gear", "装备"),
-            order = 30,
-            default = false,
-            keywords = { "item level", "ilvl", "badge", "bag", "bank", "merchant", "auction", "mail", "物品等级", "角标", "背包", "银行", "商人", "拍卖行", "邮件" },
-            options = {
-                {
-                    key = "position",
-                    type = "select",
-                    default = "topCenter",
-                    name = T("Badge position", "角标位置"),
-                    description = T("Top edge position of item level badges. Only the top-left, top-center and top-right positions are offered so stack counts at the bottom stay readable.",
-                        "物品等级角标在图标顶部的位置。仅提供左上、上中、右上，避免遮挡下方的堆叠数量。"),
-                    choices = {
-                        { value = "topLeft", label = T("Top left", "左上") },
-                        { value = "topCenter", label = T("Top center", "上中") },
-                        { value = "topRight", label = T("Top right", "右上") },
-                    },
-                    keywords = { "position", "corner", "位置", "左上", "上中", "右上" },
-                },
-                {
-                    key = "showBags",
-                    type = "boolean",
-                    default = true,
-                    name = T("Show in bags", "显示于背包"),
-                    description = T("Show item levels on equippable items in bags.", "在背包中的装备物品上显示物品等级。"),
-                    keywords = { "bag", "backpack", "背包" },
-                },
-                {
-                    key = "showBank",
-                    type = "boolean",
-                    default = true,
-                    name = T("Show in banks", "显示于银行"),
-                    description = T("Show item levels on equippable items in character banks, warband banks and guild banks.",
-                        "在角色银行、战团银行与公会银行中的装备物品上显示物品等级。"),
-                    keywords = { "bank", "warband", "guild", "银行", "战团", "公会" },
-                },
-                {
-                    key = "showMerchant",
-                    type = "boolean",
-                    default = true,
-                    name = T("Show at merchants", "显示于商人"),
-                    description = T("Show item levels on equippable items sold by merchants.", "在商人出售的装备物品上显示物品等级。"),
-                    keywords = { "merchant", "vendor", "商人" },
-                },
-                {
-                    key = "showAuction",
-                    type = "boolean",
-                    default = true,
-                    name = T("Show at auction house", "显示于拍卖行"),
-                    description = T("Show item levels on equippable items in the auction house.", "在拍卖行中的装备物品上显示物品等级。"),
-                    keywords = { "auction", "拍卖行" },
-                },
-                {
-                    key = "showOther",
-                    type = "boolean",
-                    default = true,
-                    name = T("Show in mail and other windows", "显示于邮件与其他窗口"),
-                    description = T("Show item levels on equippable items in mail, vault and other item windows.",
-                        "在邮件、宝库与其他物品窗口中的装备物品上显示物品等级。"),
-                    keywords = { "mail", "vault", "other", "邮件", "宝库", "其他" },
-                },
-                {
-                    key = "showFlyout",
-                    type = "boolean",
-                    default = true,
-                    name = T("Show in equipment flyouts", "显示于装备选择弹窗"),
-                    description = T("Show item levels on equippable candidates in equipment selection flyouts.",
-                        "在装备选择弹窗的候选装备上显示物品等级。"),
-                    keywords = { "flyout", "equipment", "装备选择", "弹窗" },
-                },
-                BadgeFontSizeOption(),
-            },
-            activate = function(ctx)
-                local active = true
-                local pendingToken = nil
-                local pendingCategories = {}
-                local pendingItems = {}
-                local pendingAll = false
-                local function FlushRefresh()
-                    pendingToken = nil
-                    if not active or not UI or not UI.ItemLevel then
-                        return
-                    end
-                    local categories, items, all = pendingCategories, pendingItems, pendingAll
-                    pendingCategories = {}
-                    pendingItems = {}
-                    pendingAll = false
-                    if all then
-                        UI.ItemLevel.RefreshNativeOverlay()
-                    else
-                        if next(items) ~= nil then
-                            UI.ItemLevel.RefreshNativeOverlay(nil, items)
-                        end
-                        if next(categories) ~= nil then
-                            UI.ItemLevel.RefreshNativeOverlay(categories)
-                        end
-                    end
-                    UI.ItemLevel.RefreshCustomButtons()
-                end
-                local function ScheduleRefresh(delay)
-                    if not active then
-                        return
-                    end
-                    local token = {}
-                    pendingToken = token
-                    local function Run()
-                        if pendingToken ~= token then
-                            return
-                        end
-                        FlushRefresh()
-                    end
-                    if C_Timer and type(C_Timer.After) == "function" then
-                        C_Timer.After(delay or 0.2, Run)
-                    else
-                        Run()
-                    end
-                end
-                local function RequestRefresh(categories, itemID)
-                    if not active then
-                        return
-                    end
-                    if itemID then
-                        pendingItems[itemID] = true
-                    elseif categories == nil then
-                        pendingAll = true
-                    else
-                        for key, value in pairs(categories) do
-                            if value then
-                                pendingCategories[key] = true
-                            end
-                        end
-                    end
-                    if not pendingToken then
-                        ScheduleRefresh(0.2)
-                    end
-                end
-                SyncItemOverlay(ctx)
-                local eventCategories = {
-                    PLAYER_ENTERING_WORLD = true,
-                    PLAYER_REGEN_ENABLED = true,
-                    PLAYER_EQUIPMENT_CHANGED = true,
-                    BAG_UPDATE_DELAYED = { bag = true },
-                    BAG_OPEN = { bag = true },
-                    BAG_CLOSED = { bag = true },
-                    BANKFRAME_OPENED = { bank = true },
-                    BANKFRAME_CLOSED = { bank = true },
-                    PLAYERBANKSLOTS_CHANGED = { bank = true },
-                    PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED = { bank = true },
-                    BANK_TABS_CHANGED = { bank = true },
-                    MERCHANT_SHOW = { merchant = true },
-                    MERCHANT_UPDATE = { merchant = true },
-                    MERCHANT_CLOSED = { merchant = true },
-                    MAIL_SHOW = { other = true },
-                    MAIL_CLOSED = { other = true },
-                    MAIL_INBOX_UPDATE = { other = true },
-                    AUCTION_HOUSE_SHOW = { auction = true },
-                    AUCTION_HOUSE_CLOSED = { auction = true },
-                    GUILDBANKFRAME_OPENED = { bank = true, other = true },
-                    GUILDBANKFRAME_CLOSED = { bank = true, other = true },
-                    GUILDBANK_UPDATE_TABS = { bank = true, other = true },
-                }
-                for event, categories in pairs(eventCategories) do
-                    ctx:RegisterEvent(event, function()
-                        if categories == true then
-                            RequestRefresh(nil)
-                        else
-                            RequestRefresh(categories)
-                        end
-                    end)
-                end
-                ctx:RegisterEvent("ITEM_DATA_LOAD_RESULT", function(_, itemID)
-                    local id = tonumber(itemID)
-                    RequestRefresh(nil, id and id > 0 and id or false)
-                end)
-                local addonLoadCategories = {
-                    Blizzard_CharacterUI = { flyout = true, other = true },
-                    Blizzard_InspectUI = { flyout = true, other = true },
-                    Blizzard_BankUI = { bank = true },
-                    Blizzard_AuctionHouseUI = { auction = true },
-                    Blizzard_MailFrame = { other = true },
-                    Blizzard_GuildBankUI = { bank = true, other = true },
-                    Blizzard_GreatVault = { other = true },
-                    Blizzard_UIPanels_Game = { bag = true, other = true },
-                }
-                ctx:RegisterEvent("ADDON_LOADED", function(_, loadedAddon)
-                    local name = type(loadedAddon) == "string" and loadedAddon or ""
-                    local categories = addonLoadCategories[name]
-                    if categories then
-                        -- Defer the native frame scan; a synchronous full scan
-                        -- during Blizzard_AuctionHouseUI load blocked ~20 ms.
-                        RequestRefresh(categories)
-                    end
-                end)
-                ctx:AddCleanup(function()
-                    active = false
-                    pendingToken = nil
-                    pendingCategories = {}
-                    pendingItems = {}
-                    pendingAll = false
-                    if UI and UI.ItemLevel then
-                        UI.ItemLevel.ConfigureOverlay({ enabled = false })
-                    end
-                end)
-            end,
-            applyOption = function(ctx)
-                SyncItemOverlay(ctx)
             end,
         },
     },

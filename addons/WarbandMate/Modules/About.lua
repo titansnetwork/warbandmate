@@ -64,10 +64,10 @@ end
 local function GetLastErrorSnippet()
     local errors = ns.db and ns.db.errors
     if type(errors) ~= "table" or #errors == 0 or type(errors[1]) ~= "table" then
-        return ns.T("No errors recorded.", "没有记录到错误。")
+        return ns.T("No logs recorded.", "暂无日志记录。")
     end
     local entry = errors[1]
-    local snippet = "[" .. tostring(entry.label or "error") .. "] " .. tostring(entry.message or "")
+    local snippet = "[" .. tostring(entry.label or "log") .. "] " .. tostring(entry.message or "")
     if #snippet > 220 then
         snippet = snippet:sub(1, 217) .. "..."
     end
@@ -93,15 +93,15 @@ local function BuildDiagnosticsText()
         ns.T("Modules", "模块数量") .. ": " .. tostring(GetModuleCount()),
         ns.T("Characters", "角色数量") .. ": " .. tostring(GetCharacterCount()),
         ns.T("Max Level Characters", "满级角色数量") .. ": " .. tostring(summary.maxLevelCount or 0),
-        ns.T("Errors", "错误数量") .. ": " .. tostring(GetErrorCount()),
+        ns.T("Log Entries", "日志数量") .. ": " .. tostring(GetErrorCount()),
         "",
-        ns.T("Last Error", "最近错误") .. ": " .. GetLastErrorSnippet(),
+        ns.T("Recent Log", "最近日志") .. ": " .. GetLastErrorSnippet(),
     }
     if GetErrorCount() > 0 and ns.ErrorLog and type(ns.ErrorLog.GetText) == "function" then
         local ok, logText = pcall(ns.ErrorLog.GetText, ns.ErrorLog)
         if ok and type(logText) == "string" and logText ~= "" then
             lines[#lines + 1] = ""
-            lines[#lines + 1] = ns.T("Error Log", "错误日志") .. ":"
+            lines[#lines + 1] = ns.T("Log", "日志") .. ":"
             lines[#lines + 1] = logText
         end
     end
@@ -174,7 +174,7 @@ local function CreateView(page, ctx)
         kind = "sectionTitle",
         text = ns.T("Version & Diagnostics", "版本与诊断"),
         x = 0,
-        y = 0,
+        y = -6,
         width = 468,
     })
 
@@ -189,14 +189,14 @@ local function CreateView(page, ctx)
         { key = "schema", label = ns.T("Schema Version", "数据版本") },
         { key = "characters", label = ns.T("Characters", "角色数量") },
         { key = "modules", label = ns.T("Modules", "模块数量") },
-        { key = "errors", label = ns.T("Errors", "错误数量") },
+        { key = "errors", label = ns.T("Log Entries", "日志数量") },
     }
     local statsHeight = statPadding * 2 + #statRows * statRowHeight
     local statsPanel = UI:CreatePanel(left, {
         width = 468,
         height = statsHeight,
         x = 0,
-        y = -24,
+        y = -30,
         variant = "inset",
     })
     for index, row in ipairs(statRows) do
@@ -218,7 +218,7 @@ local function CreateView(page, ctx)
         })
     end
 
-    local diagnosticsY = -24 - statsHeight - 14
+    local diagnosticsY = -30 - statsHeight - 16
     UI:CreateLabel(left, {
         kind = "sectionTitle",
         text = ns.T("Diagnostics", "诊断操作"),
@@ -255,7 +255,7 @@ local function CreateView(page, ctx)
                 return
             end
         end
-        ns:Print(ns.T("Error log cleared.", "错误日志已清除。"))
+        ns:Print(ns.T("Log cleared.", "日志已清除。"))
         if page._wmRefresh then
             page._wmRefresh()
         end
@@ -264,7 +264,7 @@ local function CreateView(page, ctx)
 
     local buttonsY = diagnosticsY - 26
     UI:CreateButton(left, {
-        text = ns.T("Open Error Log", "打开错误日志"),
+        text = ns.T("Open Log", "打开日志"),
         width = 140,
         height = 22,
         x = 0,
@@ -272,7 +272,7 @@ local function CreateView(page, ctx)
         onClick = OpenErrorLog,
     })
     UI:CreateButton(left, {
-        text = ns.T("Copy Diagnostics", "复制诊断信息"),
+        text = ns.T("Copy Info", "复制信息"),
         width = 140,
         height = 22,
         x = 148,
@@ -280,8 +280,8 @@ local function CreateView(page, ctx)
         onClick = CopyDiagnostics,
     })
     UI:CreateButton(left, {
-        text = ns.T("Clear Errors", "清除错误"),
-        width = 120,
+        text = ns.T("Clear Log", "清除日志"),
+        width = 140,
         height = 22,
         x = 296,
         y = buttonsY,
@@ -291,7 +291,7 @@ local function CreateView(page, ctx)
     local lastErrorTitleY = buttonsY - 36
     UI:CreateLabel(left, {
         kind = "sectionTitle",
-        text = ns.T("Last Error", "最近错误"),
+        text = ns.T("Recent Log", "最近日志"),
         x = 0,
         y = lastErrorTitleY,
         width = 468,
@@ -317,12 +317,12 @@ local function CreateView(page, ctx)
         kind = "sectionTitle",
         text = ns.T("Command Reference", "命令速查"),
         x = 0,
-        y = 0,
+        y = -6,
         width = 456,
     })
     local listHolder = UI:CreatePanel(right, {
         anchor = {
-            { "TOPLEFT", right, "TOPLEFT", 0, -24 },
+            { "TOPLEFT", right, "TOPLEFT", 0, -30 },
             { "BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, 0 },
         },
         variant = "transparent",
@@ -406,17 +406,17 @@ local manifest = {
     id = "about",
     api = 1,
     title = ns.T("About", "关于"),
-    description = ns.T("Version, diagnostics, error log and command reference.",
-        "查看版本、诊断信息、错误日志与命令速查。"),
+    description = ns.T("Version, diagnostics, logs and command reference.",
+        "查看版本、诊断信息、日志与命令速查。"),
     category = "settings",
     order = 10,
-    keywords = { "关于", "about", "version", "版本", "诊断", "diagnostics", "命令", "commands" },
+    keywords = { "关于", "about", "version", "版本", "诊断", "diagnostics", "日志", "logs", "命令", "commands" },
     hasSettings = false,
     views = {
         {
             id = "about.overview",
             title = ns.T("Overview", "概览"),
-            keywords = { "关于", "about", "诊断", "diagnostics", "错误", "errors", "命令", "commands" },
+            keywords = { "关于", "about", "诊断", "diagnostics", "日志", "logs", "命令", "commands" },
             create = CreateView,
             refresh = RefreshView,
         },

@@ -398,25 +398,40 @@ function Views.CreateProfession(parent, ctx)
         relativePoint = "TOPLEFT",
     })
 
+    local professionIcon = UI.Data and type(UI.Data.ProfessionIcon) == "function"
+        and UI.Data.ProfessionIcon("fishing") or nil
+    if professionIcon then
+        UI:CreateIcon(left, {
+            size = 16,
+            point = "TOPLEFT",
+            relativePoint = "TOPLEFT",
+            x = 16,
+            y = -13,
+            icon = professionIcon,
+        })
+    end
     UI:CreateLabel(left, {
         kind = "sectionTitle",
         text = L.SECTION_SKILL,
-        x = 16,
-        y = -14,
-        width = 436,
+        x = professionIcon and 38 or 16,
+        y = -15,
+        width = professionIcon and 414 or 436,
         wrap = false,
     })
-    local skillLabel, skillValue = AddStatPair(UI, left, 16, -44, 130, 290, L.LABEL_SKILL, L.VALUE_NOT_LEARNED)
-    local bonusLabel, bonusValue = AddStatPair(UI, left, 16, -68, 130, 290, L.LABEL_SKILL_BONUS, L.VALUE_NONE)
-
-    local skillBar = UI:CreateProgressBar(left, {
-        width = 436,
-        height = 14,
-        value = 0,
-        text = "",
+    local skillLabel = UI:CreateLabel(left, {
+        kind = "secondary",
+        text = L.LABEL_SKILL,
         x = 16,
-        y = -92,
+        y = -44,
+        width = 130,
+        wrap = false,
     })
+    local skillBar = UI:CreateInlineProgress(left, {
+        point = "TOPLEFT",
+        x = 146,
+        y = -40,
+    })
+    local bonusLabel, bonusValue = AddStatPair(UI, left, 16, -68, 130, 290, L.LABEL_SKILL_BONUS, L.VALUE_NONE)
 
     UI:CreateLabel(left, {
         kind = "sectionTitle",
@@ -435,7 +450,7 @@ function Views.CreateProfession(parent, ctx)
         kind = "sectionTitle",
         text = L.SECTION_STATUS,
         x = 16,
-        y = -14,
+        y = -15,
         width = 424,
         wrap = false,
     })
@@ -504,11 +519,11 @@ function Views.CreateProfession(parent, ctx)
         local data = EnsureData(ctx and ctx.module, ctx) or {}
         local session = type(data.session) == "table" and data.session or nil
         local rank, maxRank, modifier = GetSkill(FISHING_SKILL_LINE, 4, "fishing", L.SKILL_NAME)
-        skillValue:SetText(FormatSkillValue(rank, maxRank))
+        local skillText = FormatSkillValue(rank, maxRank)
         if type(rank) == "number" and type(maxRank) == "number" and maxRank > 0 then
-            skillBar:SetValue(math.max(0, math.min(1, rank / maxRank)), FormatSkillValue(rank, maxRank))
+            skillBar:SetValue(rank, maxRank, skillText)
         else
-            skillBar:SetValue(0, FormatSkillValue(rank, maxRank))
+            skillBar:SetValue(0, 0, skillText)
         end
         bonusValue:SetText(FormatBonus(modifier))
         if session then
@@ -565,7 +580,7 @@ function Views.CreateStats(parent, ctx)
         kind = "sectionTitle",
         text = L.SECTION_SESSION,
         x = 16,
-        y = -14,
+        y = -15,
         width = 260,
         wrap = false,
     })
@@ -577,7 +592,7 @@ function Views.CreateStats(parent, ctx)
         kind = "sectionTitle",
         text = L.SECTION_DETAILS,
         x = 16,
-        y = -14,
+        y = -15,
         width = 220,
         wrap = false,
     })

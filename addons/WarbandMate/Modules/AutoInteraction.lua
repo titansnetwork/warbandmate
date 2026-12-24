@@ -1,14 +1,338 @@
 local addonName, ns = ...
 
+local mailAssistState = {
+    ctx = nil,
+    attachedCtx = nil,
+    editBox = nil,
+    popup = nil,
+    rows = {},
+    suggestions = {},
+    selected = 1,
+    visible = false,
+    suppress = false,
+}
+
+local function GetRosterService()
+    local api = _G.WarbandMateAPI
+    if type(api) ~= "table" or type(api.GetService) ~= "function" then
+        return nil
+    end
+    local ok, service = pcall(api.GetService, api, "roster")
+    if ok and type(service) == "table" then
+        return service
+    end
+    return nil
+end
+
+local function TrimText(value)
+    if type(value) ~= "string" then
+        return ""
+    end
+    return (value:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function RealmKey(value)
+    if type(value) ~= "string" then
+        return ""
+    end
+    return string.lower((value:gsub("^%s+", ""):gsub("%s+$", "")
+        :gsub("%s+", ""):gsub("'", ""):gsub("-", "")))
+end
+
+local function CurrentMailRealm()
+    local api = _G.WarbandMateAPI
+    if type(api) == "table" and type(api.GetCurrentCharacter) == "function" then
+        local ok, char = pcall(api.GetCurrentCharacter, api)
+        if ok and type(char) == "table" and type(char.realm) == "string"
+            and char.realm ~= "" then
+            return char.realm
+        end
+    end
+    if type(UnitFullName) == "function" then
+        local ok, _, realm = pcall(UnitFullName, "player")
+        if ok and type(realm) == "string" and realm ~= "" then
+            return realm
+        end
+    end
+    if type(GetRealmName) == "function" then
+        local ok, realm = pcall(GetRealmName)
+        if ok and type(realm) == "string" and realm ~= "" then
+            return realm
+        end
+    end
+    return ""
+end
+
+local function GetMailEditBox()
+    local box = rawget(_G, "SendMailNameEditBox")
+    if box then
+        return box
+    end
+    local frame = rawget(_G, "SendMailFrame")
+    if type(frame) == "table" then
+        box = rawget(frame, "SendMailNameEditBox")
+        if box then
+            return box
+        end
+    end
+    return nil
+end
+
+local function MailAssistActive()
+    local ctx = mailAssistState.ctx
+    return ctx ~= nil and type(ctx.IsActive) == "function" and ctx:IsActive()
+end
+
+local function HideMailPopup()
+    mailAssistState.visible = false
+    mailAssistState.selected = 1
+    mailAssistState.suggestions = {}
+    if mailAssistState.popup then
+        mailAssistState.popup:Hide()
+    end
+end
+
+local function ApplyMailSuggestion(editBox, name)
+    if not editBox or type(name) ~= "string" or name == "" then
+        return
+    end
+    mailAssistState.suppress = true
+    if type(editBox.SetText) == "function" then
+        pcall(editBox.SetText, editBox, name)
+    end
+    mailAssistState.suppress = false
+    if type(editBox.HighlightText) == "function" then
+        pcall(editBox.HighlightText, editBox, 0, 0)
+    end
+    if type(editBox.SetCursorPosition) == "function" then
+        pcall(editBox.SetCursorPosition, editBox, #name + 1)
+    end
+    HideMailPopup()
+end
+
+local function EnsureMailPopup(editBox)
+    if mailAssistState.popup then
+        return mailAssistState.popup
+    end
+    local UI = ns.UI
+    if not UI or type(UI.CreatePanel) ~= "function" then
+        return nil
+    end
+    local width = math.max(220, math.min(340, tonumber(editBox:GetWidth()) or 240))
+    local popup = UI:CreatePanel(_G.UIParent, {
+        variant = "panel",
+        width = width,
+        height = 28,
+    })
+    if popup.SetFrameStrata then
+        pcall(popup.SetFrameStrata, popup, "DIALOG")
+    end
+    popup:ClearAllPoints()
+    popup:SetPoint("TOPLEFT", editBox, "BOTTOMLEFT", 0, -2)
+    popup:Hide()
+    mailAssistState.popup = popup
+    return popup
+end
+
+local function EnsureMailSuggestionRow(popup, index, width)
+    local UI = ns.UI
+    if not UI or type(UI.CreateButton) ~= "function" then
+        return nil
+    end
+    local row = mailAssistState.rows[index]
+    if row then
+        return row
+    end
+    row = UI:CreateButton(popup, {
+        width = math.max(80, width - 8),
+        height = 22,
+        x = 4,
+        y = -4 - (index - 1) * 24,
+        variant = "link",
+        text = "",
+        onClick = function()
+            local suggestion = mailAssistState.suggestions[index]
+            if suggestion and MailAssistActive() then
+                mailAssistState.selected = index
+                ApplyMailSuggestion(mailAssistState.editBox, suggestion.name)
+            end
+        end,
+    })
+    if row.label and type(row.label.SetJustifyH) == "function" then
+        pcall(row.label.SetJustifyH, row.label, "LEFT")
+    end
+    mailAssistState.rows[index] = row
+    return row
+end
+
+local function RenderMailPopup(editBox, suggestions)
+    local popup = EnsureMailPopup(editBox)
+    if not popup then
+        return
+    end
+    local width = math.max(220, math.min(340, tonumber(editBox:GetWidth()) or 240))
+    popup:SetWidth(width)
+    popup:SetHeight(8 + #suggestions * 24)
+    for index = 1, #suggestions do
+        local row = EnsureMailSuggestionRow(popup, index, width)
+        if row then
+            row:SetWidth(math.max(80, width - 8))
+            row:SetLabel(suggestions[index].name)
+            row:SetSelected(index == mailAssistState.selected)
+            row:Show()
+        end
+    end
+    for index = #suggestions + 1, #mailAssistState.rows do
+        mailAssistState.rows[index]:Hide()
+    end
+    popup:Show()
+    mailAssistState.visible = true
+end
+
+local function UpdateMailSuggestions(editBox)
+    if not MailAssistActive() or mailAssistState.suppress then
+        return
+    end
+    local query = type(editBox.GetText) == "function" and editBox:GetText() or ""
+    query = TrimText(query)
+    if query == "" then
+        HideMailPopup()
+        return
+    end
+    local roster = GetRosterService()
+    if not roster or type(roster.GetEntries) ~= "function" then
+        HideMailPopup()
+        return
+    end
+    local ok, entries = pcall(roster.GetEntries, roster)
+    if not ok or type(entries) ~= "table" then
+        HideMailPopup()
+        return
+    end
+    local queryLower = string.lower(query)
+    local currentRealm = RealmKey(CurrentMailRealm())
+    local seen = {}
+    local candidates = {}
+    for _, entry in ipairs(entries) do
+        if type(entry) == "table" then
+            local name = TrimText(entry.name)
+            local realmKey = RealmKey(entry.realm)
+            if name ~= "" and (currentRealm == "" or realmKey == currentRealm) then
+                local lower = string.lower(name)
+                local position = lower:find(queryLower, 1, true)
+                if position and not seen[lower] then
+                    seen[lower] = true
+                    candidates[#candidates + 1] = {
+                        name = name,
+                        lower = lower,
+                        prefix = position == 1 and 0 or 1,
+                    }
+                end
+            end
+        end
+    end
+    table.sort(candidates, function(a, b)
+        if a.prefix ~= b.prefix then
+            return a.prefix < b.prefix
+        end
+        return a.lower < b.lower
+    end)
+    if #candidates == 1 and candidates[1].lower == queryLower then
+        HideMailPopup()
+        return
+    end
+    local suggestions = {}
+    for index = 1, math.min(#candidates, 8) do
+        suggestions[index] = candidates[index]
+    end
+    if #suggestions == 0 then
+        HideMailPopup()
+        return
+    end
+    mailAssistState.editBox = editBox
+    mailAssistState.suggestions = suggestions
+    mailAssistState.selected = 1
+    RenderMailPopup(editBox, suggestions)
+end
+
+local function OnMailRecipientKeyDown(editBox, key)
+    if not MailAssistActive() or not mailAssistState.visible then
+        return
+    end
+    local suggestions = mailAssistState.suggestions
+    local count = #suggestions
+    if count == 0 then
+        return
+    end
+    if key == "DOWN" then
+        mailAssistState.selected = mailAssistState.selected % count + 1
+        RenderMailPopup(editBox, suggestions)
+    elseif key == "UP" then
+        mailAssistState.selected = mailAssistState.selected > 1
+            and mailAssistState.selected - 1 or count
+        RenderMailPopup(editBox, suggestions)
+    elseif key == "TAB" or key == "ENTER" then
+        local suggestion = suggestions[mailAssistState.selected]
+        if suggestion then
+            ApplyMailSuggestion(editBox, suggestion.name)
+        end
+    end
+end
+
+local function AttachMailAssist(ctx)
+    local editBox = GetMailEditBox()
+    if not editBox then
+        return false
+    end
+    if mailAssistState.editBox == editBox and mailAssistState.attachedCtx == ctx then
+        return true
+    end
+    mailAssistState.editBox = editBox
+    mailAssistState.attachedCtx = ctx
+    ctx:HookScript(editBox, "OnTextChanged", function(self)
+        UpdateMailSuggestions(self)
+    end)
+    ctx:HookScript(editBox, "OnKeyDown", function(self, key)
+        OnMailRecipientKeyDown(self, key)
+    end)
+    ctx:HookScript(editBox, "OnEditFocusLost", function(self)
+        if not MailAssistActive() then
+            return
+        end
+        local activeCtx = mailAssistState.ctx
+        if activeCtx and type(activeCtx.NewTimer) == "function" then
+            activeCtx:NewTimer(0.12, function()
+                if not MailAssistActive() then
+                    return
+                end
+                local focused = false
+                if type(self.HasFocus) == "function" then
+                    local ok, value = pcall(self.HasFocus, self)
+                    focused = ok and value == true
+                end
+                if not focused then
+                    HideMailPopup()
+                end
+            end)
+        end
+    end)
+    ctx:HookScript(editBox, "OnHide", function()
+        HideMailPopup()
+    end)
+    return true
+end
+
 WarbandMateAPI:DefineModule({
     id = "autointeraction",
     api = 1,
     title = ns.T("Auto Interaction", "自动交互"),
-    description = ns.T("Automatic confirmations for summons, resurrections, PvP release and party invites.", "召唤、复活、PvP 释放与队伍邀请的自动确认设置。"),
-    category = "gameplay",
-    group = "autointeraction",
-    order = 30,
-    keywords = { "auto", "interaction", "summon", "resurrect", "invite", "release", "confirm", "自动", "交互", "召唤", "复活", "邀请", "释放", "确认" },
+    description = ns.T("Automatic confirmations for summons, resurrections, PvP release and party invites, plus optional mail recipient suggestions.",
+        "召唤、复活、PvP 释放与队伍邀请的自动确认，以及可选的邮件收件人补全。"),
+    category = "interface",
+    order = 65,
+    keywords = { "auto", "interaction", "summon", "resurrect", "invite", "release", "confirm",
+        "mail", "recipient", "autocomplete", "自动", "交互", "召唤", "复活", "邀请", "释放", "确认",
+        "邮件", "收件人", "补全" },
     owns = {},
     features = {
         {
@@ -220,6 +544,47 @@ WarbandMateAPI:DefineModule({
                     "MAIL_LOCK_SEND_ITEMS",
                 }) do
                     ctx:RegisterEvent(event, OnConfirm)
+                end
+            end,
+        },
+        {
+            id = "auto.mailRecipients",
+            group = ns.T("Mail", "邮件"),
+            order = 35,
+            name = ns.T("Mail Recipient Suggestions", "邮件收件人补全"),
+            description = ns.T(
+                "Suggest warband character names from the current realm while typing a mail recipient. Click a suggestion or press Tab/Enter to complete it.",
+                "输入邮件收件人时，根据当前服务器的战团角色名显示补全建议；可点击建议或按 Tab/Enter 补全。"),
+            default = false,
+            keywords = {
+                "mail", "recipient", "autocomplete", "suggest", "warband", "character",
+                "邮件", "收件人", "补全", "自动完成", "战团", "角色",
+            },
+            activate = function(ctx)
+                mailAssistState.ctx = ctx
+                AttachMailAssist(ctx)
+                ctx:RegisterEvent("ADDON_LOADED", function(_, loadedAddon)
+                    if loadedAddon == nil or loadedAddon == "Blizzard_MailFrame"
+                        or loadedAddon == "Blizzard_Mail" then
+                        AttachMailAssist(ctx)
+                    end
+                end)
+                ctx:RegisterEvent("MAIL_SHOW", function()
+                    AttachMailAssist(ctx)
+                end)
+                ctx:RegisterEvent("MAIL_CLOSED", function()
+                    HideMailPopup()
+                end)
+                ctx:RegisterEvent("MAIL_SEND_SUCCESS", function()
+                    HideMailPopup()
+                end)
+                if type(ctx.AddCleanup) == "function" then
+                    ctx:AddCleanup(function()
+                        if mailAssistState.ctx == ctx then
+                            mailAssistState.ctx = nil
+                        end
+                        HideMailPopup()
+                    end)
                 end
             end,
         },

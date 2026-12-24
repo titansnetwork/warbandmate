@@ -1,10 +1,10 @@
 ## Interface: 120107
 ## Title: WarbandMate
 ## Title-zhCN: WarbandMate 战团伙伴
-## Notes: Warband-wide roster, weekly progress, professions, inventory, travel and quality-of-life tools.
-## Notes-zhCN: 战团角色数据、每周进度、专业、背包、旅行与界面便利工具。
+## Notes: Warband-wide roster, collection, dungeon and delve tracking, professions, inventory, travel and quality-of-life tools.
+## Notes-zhCN: 战团角色、收藏图鉴、地下城与地下堡追踪、专业、背包、旅行与界面便利工具。
 ## Author: Jason
-## Version: 2.0.0
+## Version: 2.1.0
 ## SavedVariables: WarbandMateDB
 ## IconTexture: Interface\AddOns\WarbandMate\media\icon.tga
 ## Category: Character Advancement
@@ -12,6 +12,7 @@
 
 Core/Init.lua
 Core/ErrorLog.lua
+Core/Migrations.lua
 Core/Storage.lua
 Core/Runtime.lua
 Core/Diagnostics.lua
@@ -19,11 +20,21 @@ Core/Reload.lua
 Core/GameInfo.lua
 Core/Prices.lua
 Core/Collection.lua
+Core/CollectionExtrasData.lua
+Core/CollectionExtras.lua
 Settings/Renderer.lua
 UI/Style.lua
+UI/VisualState.lua
 UI/Data.lua
+UI/CollectionStatus.lua
+UI/ItemUtility.lua
+UI/ItemUtilityOverlay.lua
+UI/RecipeOverlay.lua
 UI/Components.lua
+UI/MapPins.lua
+UI/MapPins.xml
 UI/Business.lua
+UI/DataTable.lua
 UI/ItemLevel.lua
 UI/Window.lua
 Modules/SuiteSetup.lua
@@ -32,6 +43,10 @@ Modules/SuiteSettings.lua
 Modules/NameCatalog.lua
 Modules/GameData.lua
 Modules/CharacterData.lua
+Modules/Summary.lua
+Modules/Grids.lua
+Modules/Achievements.lua
+Modules/Agenda.lua
 Modules/Collection.lua
 Modules/Profiles.lua
 Modules/Professions.lua
@@ -46,3 +61,5 @@ Modules/Vendor.lua
 Modules/Ledger.lua
 Modules/AutoInteraction.lua
 Modules/StatsPanel.lua
+Modules/InfoBar.lua
+Modules/ItemOverlay.lua

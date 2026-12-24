@@ -3,29 +3,6 @@ local L = ns.L
 local Views = ns.Views
 local Features = ns.Features
 
--- One-time migration: the old HUD feature was opt-in (default false). Enable it
--- once so characters below max level get the floating bar automatically; an
--- explicit later disable is preserved because the migration marker is saved.
-local function MigrateLegacyHudDefault(module)
-    local settings = module and module.settings
-    if type(settings) ~= "table" then
-        return
-    end
-    if type(settings.migrations) ~= "table" then
-        settings.migrations = {}
-    end
-    if settings.migrations.hudAutoDefault then
-        return
-    end
-    settings.migrations.hudAutoDefault = true
-    if type(settings.enabled) ~= "table" then
-        settings.enabled = {}
-    end
-    if settings.enabled["leveling.hud"] == false then
-        settings.enabled["leveling.hud"] = true
-    end
-end
-
 local manifest = {
     id = "leveling",
     api = 1,
@@ -37,7 +14,6 @@ local manifest = {
     keywords = { "升级", "leveling", "level", "xp", "experience", "history" },
     savedVariable = "WarbandMate_LevelingDB",
     hasSettings = true,
-    OnEnable = MigrateLegacyHudDefault,
     views = {
         {
             id = "leveling.plan",
@@ -49,7 +25,7 @@ local manifest = {
         {
             id = "leveling.history",
             title = L.WM_LVL_VIEW_HISTORY,
-            keywords = { "升级履历", "history", "level up" },
+            keywords = { "升级记录", "history", "level up" },
             create = Views.CreateHistory,
             refresh = Views.RefreshHistory,
         },
@@ -86,7 +62,8 @@ local manifest = {
             id = "leveling.hud",
             name = L.WM_LVL_FEATURE_HUD,
             description = L.WM_LVL_FEATURE_HUD_DESC,
-            default = true,
+            default = false,
+            panel = true,
             order = 15,
             keywords = { "升级", "leveling", "hud", "panel", "float", "xp", "xpbar", "经验条", "任务", "双倍", "面板" },
             options = {
@@ -138,18 +115,6 @@ local manifest = {
                     default = true,
                     name = L.WM_LVL_HUD_OPT_ALLOW_MOVE,
                     description = L.WM_LVL_HUD_OPT_ALLOW_MOVE_DESC,
-                },
-                {
-                    key = "moveModifier",
-                    type = "select",
-                    default = "shift",
-                    name = L.WM_LVL_HUD_OPT_MOVE_MODIFIER,
-                    description = L.WM_LVL_HUD_OPT_MOVE_MODIFIER_DESC,
-                    choices = {
-                        { value = "shift", label = L.WM_LVL_MOD_SHIFT },
-                        { value = "ctrl", label = L.WM_LVL_MOD_CTRL },
-                        { value = "alt", label = L.WM_LVL_MOD_ALT },
-                    },
                 },
             },
             activate = Features.ActivateHUD,

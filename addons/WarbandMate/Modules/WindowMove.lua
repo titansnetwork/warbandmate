@@ -951,6 +951,8 @@ local dragFeature = {
         },
         {
             key = "scaleStep",
+            parent = "windowmove.drag",
+            dependsOn = "allowScale",
             type = "slider",
             default = DEFAULT_SCALE_STEP,
             min = 0.05,
@@ -1035,6 +1037,7 @@ WarbandMateAPI:DefineModule({
             key = "windowmove.resetPositions",
             name = T("Remembered Window Positions", "已保存的窗口位置"),
             label = T("Reset", "重置"),
+            reload = true,
             description = T("Clear all remembered window positions and restore windows captured this session to their original layout. A UI reload completes cleanup for all frames.",
                 "清空所有已记住的窗口位置，并将本次会话记录的窗口恢复到原始布局。重载界面可完成所有窗口的清理。"),
             confirm = {
@@ -1052,6 +1055,7 @@ WarbandMateAPI:DefineModule({
             key = "windowmove.resetScales",
             name = T("Remembered Window Scales", "已保存的窗口缩放"),
             label = T("Reset", "重置"),
+            reload = true,
             description = T("Clear all remembered window scales and restore windows captured this session to their original scale. A UI reload completes cleanup for all frames.",
                 "清空所有已记住的窗口缩放，并将本次会话记录的窗口恢复到原始缩放。重载界面可完成所有窗口的清理。"),
             confirm = {

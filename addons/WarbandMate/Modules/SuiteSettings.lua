@@ -41,6 +41,18 @@ local function RequestUIRefresh()
     end
 end
 
+local function GetService(name)
+    local api = rawget(_G, "WarbandMateAPI")
+    if type(api) ~= "table" or type(api.GetService) ~= "function" then
+        return nil
+    end
+    local ok, service = pcall(api.GetService, api, name)
+    if ok and type(service) == "table" then
+        return service
+    end
+    return nil
+end
+
 local function ApplyWindowStyle()
     if ns.SuiteSetup and type(ns.SuiteSetup.ApplyWindowStyle) == "function" then
         local ok, err = pcall(ns.SuiteSetup.ApplyWindowStyle, ns.SuiteSetup)
@@ -215,6 +227,66 @@ local manifest = {
                     pcall(ns.SuiteSetup.ResetMinimapButtonPosition, ns.SuiteSetup)
                 end
                 RequestUIRefresh()
+            end,
+        },
+        {
+            type = "header",
+            name = ns.T("Maintenance", "维护"),
+        },
+        {
+            type = "info",
+            key = "suitesettings.maintenanceInfo",
+            name = "MaintenanceInfo",
+            description = ns.T(
+                "Refresh the current character's roster snapshot on demand, or clear cached mail and auction activity metadata for all characters. Clearing activity does not remove item counts or currency snapshots.",
+                "按需刷新当前角色的名册快照，或清除所有角色缓存的邮件与拍卖活动元数据。清除活动缓存不会删除物品计数或货币快照。"),
+        },
+        {
+            type = "button",
+            key = "suitesettings.refreshCharacterSnapshot",
+            name = ns.T("Refresh Character Snapshot", "刷新角色快照"),
+            label = ns.T("Refresh", "刷新"),
+            description = ns.T(
+                "Recapture level, item level, gold, location, equipment, reputations and quest log for the current character.",
+                "重新采集当前角色的等级、物品等级、金币、位置、装备、声望与任务日志。"),
+            onClick = function()
+                local roster = GetService("roster")
+                if roster and type(roster.Refresh) == "function" then
+                    local ok = pcall(roster.Refresh, roster, {
+                        source = "settings",
+                        forceGold = true,
+                    })
+                    if ok then
+                        RequestUIRefresh()
+                    end
+                end
+            end,
+        },
+        {
+            type = "button",
+            key = "suitesettings.clearActivityCache",
+            name = ns.T("Clear Activity Cache", "清除活动缓存"),
+            label = ns.T("Clear", "清除"),
+            description = ns.T(
+                "Remove cached mail and auction metadata collected from mailbox and auction house scans for every character.",
+                "移除所有角色从邮箱和拍卖行扫描中缓存的邮件与拍卖元数据。"),
+            confirm = {
+                title = ns.T("Clear Activity Cache", "清除活动缓存"),
+                message = ns.T(
+                    "Clear cached mail and auction metadata for all characters? If you open a mailbox or the auction house again, the snapshot will be recorded again.",
+                    "要清除所有角色缓存的邮件与拍卖元数据吗？之后再次打开邮箱或拍卖行时会重新记录快照。"),
+                confirmText = ns.T("Clear", "清除"),
+                cancelText = ns.T("Cancel", "取消"),
+                danger = true,
+            },
+            onClick = function()
+                local items = GetService("items")
+                if items and type(items.ClearActivity) == "function" then
+                    local ok = pcall(items.ClearActivity, items)
+                    if ok then
+                        RequestUIRefresh()
+                    end
+                end
             end,
         },
         {

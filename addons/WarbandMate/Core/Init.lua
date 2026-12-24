@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 ns.name = addonName
-ns.version = "2.0.0"
+ns.version = "2.1.0"
 if C_AddOns and C_AddOns.GetAddOnMetadata then
     ns.version = C_AddOns.GetAddOnMetadata(addonName, "Version") or ns.version
 elseif GetAddOnMetadata then
@@ -46,6 +46,23 @@ local function CaptureStack()
     return ""
 end
 ns.CaptureStack = CaptureStack
+
+local function DeepCopy(value, seen)
+    if type(value) ~= "table" then
+        return value
+    end
+    seen = seen or {}
+    if seen[value] then
+        return seen[value]
+    end
+    local copy = {}
+    seen[value] = copy
+    for key, item in pairs(value) do
+        copy[DeepCopy(key, seen)] = DeepCopy(item, seen)
+    end
+    return copy
+end
+ns.CopyTable = DeepCopy
 
 function ns:GetSettings()
     local db = self.db
@@ -221,6 +238,13 @@ function API:OpenSetting(controlId)
     return false
 end
 
+function API:SetFeatureEnabled(moduleId, featureId, enabled)
+    if ns.Lifecycle and type(ns.Lifecycle.SetFeatureEnabled) == "function" then
+        return ns.Lifecycle:SetFeatureEnabled(moduleId, featureId, enabled and true or false)
+    end
+    return false
+end
+
 function API:RequestRefresh()
     if ns.UI then
         ns.UI:RequestRefresh()
@@ -251,6 +275,30 @@ function API:GetCurrentCharacter()
 end
 
 -- Single host event frame -----------------------------------------------------
+local pendingLoginShow = false
+
+local function ShowPendingLoginWindow()
+    if not pendingLoginShow then
+        return
+    end
+    pendingLoginShow = false
+    if ns.db and ns.db.settings and ns.db.settings.showOnLogin and ns.UI
+        and not (ns.UI.frame and ns.UI.frame:IsShown()) then
+        ns.UI:Show()
+    end
+end
+
+local function SchedulePendingLoginWindow(delay)
+    if not pendingLoginShow then
+        return
+    end
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+        C_Timer.After(tonumber(delay) or 1.0, ShowPendingLoginWindow)
+    else
+        ShowPendingLoginWindow()
+    end
+end
+
 ns.frame = CreateFrame("Frame", "WarbandMateEventFrame")
 ns.frame:SetScript("OnEvent", function(_, event, ...)
     if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
@@ -294,9 +342,22 @@ ns.frame:SetScript("OnEvent", function(_, event, ...)
         if ns.Reload then
             ns.Reload:CaptureBaseline()
         end
-        if ns.db and ns.db.settings and ns.db.settings.showOnLogin and ns.UI then
-            ns.UI:Show()
+        pendingLoginShow = ns.db and ns.db.settings
+            and ns.db.settings.showOnLogin == true and ns.UI ~= nil
+        -- Never build/show the main window inside the PLAYER_LOGIN event itself;
+        -- wait for PLAYER_ENTERING_WORLD and defer so the loading screen and the
+        -- initial world frame stay responsive. The fallback covers clients or
+        -- reload orders where PLAYER_ENTERING_WORLD does not arrive after login.
+        if pendingLoginShow and type(C_Timer) == "table"
+            and type(C_Timer.After) == "function" then
+            C_Timer.After(4.0, function()
+                if pendingLoginShow then
+                    SchedulePendingLoginWindow(1.0)
+                end
+            end)
         end
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        SchedulePendingLoginWindow(1.0)
     elseif event == "PLAYER_LOGOUT" then
         if ns.Lifecycle then
             ns.Lifecycle:DisableAll()
@@ -309,6 +370,7 @@ ns.frame:SetScript("OnEvent", function(_, event, ...)
 end)
 ns.frame:RegisterEvent("ADDON_LOADED")
 ns.frame:RegisterEvent("PLAYER_LOGIN")
+ns.frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 ns.frame:RegisterEvent("PLAYER_LOGOUT")
 
 -- Slash command entry ---------------------------------------------------------

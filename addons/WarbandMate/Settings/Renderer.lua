@@ -3,6 +3,10 @@ local addonName, ns = ...
 local Renderer = {}
 ns.Settings = Renderer
 
+local SETTING_MARKER_SIZE = 14
+local SETTING_MARKER_GAP = 4
+local SETTING_MARKER_TEXT_GAP = 5
+
 local function RefreshHeaderActions(module)
     if module and ns.UI and type(ns.UI.UpdateModuleHeaderActions) == "function" then
         pcall(ns.UI.UpdateModuleHeaderActions, ns.UI, module)
@@ -68,7 +72,34 @@ local function SetCustomValue(module, control, value)
     RefreshHeaderActions(module)
 end
 
-local function IsParentEnabled(controller, entry)
+local function IsParentEnabled(controller, entry, checked)
+    if not entry then
+        return true
+    end
+    checked = checked or {}
+    if checked[entry] then
+        return true
+    end
+    checked[entry] = true
+    if type(entry.requiresKeys) == "table" then
+        for _, requiredKey in ipairs(entry.requiresKeys) do
+            local required = controller.byKey[requiredKey]
+            if required then
+                if type(required.get) == "function" then
+                    local ok, value = pcall(required.get)
+                    if ok and value ~= true then
+                        return false
+                    end
+                end
+                if type(required.getEnabled) == "function" then
+                    local ok, enabled = pcall(required.getEnabled)
+                    if ok and enabled == false then
+                        return false
+                    end
+                end
+            end
+        end
+    end
     if not entry.parentKey then
         return true
     end
@@ -76,7 +107,16 @@ local function IsParentEnabled(controller, entry)
     if not parentEntry then
         return true
     end
-    return parentEntry.getEnabled()
+    if not IsParentEnabled(controller, parentEntry, checked) then
+        return false
+    end
+    if type(parentEntry.get) == "function" then
+        local ok, value = pcall(parentEntry.get)
+        if ok then
+            return value and true or false
+        end
+    end
+    return true
 end
 
 local function IsControlHidden(module, control)
@@ -270,6 +310,89 @@ function Renderer:RenderModules(container, modules, displayModule)
         end
     end
 
+    local function ResolveSettingMarkers(control)
+        if type(control) ~= "table" then
+            return false, false
+        end
+        local panel = control.panel == true or control.hasPanel == true
+        local reload = control.reload == true or control.requiresReload == true
+        return panel, reload
+    end
+
+    local function SettingMarkerReserve(control)
+        local panel, reload = ResolveSettingMarkers(control)
+        local count = (panel and 1 or 0) + (reload and 1 or 0)
+        if count <= 0 then
+            return 0
+        end
+        return SETTING_MARKER_TEXT_GAP + count * SETTING_MARKER_SIZE
+            + (count - 1) * SETTING_MARKER_GAP + 2
+    end
+
+    local function AddSettingMarkers(row, entry, control, opts)
+        local panel, reload = ResolveSettingMarkers(control)
+        if not panel and not reload then
+            return
+        end
+        opts = opts or {}
+        local labelName = opts.labelName or ""
+        local fontKey = opts.fontKey or "label"
+        local labelX = opts.labelX or leftPad
+        local labelWidth = math.max(0, tonumber(opts.labelWidth) or 0)
+        local measured = UI:MeasureText(labelName, fontKey)
+        local x = labelX + math.min(measured, labelWidth) + SETTING_MARKER_TEXT_GAP
+        local y = opts.y or CenterY(opts.rowHeight or rowHeightOption)
+        local maxX = opts.maxX or (width - rightPad - 2)
+        local count = (panel and 1 or 0) + (reload and 1 or 0)
+        local totalWidth = count * SETTING_MARKER_SIZE + (count - 1) * SETTING_MARKER_GAP
+        if x + totalWidth > maxX then
+            x = math.max(leftPad, maxX - totalWidth)
+        end
+        local markers = {}
+        local function AddMarker(path, colorKey, title, description)
+            local marker = UI:CreateIcon(row, {
+                size = SETTING_MARKER_SIZE,
+                point = "TOPLEFT",
+                relativePoint = "TOPLEFT",
+                x = x,
+                y = y,
+                icon = { kind = "texture", path = path },
+                crop = false,
+            })
+            if marker then
+                if marker.EnableMouse then
+                    pcall(marker.EnableMouse, marker, true)
+                end
+                if marker.texture then
+                    UI:SetTextureColor(marker.texture, colorKey)
+                end
+                if type(UI.AttachTooltip) == "function" then
+                    pcall(UI.AttachTooltip, UI, marker, {
+                        title = title,
+                        description = description,
+                        width = 260,
+                        delay = 0,
+                    })
+                end
+                markers[#markers + 1] = marker
+            end
+            x = x + SETTING_MARKER_SIZE + SETTING_MARKER_GAP
+        end
+        if panel then
+            AddMarker(UI:GetStyleTexture("glyph.markerPanel"), "info",
+                ns.T("Independent Panel", "独立面板"),
+                ns.T("This setting item has its own independent panel.", "此设置项拥有独立面板。"))
+        end
+        if reload then
+            AddMarker(UI:GetStyleTexture("glyph.markerReload"), "accent",
+                ns.T("Requires UI Reload", "需要重载界面"),
+                ns.T("Changing this setting item requires a UI reload to take effect.", "更改此设置项后需要重载界面才能生效。"))
+        end
+        entry.markers = markers
+        entry.hasPanelMarker = panel and true or false
+        entry.hasReloadMarker = reload and true or false
+    end
+
     local function CreateSettingRow(height)
         return UI:CreateSettingRow(content, {
             width = width,
@@ -281,6 +404,14 @@ function Renderer:RenderModules(container, modules, displayModule)
 
     local function RegisterEntry(entry, control)
         entry.control = control
+        if control and control.dependsOn ~= nil then
+            local dependsOn = control.dependsOn
+            if type(dependsOn) == "string" and dependsOn ~= "" then
+                entry.requiresKeys = { dependsOn }
+            elseif type(dependsOn) == "table" then
+                entry.requiresKeys = dependsOn
+            end
+        end
         if entry.get == nil and control and control.get ~= nil then
             entry.get = control.get
         end
@@ -312,6 +443,7 @@ function Renderer:RenderModules(container, modules, displayModule)
         local descText = opts.description or ""
         local side = opts.toggleSide or ToggleSide(control, opts.option, opts.defaultSide)
         local rowHeight = opts.rowHeight or (indent and rowHeightOption or rowHeightFeature)
+        local markerReserve = SettingMarkerReserve(control)
         local row = CreateSettingRow(rowHeight)
         local checkboxX
         local labelX
@@ -322,9 +454,9 @@ function Renderer:RenderModules(container, modules, displayModule)
             checkboxX = width - rightPad - 20
             labelX = leftPad + 32 + indentPx
         end
-        local labelWidth = side == "before"
-            and math.max(80, width - rightPad - labelX)
-            or math.max(80, checkboxX - 12 - labelX)
+        local labelWidth = math.max(80, (side == "before"
+            and (width - rightPad - labelX)
+            or (checkboxX - 12 - labelX)) - markerReserve)
         local checkbox = UI:CreateCheckbox(row, {
             x = checkboxX,
             y = -math.floor((rowHeight - 20) / 2),
@@ -368,6 +500,14 @@ function Renderer:RenderModules(container, modules, displayModule)
             return IsParentEnabled(controller, entry) and not IsControlDisabled(ControlOwner(entry.control), entry.control)
         end
         RegisterEntry(entry, control)
+        AddSettingMarkers(row, entry, control, {
+            labelName = nameText,
+            labelX = labelX,
+            labelWidth = labelWidth,
+            rowHeight = rowHeight,
+            y = CenterY(rowHeight),
+            fontKey = entry.labelKind,
+        })
         AddSettingTooltip(row, entry, { checkbox })
         y = y - rowHeight
         return entry
@@ -379,8 +519,10 @@ function Renderer:RenderModules(container, modules, displayModule)
         local descText = opts.description or ""
         local controlX = width - rightPad - controlColumnWidth
         local rowHeight = ctype == "slider" and rowHeightSlider or rowHeightOption
+        local markerReserve = SettingMarkerReserve(control)
         local row = CreateSettingRow(rowHeight)
-        local labelWidth = math.max(120, controlX - textX - 16)
+        local baseLabelWidth = math.max(120, controlX - textX - 16)
+        local labelWidth = math.max(80, baseLabelWidth - markerReserve)
         local label = UI:CreateLabel(row, {
             kind = "label",
             text = opts.name or "",
@@ -497,6 +639,14 @@ function Renderer:RenderModules(container, modules, displayModule)
             return IsParentEnabled(controller, entry) and not IsControlDisabled(ControlOwner(entry.control), entry.control)
         end
         RegisterEntry(entry, control)
+        AddSettingMarkers(row, entry, control, {
+            labelName = opts.name or "",
+            labelX = textX,
+            labelWidth = labelWidth,
+            rowHeight = rowHeight,
+            y = CenterY(rowHeight),
+            fontKey = "label",
+        })
         AddSettingTooltip(row, entry, { entry.slider, entry.dropdown, entry.input })
         y = y - rowHeight
         return entry
@@ -587,7 +737,7 @@ function Renderer:RenderModules(container, modules, displayModule)
                 strong = false,
                 name = control.name,
                 description = control.description,
-                indent = false,
+                indent = control.indent == true or (control.indent == nil and control.parent ~= nil),
                 toggleSide = control.toggleSide,
                 defaultSide = control.parent and "after" or "before",
                 get = getter,
@@ -637,16 +787,19 @@ function Renderer:RenderModules(container, modules, displayModule)
             y = y - math.max(16, lines * 14) - 8
             return nil
         elseif ctype == "button" then
-            local indentPx = control.indent and UI.Style.spacing.optionIndent or 0
+            local indentPx = (control.indent == true or (control.indent == nil and control.parent ~= nil))
+                and UI.Style.spacing.optionIndent or 0
             local textX = leftPad + 32 + indentPx
             local rowHeight = rowHeightOption
+            local markerReserve = SettingMarkerReserve(control)
+            local labelWidth = math.max(80, width - textX - rightPad - 120 - 16 - markerReserve)
             local row = CreateSettingRow(rowHeight)
             local label = UI:CreateLabel(row, {
                 kind = "label",
                 text = control.name or control.key or "",
                 x = textX,
                 y = CenterY(rowHeight),
-                width = math.max(80, width - textX - rightPad - 120 - 16),
+                width = labelWidth,
                 align = "left",
                 wrap = false,
             })
@@ -706,7 +859,7 @@ function Renderer:RenderModules(container, modules, displayModule)
                 labelName = control.name or control.key or "",
                 labelKind = "label",
                 labelX = textX,
-                labelWidth = math.max(80, width - textX - rightPad - 120 - 16),
+                labelWidth = labelWidth,
                 descriptionText = control.description or "",
                 button = button,
             }
@@ -715,6 +868,15 @@ function Renderer:RenderModules(container, modules, displayModule)
                 return IsParentEnabled(controller, entry) and not IsControlDisabled(ControlOwner(entry.control), entry.control)
             end
             RegisterEntry(entry, control)
+            AddSettingMarkers(row, entry, control, {
+                labelName = control.name or control.key or "",
+                labelX = textX,
+                labelWidth = labelWidth,
+                rowHeight = rowHeight,
+                y = CenterY(rowHeight),
+                fontKey = "label",
+                maxX = width - rightPad - 120 - 6,
+            })
             AddSettingTooltip(row, entry, { button })
             y = y - rowHeight
             return entry
@@ -741,7 +903,7 @@ function Renderer:RenderModules(container, modules, displayModule)
                 name = control.name,
                 description = control.description,
                 parentKey = control.parent,
-                indent = control.indent,
+                indent = control.indent == true or (control.indent == nil and control.parent ~= nil),
                 min = control.min,
                 max = control.max,
                 step = control.step,
@@ -758,20 +920,31 @@ function Renderer:RenderModules(container, modules, displayModule)
     end
 
     local composite = #modules > 1
+    local lastHeaderName = nil
+    local function RenderSectionHeader(name, key)
+        name = tostring(name or "")
+        if name == "" or name == lastHeaderName then
+            return
+        end
+        lastHeaderName = name
+        RenderControl({
+            type = "header",
+            name = name,
+            key = key,
+        })
+    end
     for _, owner in ipairs(modules) do
         if composite then
-            RenderControl({
-                type = "header",
-                name = owner.title or owner.id,
-                key = owner.id .. ".__moduleHeader",
-            })
+            -- Grouped settings pages classify solely by module section header;
+            -- feature groups/custom headers do not add a nested header level.
+            RenderSectionHeader(owner.title or owner.id, owner.id .. ".__moduleHeader")
         end
         local controls = owner._controls or {}
         for index, raw in ipairs(controls) do
-            if composite and index == 1 and raw.type == "header"
-                and raw.name == (owner.title or owner.id) then
-                -- Avoid a duplicate header when the module's first feature
-                -- group has the same label as the module title.
+            if raw.type == "header" then
+                if not composite then
+                    RenderSectionHeader(raw.name, raw.key)
+                end
             else
                 local control = raw
                 if composite or raw._ownerModule ~= nil then
@@ -820,6 +993,11 @@ function Renderer:RenderModules(container, modules, displayModule)
             end
             if entry.label and entry.label.SetAlpha and kind ~= "header" then
                 entry.label:SetAlpha(enabled and 1 or ns.UI.Style.disabledAlpha)
+            end
+            for _, marker in ipairs(entry.markers or {}) do
+                if marker and marker.SetAlpha then
+                    marker:SetAlpha(enabled and 1 or ns.UI.Style.disabledAlpha)
+                end
             end
             if entry.row and entry.row.SetDimmed then
                 entry.row:SetDimmed(not enabled)

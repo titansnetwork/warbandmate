@@ -316,32 +316,47 @@ function Views.CreateOverview(parent, ctx)
         relativePoint = "TOPLEFT",
     })
 
+    local professionIcon = UI.Data and type(UI.Data.ProfessionIcon) == "function"
+        and UI.Data.ProfessionIcon("cooking") or nil
+    if professionIcon then
+        UI:CreateIcon(left, {
+            size = 16,
+            point = "TOPLEFT",
+            relativePoint = "TOPLEFT",
+            x = 16,
+            y = -13,
+            icon = professionIcon,
+        })
+    end
     UI:CreateLabel(left, {
         kind = "sectionTitle",
         text = L.SECTION_SKILL,
-        x = 16,
-        y = -14,
-        width = 260,
+        x = professionIcon and 38 or 16,
+        y = -15,
+        width = professionIcon and 238 or 260,
         wrap = false,
     })
-    local skillLabel, skillValue = AddStatPair(UI, left, 16, -42, 140, 280, L.LABEL_SKILL, L.VALUE_NOT_LEARNED)
+    local skillLabel = UI:CreateLabel(left, {
+        kind = "secondary",
+        text = L.LABEL_SKILL,
+        x = 16,
+        y = -42,
+        width = 140,
+        wrap = false,
+    })
+    local skillBar = UI:CreateInlineProgress(left, {
+        point = "TOPLEFT",
+        x = 156,
+        y = -38,
+    })
     local bonusLabel, bonusValue = AddStatPair(UI, left, 16, -66, 140, 280, L.LABEL_SKILL_BONUS, L.VALUE_NONE)
     local statusLabel, statusValue = AddStatPair(UI, left, 16, -90, 140, 280, L.LABEL_STATUS, L.VALUE_NOT_LEARNED)
-
-    local skillBar = UI:CreateProgressBar(left, {
-        width = 436,
-        height = 14,
-        value = 0,
-        text = "",
-        x = 16,
-        y = -112,
-    })
 
     UI:CreateLabel(right, {
         kind = "sectionTitle",
         text = L.SECTION_RECIPES,
         x = 16,
-        y = -14,
+        y = -15,
         width = 260,
         wrap = false,
     })
@@ -376,11 +391,11 @@ function Views.CreateOverview(parent, ctx)
 
     refresh = function()
         local rank, maxRank, modifier = GetCookingSkill()
-        skillValue:SetText(FormatSkillValue(rank, maxRank))
+        local skillText = FormatSkillValue(rank, maxRank)
         if type(rank) == "number" and type(maxRank) == "number" and maxRank > 0 then
-            skillBar:SetValue(math.max(0, math.min(1, rank / maxRank)), FormatSkillValue(rank, maxRank))
+            skillBar:SetValue(rank, maxRank, skillText)
         else
-            skillBar:SetValue(0, FormatSkillValue(rank, maxRank))
+            skillBar:SetValue(0, 0, skillText)
         end
         bonusValue:SetText(FormatBonus(modifier))
         statusValue:SetText(type(rank) == "number" and L.LEARNED or L.VALUE_NOT_LEARNED)

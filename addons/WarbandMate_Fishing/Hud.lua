@@ -152,9 +152,7 @@ local function EnsureHud(ctx)
             canMove = function()
                 return PanelOption("allowMove", true) and true or false
             end,
-            getModifier = function()
-                return PanelOption("moveModifier", "shift")
-            end,
+            modifier = "shift",
             onDragStop = function(panel)
                 local target = hudState.module or module
                 SavePosition(panel, target)

@@ -2,9 +2,9 @@
 ## Title: WarbandMate · Leveling
 ## Title-zhCN: WarbandMate · 升级
 ## Notes: Leveling progress tracking and level-up history.
-## Notes-zhCN: 升级进度统计与升级履历记录。
+## Notes-zhCN: 升级进度追踪与升级记录。
 ## Author: Jason
-## Version: 2.0.0
+## Version: 2.1.0
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: WarbandMate_LevelingDB
 ## Dependencies: WarbandMate

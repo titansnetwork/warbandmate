@@ -208,7 +208,7 @@ local function QueryArchaeologyRaces()
     local races = {}
     local apiAvailable = false
 
-    local function AddRace(index, name, itemID, collected, required, maxFragments)
+    local function AddRace(index, name, texture, itemID, collected, required, maxFragments)
         if type(name) ~= "string" or name == "" or name == "UNKNOWN" then
             return false
         end
@@ -219,9 +219,16 @@ local function QueryArchaeologyRaces()
                 artifacts = count
             end
         end
+        local raceTexture = nil
+        if type(texture) == "string" and texture ~= "" then
+            raceTexture = texture
+        elseif type(texture) == "number" and texture > 0 then
+            raceTexture = texture
+        end
         races[#races + 1] = {
             index = index,
             name = name,
+            texture = raceTexture,
             itemID = itemID,
             collected = tonumber(collected) or 0,
             required = tonumber(required) or 0,
@@ -238,7 +245,7 @@ local function QueryArchaeologyRaces()
             for index = 1, math.min(count, MAX_RACES) do
                 local ok, name, texture, itemID, collected, required, maxFragments = pcall(GetArchaeologyRaceInfo, index)
                 if ok then
-                    AddRace(index, name, itemID, collected, required, maxFragments)
+                    AddRace(index, name, texture, itemID, collected, required, maxFragments)
                 end
             end
         end
@@ -248,7 +255,7 @@ local function QueryArchaeologyRaces()
         local misses = 0
         for index = 1, MAX_RACES do
             local ok, name, texture, itemID, collected, required, maxFragments = pcall(GetArchaeologyRaceInfo, index)
-            local added = ok and AddRace(index, name, itemID, collected, required, maxFragments)
+            local added = ok and AddRace(index, name, texture, itemID, collected, required, maxFragments)
             if added then
                 misses = 0
                 apiAvailable = true
@@ -312,15 +319,39 @@ function Views.CreateOverview(parent, ctx)
         relativePoint = "TOPLEFT",
     })
 
+    local professionIcon = UI.Data and type(UI.Data.ProfessionIcon) == "function"
+        and UI.Data.ProfessionIcon("archaeology") or nil
+    if professionIcon then
+        UI:CreateIcon(left, {
+            size = 16,
+            point = "TOPLEFT",
+            relativePoint = "TOPLEFT",
+            x = 16,
+            y = -13,
+            icon = professionIcon,
+        })
+    end
     UI:CreateLabel(left, {
         kind = "sectionTitle",
         text = L.SECTION_SKILL,
-        x = 16,
-        y = -14,
-        width = 260,
+        x = professionIcon and 38 or 16,
+        y = -15,
+        width = professionIcon and 238 or 260,
         wrap = false,
     })
-    local skillLabel, skillValue = AddStatPair(UI, left, 16, -42, 150, 280, L.LABEL_SKILL, L.VALUE_NOT_LEARNED)
+    local skillLabel = UI:CreateLabel(left, {
+        kind = "secondary",
+        text = L.LABEL_SKILL,
+        x = 16,
+        y = -42,
+        width = 150,
+        wrap = false,
+    })
+    local skillBar = UI:CreateInlineProgress(left, {
+        point = "TOPLEFT",
+        x = 166,
+        y = -38,
+    })
     local bonusLabel, bonusValue = AddStatPair(UI, left, 16, -66, 150, 280, L.LABEL_SKILL_BONUS, L.VALUE_NONE)
     local digLabel, digValue = AddStatPair(UI, left, 16, -90, 150, 280, L.LABEL_DIG_SITES, L.VALUE_NOT_AVAILABLE)
 
@@ -328,7 +359,7 @@ function Views.CreateOverview(parent, ctx)
         kind = "sectionTitle",
         text = L.SECTION_RACES,
         x = 16,
-        y = -14,
+        y = -15,
         width = 260,
         wrap = false,
     })
@@ -361,7 +392,12 @@ function Views.CreateOverview(parent, ctx)
 
     refresh = function()
         local rank, maxRank, modifier = GetArchaeologySkill()
-        skillValue:SetText(FormatSkillValue(rank, maxRank))
+        local skillText = FormatSkillValue(rank, maxRank)
+        if type(rank) == "number" and type(maxRank) == "number" and maxRank > 0 then
+            skillBar:SetValue(rank, maxRank, skillText)
+        else
+            skillBar:SetValue(0, 0, skillText)
+        end
         bonusValue:SetText(FormatBonus(modifier))
 
         local digSites = GetDigSiteCount()
@@ -415,7 +451,7 @@ function Views.CreateProgress(parent, ctx)
         kind = "muted",
         text = "",
         x = 0,
-        y = -4,
+        y = -5,
         width = 520,
         wrap = false,
     })
@@ -466,13 +502,20 @@ function Views.CreateProgress(parent, ctx)
 
     local function BindRaceRow(row, entry)
         if not row.raceText then
-            row.raceText = UI:CreateLabel(row, {
-                kind = "value",
+            row.raceIcon = UI:CreateIcon(row, {
+                size = 18,
                 point = "LEFT",
                 relativePoint = "LEFT",
                 x = 8,
                 y = 0,
-                width = 170,
+            })
+            row.raceText = UI:CreateLabel(row, {
+                kind = "value",
+                point = "LEFT",
+                relativePoint = "LEFT",
+                x = 32,
+                y = 0,
+                width = 146,
                 wrap = false,
             })
 
@@ -512,6 +555,9 @@ function Views.CreateProgress(parent, ctx)
         end
         local collected = tonumber(entry.collected) or 0
         local required = tonumber(entry.required) or 0
+        if row.raceIcon then
+            row.raceIcon:SetIcon(entry.texture)
+        end
         row.raceText:SetText(tostring(entry.name or L.VALUE_UNKNOWN))
         row.fragmentsText:SetText(string.format(
             L.FRAGMENTS_FORMAT,

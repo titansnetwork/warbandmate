@@ -191,9 +191,11 @@ local function KindLabel(kind)
     return L.WM_TP_KIND_ITEM
 end
 
-local function StatusLabel(kind, available)
-    if available then
+local function StatusLabel(kind, state)
+    if state == true then
         return L.WM_TP_STATUS_AVAILABLE
+    elseif state == nil then
+        return L.WM_TP_STATUS_UNKNOWN or L.WM_TP_STATUS_NOT_OWNED
     elseif kind == "spell" then
         return L.WM_TP_STATUS_NOT_LEARNED
     elseif kind == "toy" then
@@ -214,6 +216,27 @@ end
 local function SectionTitle(section)
     local key = "WM_TP_SECTION_" .. string.upper(tostring(section or ""))
     return L[key] or tostring(section or "")
+end
+
+local function SectionArt(section)
+    if UI and UI.Data and type(UI.Data.ExpansionArt) == "function" then
+        local ok, art = pcall(UI.Data.ExpansionArt, section)
+        if ok then
+            return art
+        end
+    end
+    return nil
+end
+
+local function SectionMeta(section)
+    if not UI or not UI.Data or type(UI.Data.ExpansionLevel) ~= "function" then
+        return nil
+    end
+    local ok, level = pcall(UI.Data.ExpansionLevel, section)
+    if ok and type(level) == "number" and level >= 0 then
+        return string.format(L.WM_TP_SECTION_ORDINAL_FMT or "%02d", math.floor(level) + 1)
+    end
+    return nil
 end
 
 local function ResolveItemName(itemID)
@@ -417,24 +440,33 @@ local function ProbeBoolean(fn, ...)
     return nil
 end
 
-local function HasItem(itemID)
+local function IsItemOwnedState(itemID)
     local known = false
+    local owned = false
     local items = GetItemsService()
     if items then
-        if type(items.GetTotal) == "function" then
-            local ok, total = pcall(items.GetTotal, items, itemID)
-            if ok and type(total) == "number" then
-                known = true
-                if total > 0 then
-                    return true
+        local scanned = false
+        if type(items.GetLastScan) == "function" then
+            local ok, lastScan = pcall(items.GetLastScan, items)
+            local value = ok and tonumber(lastScan) or nil
+            scanned = value ~= nil and value > 0
+        end
+        if scanned then
+            if type(items.GetTotal) == "function" then
+                local ok, total = pcall(items.GetTotal, items, itemID)
+                if ok and tonumber(total) then
+                    known = true
+                    if tonumber(total) > 0 then
+                        owned = true
+                    end
                 end
-            end
-        elseif type(items.Find) == "function" then
-            local ok, row = pcall(items.Find, items, itemID)
-            if ok and type(row) == "table" then
-                known = true
-                if (tonumber(row.total) or 0) > 0 then
-                    return true
+            elseif type(items.Find) == "function" then
+                local ok, row = pcall(items.Find, items, itemID)
+                if ok and type(row) == "table" then
+                    known = true
+                    if (tonumber(row.total) or 0) > 0 then
+                        owned = true
+                    end
                 end
             end
         end
@@ -446,18 +478,18 @@ local function HasItem(itemID)
     for _, probe in ipairs(probes) do
         if type(probe) == "function" then
             local ok, count = pcall(probe, itemID, false, true)
-            if ok and type(count) == "number" then
+            if ok and tonumber(count) then
                 known = true
-                if count > 0 then
-                    return true
+                if tonumber(count) > 0 then
+                    owned = true
                 end
             end
         end
     end
-    if known then
-        return false
+    if not known then
+        return nil
     end
-    return true
+    return owned
 end
 
 local function IsToyCollected(itemID)
@@ -489,7 +521,7 @@ local function IsToyCollected(itemID)
             end
         end
     end
-    return true
+    return nil
 end
 
 local function IsSpellLearned(spellID)
@@ -516,7 +548,7 @@ local function IsSpellLearned(spellID)
             return value
         end
     end
-    return true
+    return nil
 end
 
 local function ResolveAvailability(kind, id)
@@ -525,7 +557,7 @@ local function ResolveAvailability(kind, id)
     elseif kind == "toy" then
         return IsToyCollected(id)
     end
-    return HasItem(id)
+    return IsItemOwnedState(id)
 end
 
 -- View ----------------------------------------------------------------------
@@ -755,6 +787,8 @@ function Views.CreateList(page, ctx)
                 sections[#sections + 1] = {
                     key = sectionKey,
                     title = SectionTitle(sectionKey),
+                    art = SectionArt(sectionKey),
+                    meta = SectionMeta(sectionKey),
                     items = items,
                 }
             end
@@ -778,7 +812,9 @@ function Views.CreateList(page, ctx)
             if self.kindFilter ~= "all" and entry.kind ~= self.kindFilter then
                 pass = false
             end
-            if pass and self.availableOnly and not entry.available then
+            if pass and self.availableOnly and entry.availability ~= "available"
+                and entry.availability ~= "unknown"
+            then
                 pass = false
             end
             if pass and filter ~= "" then
@@ -813,8 +849,11 @@ function Views.CreateList(page, ctx)
             local name, resolved = ResolveName(spec, self.nameCache)
             local section = spec.section or "classic"
             local kindLabel = KindLabel(spec.kind)
-            local available = ResolveAvailability(spec.kind, spec.id) and true or false
-            local statusText = StatusLabel(spec.kind, available)
+            local state = ResolveAvailability(spec.kind, spec.id)
+            local availability = state == true and "available"
+                or (state == false and "unavailable" or "unknown")
+            local available = state == true
+            local statusText = StatusLabel(spec.kind, state)
             list[#list + 1] = {
                 key = spec.kind .. ":" .. tostring(spec.id),
                 kind = spec.kind,
@@ -826,6 +865,7 @@ function Views.CreateList(page, ctx)
                 section = section,
                 sectionTitle = SectionTitle(section),
                 available = available,
+                availability = availability,
                 statusText = statusText,
                 subtitle = kindLabel,
                 subtitleKind = available and "good" or "muted",
@@ -850,6 +890,43 @@ function Views.CreateList(page, ctx)
     end
     page.teleportPanel = panel
     page.teleportGrid = grid
+
+    local refreshQueued = false
+    local function QueueRefresh()
+        if refreshQueued then
+            return
+        end
+        refreshQueued = true
+        local function Run()
+            refreshQueued = false
+            if panel and panel.Refresh then
+                panel:Refresh()
+            end
+        end
+        if C_Timer and type(C_Timer.After) == "function" then
+            C_Timer.After(0.2, Run)
+        else
+            Run()
+        end
+    end
+    panel.QueueRefresh = QueueRefresh
+    if ctx and type(ctx.RegisterEvent) == "function" then
+        local eventNames = {
+            "PLAYER_LOGIN",
+            "PLAYER_ENTERING_WORLD",
+            "SPELLS_CHANGED",
+            "LEARNED_SPELL_IN_SKILL_LINE",
+            "SKILL_LINES_CHANGED",
+            "NEW_TOY_ADDED",
+            "BAG_UPDATE_DELAYED",
+            "PLAYERBANKSLOTS_CHANGED",
+            "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED",
+            "ITEM_DATA_LOAD_RESULT",
+        }
+        for _, event in ipairs(eventNames) do
+            pcall(ctx.RegisterEvent, ctx, event, QueueRefresh)
+        end
+    end
     panel:Refresh()
 end
 

@@ -54,16 +54,25 @@ function Storage:Init()
     if type(WarbandMateDB) ~= "table" then
         WarbandMateDB = {}
     end
-    local perfLogVersion = type(WarbandMateDB) == "table"
-        and (tonumber(WarbandMateDB.diagnosticsLogVersion) or 0) or 0
+    local diagnosticsVersion = tonumber(WarbandMateDB.diagnosticsLogVersion) or 0
     MergeDefaults(WarbandMateDB, DEFAULTS)
-    if perfLogVersion < 2 then
-        -- One-time cleanup of noisy diagnostics entries persisted by older builds.
-        WarbandMateDB.perfLog = {}
-        WarbandMateDB.diagnosticsLogVersion = 2
+    if ns.Migrations then
+        -- Older saves may still carry showOnLogin = true. Opening the full
+        -- window automatically during /reload or login causes a startup
+        -- stutter; keep the option available but reset legacy saves once.
+        ns.Migrations:Run(WarbandMateDB, "settings.disableLoginWindow", function(db)
+            if type(db.settings) == "table" then
+                db.settings.showOnLogin = false
+            end
+        end, { token = 3 })
     end
-    -- Perf entries from builds before perfLog was split out still sit in errors;
-    -- keep errors for real errors only.
+    if diagnosticsVersion < 2 and ns.Migrations then
+        ns.Migrations:Run(WarbandMateDB, "diagnostics.log.v2", function(db)
+            -- One-time cleanup of noisy diagnostics entries persisted by older builds.
+            db.perfLog = {}
+            db.diagnosticsLogVersion = 2
+        end, { token = 2, force = true })
+    end
     if type(WarbandMateDB.errors) == "table" then
         local kept = {}
         for index = 1, #WarbandMateDB.errors do

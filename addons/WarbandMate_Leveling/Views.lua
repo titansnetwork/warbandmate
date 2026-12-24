@@ -283,6 +283,33 @@ local function CurrentCharacterKey()
     return nil
 end
 
+local function CurrentCharacterSnapshot()
+    local info = {}
+    local key = CurrentCharacterKey()
+    info.charKey = key
+    local char
+    if key and WarbandMateAPI and type(WarbandMateAPI.GetCharacters) == "function" then
+        local ok, chars = pcall(WarbandMateAPI.GetCharacters, WarbandMateAPI)
+        if ok and type(chars) == "table" then
+            char = chars[key]
+        end
+    end
+    local name, realm = SafeCall(UnitName, "player")
+    local className, classToken, classID = SafeCall(UnitClass, "player")
+    local raceName, raceFile = SafeCall(UnitRace, "player")
+    if not realm or realm == "" then
+        realm = SafeCall(GetRealmName)
+    end
+    info.charName = (char and char.name) or name
+    info.realm = (char and char.realm) or realm
+    info.classToken = (char and char.classToken) or classToken
+    info.classID = (char and char.classID) or classID
+    info.className = (char and (char.class or char.className)) or className
+    info.raceName = (char and char.raceName) or raceName
+    info.raceFile = (char and char.raceFile) or raceFile
+    return info
+end
+
 local function SyncProgress(module, countGain)
     local data = EnsureData(module)
     if not data then
@@ -387,11 +414,20 @@ local function RecordLevelUp(module, newLevel)
         zone = GetZone()
     end
     local levels = data.history.levels
+    local character = CurrentCharacterSnapshot()
     levels[#levels + 1] = {
         level = level,
         time = now,
         duration = duration,
         zone = zone,
+        charKey = character.charKey,
+        charName = character.charName,
+        realm = character.realm,
+        classToken = character.classToken,
+        classID = character.classID,
+        className = character.className,
+        raceName = character.raceName,
+        raceFile = character.raceFile,
     }
     while #levels > MAX_HISTORY do
         table.remove(levels, 1)
@@ -453,16 +489,64 @@ function Features.ActivateTracking(ctx)
     RequestRefresh()
 end
 
+local function CanSendYell()
+    if type(InCombatLockdown) == "function" then
+        local ok, combat = pcall(InCombatLockdown)
+        if ok and combat == true then
+            return false
+        end
+    end
+    if type(IsInInstance) == "function" then
+        local ok, inside = pcall(IsInInstance)
+        if ok and inside == true then
+            return false
+        end
+    end
+    local chatInfo = rawget(_G, "C_ChatInfo")
+    if type(chatInfo) == "table" and type(chatInfo.InChatMessagingLockdown) == "function" then
+        local ok, locked = pcall(chatInfo.InChatMessagingLockdown)
+        if ok and locked == true then
+            return false
+        end
+    end
+    if type(UnitIsDeadOrGhost) == "function" then
+        local ok, dead = pcall(UnitIsDeadOrGhost, "player")
+        if ok and dead == true then
+            return false
+        end
+    end
+    return true
+end
+
+local function SendYell(message)
+    if not CanSendYell() then
+        return false
+    end
+    local chatInfo = rawget(_G, "C_ChatInfo")
+    local sender = chatInfo and rawget(chatInfo, "SendChatMessage") or nil
+    if type(sender) ~= "function" then
+        -- Never call the deprecated global SendChatMessage fallback: on
+        -- protected/locked chat states it triggers ADDON_ACTION_BLOCKED.
+        return false
+    end
+    local ok, allowed = pcall(sender, message, "YELL")
+    return ok and allowed ~= false
+end
+
 function Features.ActivateAutoShout(ctx)
     ctx:RegisterEvent("PLAYER_LEVEL_UP", function()
         local message = ctx:GetOption("message")
         if type(message) ~= "string" or message:match("^%s*$") then
             message = L.WM_LVL_SHOUT_DEFAULT
         end
-        if type(SendChatMessage) == "function" then
-            pcall(SendChatMessage, message, "YELL")
-        end
+        SendYell(message)
     end)
+end
+
+function Features.ActivateAreaShout(ctx)
+    if ns.Shout and type(ns.Shout.Activate) == "function" then
+        ns.Shout:Activate(ctx)
+    end
 end
 
 function Features.ActivateScreenshot(ctx)
@@ -709,11 +793,6 @@ local function HudAllowsMove()
     return current ~= nil and HudOption(current, "allowMove", true) and true or false
 end
 
-local function HudMoveModifier()
-    local current = hudState.ctx
-    return current and HudOption(current, "moveModifier", "shift") or "shift"
-end
-
 local function EnsureHud(ctx)
     local module = ctx and ctx.module or hudState.module
     if not UI or type(UI.CreateLevelingBar) ~= "function" then
@@ -745,7 +824,7 @@ local function EnsureHud(ctx)
     if type(UI.EnablePanelDrag) == "function" then
         UI:EnablePanelDrag(frame, {
             canMove = HudAllowsMove,
-            getModifier = HudMoveModifier,
+            modifier = "shift",
             onDragStop = function(bar)
                 local target = hudState.module or module
                 SaveHudPosition(bar, target)
@@ -889,8 +968,6 @@ end
 function Views.CreatePlan(page, ctx)
     local panel = { ctx = ctx, values = {} }
 
-    UI:CreateHeading(page, { title = L.WM_LVL_PLAN_SECTION, x = 0, y = -6, width = 360 })
-
     local refreshButton = UI:CreateButton(page, {
         text = L.WM_LVL_BTN_REFRESH,
         width = 68,
@@ -970,32 +1047,42 @@ function Views.CreatePlan(page, ctx)
         { key = "zone", label = L.WM_LVL_STAT_ZONE },
         { key = "updated", label = L.WM_LVL_STAT_UPDATED },
     }
-    local y = -36
-    for _, def in ipairs(statDefs) do
-        UI:CreateLabel(page, {
-            kind = "label",
+    local tileWidth, tileHeight, tileGapX, tileGapY = 219, 56, 18, 10
+    for index, def in ipairs(statDefs) do
+        local column = (index - 1) % 2
+        local row = math.floor((index - 1) / 2)
+        local tile = UI:CreatePanel(page, {
+            variant = "card",
+            width = tileWidth,
+            height = tileHeight,
+            x = column * (tileWidth + tileGapX),
+            y = -38 - row * (tileHeight + tileGapY),
+        })
+        UI:CreateLabel(tile, {
+            kind = "muted",
             text = def.label,
-            x = 0,
-            y = y,
-            width = 150,
+            x = 12,
+            y = -8,
+            width = tileWidth - 24,
+            wrap = false,
         })
-        panel.values[def.key] = UI:CreateLabel(page, {
-            kind = "value",
+        panel.values[def.key] = UI:CreateLabel(tile, {
+            kind = "bodyStrong",
+            color = "text",
             text = L.WM_LVL_NONE,
-            x = 156,
-            y = y,
-            width = 312,
-            align = "right",
+            x = 12,
+            y = -27,
+            width = tileWidth - 24,
+            wrap = false,
         })
-        y = y - 26
     end
 
     local card = UI:CreatePanel(page, {
         variant = "card",
         width = 456,
-        height = 200,
+        height = 254,
         x = 492,
-        y = -34,
+        y = -38,
     })
     UI:CreateLabel(card, {
         kind = "sectionTitle",
@@ -1020,7 +1107,7 @@ function Views.CreatePlan(page, ctx)
         { key = "historyCount", label = L.WM_LVL_SUMMARY_HISTORY },
         { key = "last", label = L.WM_LVL_SUMMARY_LAST },
     }
-    local sy = -72
+    local sy = -76
     for _, def in ipairs(summaryDefs) do
         UI:CreateLabel(card, {
             kind = "label",
@@ -1037,7 +1124,7 @@ function Views.CreatePlan(page, ctx)
             width = 232,
             align = "right",
         })
-        sy = sy - 32
+        sy = sy - 34
     end
 
     function panel:Refresh()
@@ -1118,6 +1205,7 @@ function Views.CreatePlan(page, ctx)
         end
     end
 
+    page.planPanel = panel
     page.__wmRefresh = function()
         panel:Refresh()
     end
@@ -1132,16 +1220,46 @@ end
 
 -- History view --------------------------------------------------------------
 
+local function HistoryRecordClassInfo(record)
+    local classInfo = UI.Data.ClassInfo(record.classToken or record.classFile, record.classID)
+    if classInfo and classInfo.token and classInfo.token ~= "UNKNOWN" then
+        return classInfo
+    end
+    local className = record.className or record.class
+    if type(className) == "string" and className ~= "" then
+        classInfo = UI.Data.ClassInfo(className)
+        if classInfo and classInfo.token ~= "UNKNOWN" then
+            return classInfo
+        end
+    end
+    return {
+        token = "UNKNOWN",
+        name = record.className or record.class or L.WM_LVL_HISTORY_UNKNOWN_CLASS,
+        icon = "Interface\\Icons\\INV_Misc_QuestionMark",
+        color = { 0.62, 0.64, 0.68 },
+    }
+end
+
 function Views.CreateHistory(page, ctx)
     local panel = { ctx = ctx }
 
-    panel.title = UI:CreateLabel(page, {
-        kind = "sectionTitle",
-        text = string.format(L.WM_LVL_HISTORY_TITLE, 0),
+    local historyBar = UI:CreateSectionBar(page, {
+        title = string.format(L.WM_LVL_HISTORY_TITLE, 0),
+        width = 924,
         x = 0,
-        y = -6,
-        width = 520,
+        y = 0,
     })
+    panel.titleBar = historyBar
+    panel.title = historyBar.title
+    if UI and type(UI.AttachTooltip) == "function" then
+        pcall(UI.AttachTooltip, UI, historyBar, function()
+            return {
+                title = tostring(panel.title:GetText()),
+                description = L.WM_LVL_HISTORY_HINT,
+                width = 360,
+            }
+        end)
+    end
 
     local listHolder = UI:CreatePanel(page, {
         variant = "transparent",
@@ -1151,50 +1269,91 @@ function Views.CreateHistory(page, ctx)
         },
     })
 
-    local table = UI:CreateTable(listHolder, {
-        rowHeight = 26,
+    local list = UI:CreateList(listHolder, {
+        rowHeight = 46,
+        rowWidth = 924,
+        rightInset = 20,
+        virtual = true,
+        overscan = 3,
+        name = "leveling.history.list",
         emptyText = L.WM_LVL_HISTORY_EMPTY,
-        columns = {
-            {
-                key = "level",
-                title = L.WM_LVL_HISTORY_LEVEL,
-                width = 108,
-                kind = "value",
-                formatter = function(value)
-                    return string.format(L.WM_LVL_LEVEL_FMT, math.floor(tonumber(value) or 0))
-                end,
-            },
-            {
-                key = "time",
-                title = L.WM_LVL_HISTORY_TIME,
-                width = 196,
-                kind = "body",
-                formatter = function(value)
-                    return FormatTimestamp(value)
-                end,
-            },
-            {
-                key = "duration",
-                title = L.WM_LVL_HISTORY_DURATION,
-                width = 124,
-                kind = "body",
-                formatter = function(value)
-                    return FormatDuration(value)
-                end,
-            },
-            {
-                key = "zone",
-                title = L.WM_LVL_HISTORY_ZONE,
-                width = 452,
-                kind = "muted",
-                formatter = function(value)
-                    local zone = type(value) == "string" and value or ""
-                    return zone ~= "" and zone or L.WM_LVL_NONE
-                end,
-            },
-        },
+        emptyX = 6,
+        emptyY = -12,
+        emptyWidth = 880,
+        onBind = function(row, record)
+            if not row.character then
+                row.character = UI:CreateCharacterRow(row, {
+                    width = 900,
+                    height = 42,
+                    x = 0,
+                    y = -2,
+                    twoLine = true,
+                    showLevel = false,
+                    showRealm = false,
+                    showItemLevel = false,
+                    showGold = false,
+                    rightWidth = 160,
+                })
+                UI:AttachTooltip(row.character, function()
+                    local entry = row.currentRecord
+                    if type(entry) ~= "table" then
+                        return nil
+                    end
+                    local classInfo = HistoryRecordClassInfo(entry)
+                    local fields = {
+                        { label = L.WM_LVL_HISTORY_CLASS, value = tostring(classInfo.name or "--") },
+                        { label = L.WM_LVL_HISTORY_LEVEL, value = string.format(L.WM_LVL_LEVEL_FMT, math.floor(tonumber(entry.level) or 0)) },
+                        { label = L.WM_LVL_HISTORY_TIME, value = FormatTimestamp(entry.time) },
+                        { label = L.WM_LVL_HISTORY_DURATION, value = FormatDuration(entry.duration) },
+                        { label = L.WM_LVL_HISTORY_ZONE, value = (type(entry.zone) == "string" and entry.zone ~= "" and entry.zone) or L.WM_LVL_NONE },
+                    }
+                    if type(entry.realm) == "string" and entry.realm ~= "" then
+                        table.insert(fields, 2, { label = L.WM_LVL_HISTORY_REALM, value = entry.realm })
+                    end
+                    return {
+                        title = tostring(entry.charName or L.WM_LVL_HISTORY_UNKNOWN_CHARACTER),
+                        fields = fields,
+                        width = 280,
+                    }
+                end)
+            end
+            row.currentRecord = record
+            if type(record) == "table" then
+                local classInfo = HistoryRecordClassInfo(record)
+                local charName = record.charName
+                if type(charName) ~= "string" or charName == "" then
+                    if type(record.realm) == "string" and record.realm ~= "" then
+                        charName = L.WM_LVL_HISTORY_UNKNOWN_CHARACTER .. "-" .. record.realm
+                    else
+                        charName = L.WM_LVL_HISTORY_UNKNOWN_CHARACTER
+                    end
+                end
+                local zone = type(record.zone) == "string" and record.zone or ""
+                local metaParts = {
+                    tostring(classInfo.name or "--"),
+                    string.format(L.WM_LVL_LEVEL_FMT, math.floor(tonumber(record.level) or 0)),
+                    FormatTimestamp(record.time),
+                }
+                if zone ~= "" then
+                    metaParts[#metaParts + 1] = zone
+                end
+                local durationText = FormatDuration(record.duration)
+                row.character:SetCharacter({
+                    name = tostring(charName),
+                    classToken = record.classToken,
+                    classFile = record.classToken,
+                    classID = record.classID,
+                    class = record.className,
+                    meta = table.concat(metaParts, " · "),
+                    rightText = string.format("%s %s", L.WM_LVL_HISTORY_DURATION, durationText),
+                })
+            else
+                row.character:SetCharacter({ name = "", meta = "", rightText = "" })
+            end
+        end,
     })
-    panel.table = table
+    panel.list = list
+    panel.table = list
 
     function panel:Refresh()
         local module = ctx.module
@@ -1208,12 +1367,13 @@ function Views.CreateHistory(page, ctx)
             end
         end
         panel.title:SetText(string.format(L.WM_LVL_HISTORY_TITLE, #levels))
-        panel.table:SetRows(entries)
+        panel.list:SetData(entries)
     end
 
     page.__wmRefresh = function()
         panel:Refresh()
     end
+    page.historyPanel = panel
     panel:Refresh()
 end
 

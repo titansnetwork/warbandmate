@@ -983,12 +983,20 @@ function UI:CreateProfessionRow(parent, opts)
         tooltip = opts.tooltip,
         selected = opts.selected,
     })
+    local icon = UI:CreateIcon(row, {
+        size = 18,
+        point = "LEFT",
+        relativePoint = "LEFT",
+        x = 8,
+        y = 0,
+    })
     local nameLabel = UI:CreateLabel(row, {
         kind = "bodyStrong",
         point = "LEFT",
-        x = 8,
+        x = 30,
         y = 0,
-        width = math.floor(width * 0.55),
+        width = math.max(40, math.floor(width * 0.55) - 22),
+        wrap = false,
     })
     local valueLabel = UI:CreateLabel(row, {
         kind = "value",
@@ -998,13 +1006,27 @@ function UI:CreateProfessionRow(parent, opts)
         y = 0,
         width = math.floor(width * 0.35),
         align = "right",
+        wrap = false,
     })
+    row.icon = icon
     row.nameLabel = nameLabel
     row.valueLabel = valueLabel
     function row:SetProfession(data)
         data = data or {}
-        local name = data.name or Data.ProfessionName(data.professionId or data.id)
-        self.nameLabel:SetText(name)
+        local profId = data.professionId or data.id
+        local name = data.name or Data.ProfessionName(profId)
+        self.nameLabel:SetText(tostring(name or ""))
+        local iconSpec = data.icon
+        if iconSpec == nil and profId and ns.Professions
+            and type(ns.Professions.GetProfessionIcon) == "function" then
+            local ok, value = pcall(ns.Professions.GetProfessionIcon, ns.Professions, profId)
+            if ok then
+                iconSpec = value
+            end
+        end
+        if self.icon then
+            self.icon:SetIcon(iconSpec)
+        end
         local skill = tonumber(data.skill) or 0
         local maxSkill = tonumber(data.maxSkill) or 0
         if maxSkill > 0 then
@@ -1041,12 +1063,20 @@ function UI:CreateRecipeRow(parent, opts)
             return nil
         end)
     end
+    local icon = UI:CreateIcon(row, {
+        size = 18,
+        point = "LEFT",
+        relativePoint = "LEFT",
+        x = 8,
+        y = 0,
+    })
     local nameLabel = UI:CreateLabel(row, {
         kind = "body",
         point = "LEFT",
-        x = 8,
+        x = 30,
         y = 0,
-        width = math.floor(width * 0.55),
+        width = math.max(40, math.floor(width * 0.55) - 22),
+        wrap = false,
     })
     local statusLabel = UI:CreateLabel(row, {
         kind = "secondary",
@@ -1054,6 +1084,7 @@ function UI:CreateRecipeRow(parent, opts)
         x = math.floor(width * 0.58),
         y = 0,
         width = math.floor(width * 0.4),
+        wrap = false,
     })
     local skillLabel = UI:CreateLabel(row, {
         kind = "value",
@@ -1063,19 +1094,33 @@ function UI:CreateRecipeRow(parent, opts)
         y = 0,
         width = 60,
         align = "right",
+        wrap = false,
     })
+    row.icon = icon
     row.nameLabel = nameLabel
     row.statusLabel = statusLabel
     row.skillLabel = skillLabel
     function row:SetRecipe(recipe)
         recipe = recipe or {}
+        local spellID = tonumber(recipe.spellID or recipe.spellId)
+        local itemID = tonumber(recipe.itemID)
+        local recipeID = tonumber(recipe.recipeID or recipe.id)
+        local resolved = recipeID and recipeID > 0 and Data.Recipe and Data.Recipe(recipeID) or nil
         local name = recipe.name
-        if not name and recipe.recipeID then
-            local resolved = Data.Recipe and Data.Recipe(recipe.recipeID) or nil
-            if resolved then
-                name = resolved.name
-                recipe = recipe
-            end
+        if not name and resolved then
+            name = resolved.name
+        end
+        local iconSpec = recipe.icon or (resolved and resolved.icon) or nil
+        if iconSpec == nil and itemID and itemID > 0 then
+            local item = Data.Item and Data.Item(itemID) or nil
+            iconSpec = item and item.icon or nil
+        end
+        if iconSpec == nil and spellID and spellID > 0 then
+            local spell = Data.Spell and Data.Spell(spellID) or nil
+            iconSpec = spell and spell.icon or nil
+        end
+        if self.icon then
+            self.icon:SetIcon(iconSpec)
         end
         self.nameLabel:SetText(tostring(name or ns.T("Unknown Recipe", "未知配方")))
         local learned = recipe.learned
@@ -1086,9 +1131,6 @@ function UI:CreateRecipeRow(parent, opts)
         self.statusLabel:SetText(tostring(status or ""))
         self.skillLabel:SetText(recipe.skillUp and ("+" .. tostring(recipe.skillUp)) or "")
         local displayName = tostring(name or ns.T("Unknown Recipe", "未知配方"))
-        local spellID = tonumber(recipe.spellID or recipe.spellId)
-        local itemID = tonumber(recipe.itemID)
-        local recipeID = tonumber(recipe.recipeID or recipe.id)
         if spellID and spellID > 0 then
             self._nativeTooltip = {
                 kind = "spell",

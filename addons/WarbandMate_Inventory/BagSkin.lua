@@ -1,5 +1,6 @@
 ﻿local addonName, ns = ...
 local L = ns.L
+local UI = WarbandMateAPI and WarbandMateAPI:GetUI() or ns.UI
 
 local Inventory = ns.Inventory
 if not Inventory then
@@ -124,7 +125,7 @@ local function EnsureFrameChrome(frame)
         return nil
     end
     state = { borders = {} }
-    local bg = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    local bg = UI:CreateTextureRegion(frame, nil, "BACKGROUND", nil, -8)
     if not bg then
         return nil
     end
@@ -132,7 +133,7 @@ local function EnsureFrameChrome(frame)
     bg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -4, 4)
     state.bg = bg
     for _, side in ipairs({ "top", "bottom", "left", "right" }) do
-        local texture = frame:CreateTexture(nil, "ARTWORK", nil, 7)
+        local texture = UI:CreateTextureRegion(frame, nil, "ARTWORK", nil, 7)
         if texture then
             if side == "top" then
                 texture:SetPoint("TOPLEFT", frame, "TOPLEFT", 4, -4)
@@ -194,14 +195,14 @@ local function EnsureButtonChrome(button)
         return nil
     end
     state = { borders = {} }
-    local bg = button:CreateTexture(nil, "BACKGROUND", nil, -8)
+    local bg = UI:CreateTextureRegion(button, nil, "BACKGROUND", nil, -8)
     if bg then
         bg:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
         bg:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
         state.bg = bg
     end
     for _, side in ipairs({ "top", "bottom", "left", "right" }) do
-        local texture = button:CreateTexture(nil, "OVERLAY", nil, 7)
+        local texture = UI:CreateTextureRegion(button, nil, "OVERLAY", nil, 7)
         if texture then
             if side == "top" then
                 texture:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)

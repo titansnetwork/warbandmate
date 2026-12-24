@@ -2,9 +2,9 @@
 ## Title: WarbandMate · Archaeology
 ## Title-zhCN: WarbandMate · 考古学
 ## Notes: Archaeology skill overview, race fragments and artifact progress.
-## Notes-zhCN: 考古学技能概览、种族碎片与神器进度。
+## Notes-zhCN: 考古学技能总览、种族碎片与神器进度。
 ## Author: Jason
-## Version: 2.0.0
+## Version: 2.1.0
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: WarbandMate_ArchaeologyDB
 ## Dependencies: WarbandMate

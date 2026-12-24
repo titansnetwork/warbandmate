@@ -5,6 +5,55 @@
 local unpack = table.unpack or unpack
 local noop = function() end
 
+function Mixin(object, ...)
+    for index = 1, select("#", ...) do
+        local mixin = select(index, ...)
+        if type(mixin) == "table" then
+            for key, value in pairs(mixin) do
+                if rawget(object, key) == nil then
+                    rawset(object, key, value)
+                end
+            end
+        end
+    end
+    return object
+end
+function CreateFromMixins(...)
+    return Mixin({}, ...)
+end
+_G.Mixin = Mixin
+_G.CreateFromMixins = CreateFromMixins
+
+_G.MapCanvasDataProviderMixin = {
+    GetMap = function(self)
+        return self._wmCanvas
+    end,
+    OnAdded = function(self)
+        if type(self.RefreshAllData) == "function" then
+            self:RefreshAllData(false)
+        end
+    end,
+    OnRemoved = function(self) end,
+}
+_G.MapCanvasPinMixin = {
+    UseFrameLevelType = function(self, frameLevelType)
+        self._wmFrameLevelType = frameLevelType
+    end,
+    SetScalingLimits = function(self, scale, minScale, maxScale)
+        self._wmScalingLimits = { scale, minScale, maxScale }
+    end,
+    SetPassThroughButtons = function(self, ...)
+        self._wmPassThrough = { ... }
+    end,
+    SetPosition = function(self, x, y)
+        self._wmPinX = tonumber(x) or 0
+        self._wmPinY = tonumber(y) or 0
+    end,
+    GetPosition = function(self)
+        return self._wmPinX or 0, self._wmPinY or 0
+    end,
+}
+
 -- Test-visible state ----------------------------------------------------------
 _G.__TEST_LOCALE = _G.__TEST_LOCALE or "zhCN"
 
@@ -23,7 +72,143 @@ _G.__collectionFixtures = _G.__collectionFixtures or {
     mounts = {},
     pets = {},
     toys = {},
+    heirlooms = {},
+    housing = {},
     transmog = { categories = {}, appearances = {}, sourceInfos = {} },
+}
+_G.__dungeonFixtures = _G.__dungeonFixtures or {
+    tiers = { "Classic", "Midnight" },
+    instances = {
+        {
+            tier = 2,
+            isRaid = false,
+            journalID = 9001,
+            name = "Shadowguard Point",
+            mapID = 901,
+            areaMapID = 0,
+            floors = { 910 },
+            bosses = {
+                { journalEncounterID = 9101, dungeonEncounterID = 1001, name = "Boss One", mapID = 910, x = 0.25, y = 0.30 },
+                { journalEncounterID = 9102, dungeonEncounterID = 1002, name = "Boss Two", mapID = 910, x = 0.70, y = 0.60 },
+            },
+            entrance = { mapID = 50, x = 0.40, y = 0.50, name = "Shadowguard Point" },
+        },
+        {
+            tier = 1,
+            isRaid = true,
+            journalID = 9002,
+            name = "Test Raid",
+            mapID = 902,
+            areaMapID = 0,
+            floors = { 920, 921 },
+            bosses = {
+                { journalEncounterID = 9201, dungeonEncounterID = 2001, name = "First Boss", mapID = 920, x = 0.20, y = 0.40 },
+                { journalEncounterID = 9202, dungeonEncounterID = 2002, name = "Second Boss", mapID = 920, x = 0.80, y = 0.40 },
+                { journalEncounterID = 9203, dungeonEncounterID = 2003, name = "Final Boss", mapID = 921, x = 0.50, y = 0.50 },
+            },
+            entrance = { mapID = 51, x = 0.50, y = 0.20, name = "Test Raid" },
+        },
+    },
+    maps = {
+        [1400] = { mapID = 1400, name = "Test Continent", mapType = 1, parentMapID = 0 },
+        [50] = { mapID = 50, name = "Test Zone", mapType = 3, parentMapID = 1400 },
+        [51] = { mapID = 51, name = "Test Raid Zone", mapType = 3, parentMapID = 1400 },
+        [910] = { mapID = 910, name = "Shadowguard Point", mapType = 4, parentMapID = 50 },
+        [920] = { mapID = 920, name = "Test Raid Lower", mapType = 4, parentMapID = 51 },
+        [921] = { mapID = 921, name = "Test Raid Upper", mapType = 4, parentMapID = 51 },
+    },
+    layers = {
+        [910] = { layerWidth = 1000, layerHeight = 600, tileWidth = 500, tileHeight = 300, textures = { 91001, 91002, 91003, 91004 } },
+        [920] = { layerWidth = 512, layerHeight = 512, tileWidth = 256, tileHeight = 256, textures = { 92001, 92002, 92003, 92004 } },
+        [921] = { layerWidth = 512, layerHeight = 512, tileWidth = 256, tileHeight = 256, textures = { 92101, 92102, 92103, 92104 } },
+    },
+    achievements = {
+        [12548] = { name = "Test Achievement", points = 10, completed = true },
+        [12550] = { name = "Meta Achievement", points = 15, completed = false },
+        [12551] = { name = "Other Achievement", points = 5, completed = false },
+    },
+    factions = {
+        { factionID = 101, name = "Test Faction", reaction = 5, currentStanding = 100,
+            currentReactionThreshold = 0, nextReactionThreshold = 3000, isAccountWide = true },
+        { factionID = 102, name = "Paragon Faction", reaction = 8, currentStanding = 500,
+            currentReactionThreshold = 0, nextReactionThreshold = 999, isAccountWide = false,
+            paragon = { current = 50, threshold = 100 } },
+    },
+    loot = {
+        [9001] = {
+            [1] = {
+                [9101] = { 111, 112 },
+                [9102] = { 113 },
+            },
+            [2] = {
+                [9101] = { 211, 212 },
+                [9102] = { 213 },
+            },
+            [23] = {
+                [9101] = { 231 },
+                [9102] = { 232 },
+            },
+        },
+        [9002] = {
+            [7] = {
+                [9201] = { 471 },
+                [9202] = { 472 },
+                [9203] = { 473 },
+            },
+            [17] = {
+                [9201] = { 471 },
+                [9202] = { 472 },
+                [9203] = { 473 },
+            },
+            [14] = {
+                [9201] = { 741 },
+                [9202] = { 742 },
+                [9203] = { 743 },
+            },
+            [15] = {
+                [9201] = { 751, 752 },
+                [9202] = { 753 },
+                [9203] = { 754 },
+            },
+            [16] = {
+                [9201] = { 761 },
+                [9202] = { 762 },
+                [9203] = { 763 },
+            },
+        },
+    },
+    lockouts = {
+        {
+            name = "Test Raid", lockoutId = 777, reset = 90000, difficultyId = 15,
+            locked = true, extended = false, instanceIDMostSig = 9002, isRaid = true,
+            maxPlayers = 30, difficultyName = "Heroic", numEncounters = 3,
+            encounterProgress = 2, extendDisabled = false, instanceId = 9002,
+            encounters = {
+                { name = "First Boss", icon = 134400, killed = true },
+                { name = "Second Boss", icon = 134400, killed = true },
+                { name = "Final Boss", icon = 134400, killed = false },
+            },
+        },
+        {
+            name = "Test Raid", lockoutId = 778, reset = 85000, difficultyId = 14,
+            locked = false, extended = false, instanceIDMostSig = 9002, isRaid = true,
+            maxPlayers = 30, difficultyName = "Normal", numEncounters = 3,
+            encounterProgress = 1, extendDisabled = false, instanceId = 9002,
+            encounters = {
+                { name = "First Boss", icon = 134400, killed = true },
+            },
+        },
+        {
+            name = "Shadowguard Point", lockoutId = 779, reset = 40000, difficultyId = 2,
+            locked = true, extended = false, instanceIDMostSig = 9001, isRaid = false,
+            maxPlayers = 5, difficultyName = "Heroic", numEncounters = 2,
+            encounterProgress = 1, extendDisabled = false, instanceId = 9001,
+            encounters = {
+                { name = "Boss One", icon = 134400, killed = true },
+                { name = "Boss Two", icon = 134400, killed = false },
+            },
+        },
+    },
 }
 
 local function rawGetTable(name)
@@ -167,6 +352,10 @@ function FrameMethods:GetRegions() return unpack(self.regions or {}) end
 function FrameMethods:GetDebugName() return self.name or ("<" .. tostring(self._type or "Frame") .. ">") end
 
 function FrameMethods:SetScript(script, func)
+    if func ~= nil and type(script) == "string" and string.lower(script) == "onclick"
+        and self._type ~= "Button" and self._type ~= "Checkbox" and self._type ~= "CheckButton" then
+        error("Frame:SetScript(): Cannot assign script handler for 'onclick' (script type not supported by this object)")
+    end
     if func == nil then
         self.scripts[script] = nil
     else
@@ -316,6 +505,50 @@ function FrameMethods:SetScale(scale)
     return self
 end
 function FrameMethods:GetScale() return self.scale or 1 end
+function FrameMethods:SetThickness(thickness)
+    self.thickness = tonumber(thickness) or 0
+    return self
+end
+function FrameMethods:GetThickness() return self.thickness or 0 end
+function FrameMethods:SetHitRectThickness(thickness)
+    self.hitRectThickness = tonumber(thickness) or 0
+    return self
+end
+function FrameMethods:GetHitRectThickness() return self.hitRectThickness or 0 end
+function FrameMethods:SetStartPoint(point, relativeTo, x, y)
+    if type(relativeTo) == "number" then
+        x, y = relativeTo, x
+        relativeTo = self.parent
+    end
+    self.startPoint = {
+        point = point,
+        relativeTo = relativeTo,
+        x = tonumber(x) or 0,
+        y = tonumber(y) or 0,
+    }
+    return self
+end
+function FrameMethods:SetEndPoint(point, relativeTo, x, y)
+    if type(relativeTo) == "number" then
+        x, y = relativeTo, x
+        relativeTo = self.parent
+    end
+    self.endPoint = {
+        point = point,
+        relativeTo = relativeTo,
+        x = tonumber(x) or 0,
+        y = tonumber(y) or 0,
+    }
+    return self
+end
+function FrameMethods:GetStartPoint()
+    local value = self.startPoint or {}
+    return value.point, value.relativeTo, value.x or 0, value.y or 0
+end
+function FrameMethods:GetEndPoint()
+    local value = self.endPoint or {}
+    return value.point, value.relativeTo, value.x or 0, value.y or 0
+end
 function FrameMethods:SetFrameStrata(strata) self.strata = strata end
 function FrameMethods:GetFrameStrata() return self.strata or "MEDIUM" end
 function FrameMethods:SetFrameLevel(level) self.level = tonumber(level) or 1 end
@@ -514,6 +747,12 @@ end
 function FrameMethods:GetSpell()
     return self._spellName, self._spellID
 end
+function FrameMethods:SetBagItem(bag, slot)
+    self:AddLine("bag:" .. tostring(bag) .. ":" .. tostring(slot))
+end
+function FrameMethods:SetInventoryItem(unit, slot)
+    self:AddLine("inventory:" .. tostring(unit) .. ":" .. tostring(slot))
+end
 
 local function RecordNativeTooltipCall(self, method, ...)
     local args = { ... }
@@ -656,8 +895,8 @@ end
 function FrameMethods:CreateMaskTexture(name, layer, template)
     return NewWidget("MaskTexture", name, self, template, layer)
 end
-function FrameMethods:CreateLine(name, layer)
-    return NewWidget("Line", name, self, nil, layer)
+function FrameMethods:CreateLine(name, layer, template, sublevel)
+    return NewWidget("Line", name, self, template, layer, sublevel)
 end
 function FrameMethods:CreateAnimationGroup(name)
     return NewWidget("AnimationGroup", name, self, nil)
@@ -720,12 +959,82 @@ NewWidget = function(frameType, name, parent, template, layer, sublevel)
         _G[name] = frame
         _G.__framesByName[name] = frame
     end
+    if frameType == "DressUpModel" then
+        frame.dressUpCalls = { tryOn = {}, setUnit = {}, flags = {} }
+        function frame:SetUnit(unit, blend, nativeForm)
+            self.dressUpCalls.setUnit[#self.dressUpCalls.setUnit + 1] = {
+                unit = unit,
+                blend = blend,
+                nativeForm = nativeForm,
+            }
+            self.unit = unit
+            if _G.__testDressUpSetUnitResult ~= nil then
+                return _G.__testDressUpSetUnitResult
+            end
+            return unit ~= nil
+        end
+        function frame:SetAutoDress(enabled)
+            self.dressUpCalls.flags.autoDress = enabled ~= false
+        end
+        function frame:SetUseTransmogSkin(enabled)
+            self.dressUpCalls.flags.useTransmogSkin = enabled ~= false
+        end
+        function frame:SetUseTransmogChoices(enabled)
+            self.dressUpCalls.flags.useTransmogChoices = enabled ~= false
+        end
+        function frame:SetObeyHideInTransmogFlag(enabled)
+            self.dressUpCalls.flags.obeyHideInTransmogFlag = enabled ~= false
+        end
+        function frame:SetSheathed(sheathed, hideWeapons)
+            self.dressUpCalls.flags.sheathed = sheathed and true or false
+            self.dressUpCalls.flags.hideWeapons = hideWeapons and true or false
+        end
+        function frame:SetKeepModelOnHide(enabled)
+            self.dressUpCalls.flags.keepModelOnHide = enabled ~= false
+        end
+        function frame:SetRotation(radians, animate)
+            self.dressUpCalls.flags.rotation = tonumber(radians) or 0
+        end
+        function frame:TryOn(item, handSlot, spellEnchantID)
+            self.dressUpCalls.tryOn[#self.dressUpCalls.tryOn + 1] = {
+                item = item,
+                hand = handSlot,
+                spellEnchantID = spellEnchantID,
+            }
+            if type(_G.__testDressUpTryOn) == "function" then
+                return _G.__testDressUpTryOn(item, handSlot)
+            end
+            return _G.__testDressUpTryOnResult or 0
+        end
+        function frame:Dress()
+            self.dressUpCalls.dress = (self.dressUpCalls.dress or 0) + 1
+        end
+        function frame:Undress()
+            self.dressUpCalls.undress = (self.dressUpCalls.undress or 0) + 1
+        end
+        function frame:RefreshUnit()
+            self.dressUpCalls.refresh = (self.dressUpCalls.refresh or 0) + 1
+        end
+        function frame:IsGeoReady()
+            return true
+        end
+    end
     return frame
 end
 _G.__NewWidget = NewWidget
 
 local function AttachTemplate(frame, template)
     if not template or template == "" then
+        return
+    end
+    if template == "WarbandMateWorldMapPinTemplate" then
+        local texture = NewWidget("Texture", nil, frame)
+        texture:SetAllPoints()
+        frame.texture = texture
+        local mixin = _G.WarbandMateWorldMapPinMixin
+        if type(mixin) == "table" then
+            Mixin(frame, mixin)
+        end
         return
     end
     if template:find("Template") and (
@@ -824,6 +1133,149 @@ function _G.WorldMapFrame:GetMapID()
 end
 function _G.WorldMapFrame:GetNormalizedCursorPosition()
     return self.cursorX or 0.25, self.cursorY or 0.75
+end
+_G.WorldMapFrame.dataProviders = {}
+_G.WorldMapFrame.explorationPins = {}
+
+local function MakeMapCanvas(worldMap)
+    local canvas = CreateFrame("Frame", nil, worldMap)
+    canvas:SetSize(800, 400)
+    canvas.pinsByTemplate = {}
+    canvas.pinOrder = {}
+    function canvas:GetMapID()
+        return worldMap:GetMapID()
+    end
+    function canvas:GetWidth()
+        return 800
+    end
+    function canvas:GetHeight()
+        return 400
+    end
+    function canvas:AcquirePin(template, ...)
+        local pin = CreateFrame("Button", nil, self, template)
+        if type(pin.OnLoad) == "function" then
+            pcall(pin.OnLoad, pin)
+        end
+        if type(pin.OnAcquired) == "function" then
+            pin:OnAcquired(...)
+        end
+        -- Wire the mixin event methods to frame script handlers so tests can
+        -- use both direct method calls and FireScript.
+        pin.scripts = pin.scripts or {}
+        pin.scripts.OnEnter = pin.scripts.OnEnter or function(frame)
+            if type(frame.OnMouseEnter) == "function" then
+                frame:OnMouseEnter()
+            end
+        end
+        pin.scripts.OnLeave = pin.scripts.OnLeave or function(frame)
+            if type(frame.OnMouseLeave) == "function" then
+                frame:OnMouseLeave()
+            end
+        end
+        pin.scripts.OnMouseDown = pin.scripts.OnMouseDown or function(frame, button)
+            if type(frame.OnMouseDown) == "function" then
+                frame:OnMouseDown(button)
+            end
+        end
+        pin.scripts.OnMouseUp = pin.scripts.OnMouseUp or function(frame, button)
+            if type(frame.OnMouseUp) == "function" then
+                frame:OnMouseUp(button)
+            end
+        end
+        self.pinsByTemplate[template] = self.pinsByTemplate[template] or {}
+        table.insert(self.pinsByTemplate[template], pin)
+        self.pinOrder[#self.pinOrder + 1] = pin
+        return pin
+    end
+    function canvas:EnumeratePinsByTemplate(template)
+        local list = self.pinsByTemplate[template] or {}
+        local index = 0
+        return function()
+            index = index + 1
+            return list[index]
+        end
+    end
+    function canvas:RemovePin(pin)
+        for template, list in pairs(self.pinsByTemplate) do
+            for index = #list, 1, -1 do
+                if list[index] == pin then
+                    if type(pin.OnReleased) == "function" then
+                        pcall(pin.OnReleased, pin)
+                    end
+                    pin:Hide()
+                    table.remove(list, index)
+                end
+            end
+        end
+        for index = #self.pinOrder, 1, -1 do
+            if self.pinOrder[index] == pin then
+                table.remove(self.pinOrder, index)
+            end
+        end
+    end
+    function canvas:RemoveAllPinsByTemplate(template)
+        local list = self.pinsByTemplate[template] or {}
+        local removed = {}
+        for index = #list, 1, -1 do
+            local pin = list[index]
+            if pin then
+                removed[pin] = true
+                if type(pin.OnReleased) == "function" then
+                    pcall(pin.OnReleased, pin)
+                end
+                pin:Hide()
+            end
+        end
+        self.pinsByTemplate[template] = {}
+        for index = #self.pinOrder, 1, -1 do
+            if removed[self.pinOrder[index]] then
+                table.remove(self.pinOrder, index)
+            end
+        end
+    end
+    return canvas
+end
+
+function _G.WorldMapFrame:GetCanvas()
+    if not self._defaultCanvas then
+        self._defaultCanvas = MakeMapCanvas(self)
+    end
+    return self._defaultCanvas
+end
+function _G.WorldMapFrame:AddDataProvider(provider)
+    if type(provider) ~= "table" then
+        return false
+    end
+    self.dataProviders[#self.dataProviders + 1] = provider
+    provider._wmCanvas = self:GetCanvas()
+    if type(provider.OnAdded) == "function" then
+        provider:OnAdded()
+    elseif type(provider.RefreshAllData) == "function" then
+        provider:RefreshAllData(false)
+    end
+    return true
+end
+function _G.WorldMapFrame:RemoveDataProvider(provider)
+    for index = #self.dataProviders, 1, -1 do
+        if self.dataProviders[index] == provider then
+            table.remove(self.dataProviders, index)
+        end
+    end
+end
+function _G.WorldMapFrame:EnumeratePinsByTemplate(template)
+    if template == "MapExplorationPinTemplate" then
+        local list = self.explorationPins or {}
+        local index = 0
+        return function()
+            index = index + 1
+            return list[index]
+        end
+    end
+    local canvas = self:GetCanvas()
+    if canvas and type(canvas.EnumeratePinsByTemplate) == "function" then
+        return canvas:EnumeratePinsByTemplate(template)
+    end
+    return function() return nil end
 end
 local function BuildActionBarButtonFixture(name, slot)
     local button = CreateFrame("Button", name, _G.UIParent)
@@ -1180,6 +1632,19 @@ _G.LE_EXPANSION_LEVEL_CURRENT = 11
 _G.MAX_PLAYER_LEVEL = 90
 function GetExpansionLevel() return _G.LE_EXPANSION_LEVEL_CURRENT end
 function GetMaximumExpansionLevel() return _G.LE_EXPANSION_LEVEL_CURRENT end
+function GetExpansionDisplayInfo(expansionLevel)
+    local level = tonumber(expansionLevel)
+    if not level or level < 0 or level > 12 then
+        return nil
+    end
+    return {
+        logo = 900000 + level,
+        banner = "expansion-banner-" .. tostring(level),
+        highResBackgroundID = 910000 + level,
+        lowResBackgroundID = 920000 + level,
+        features = {},
+    }
+end
 function GetMaxPlayerLevel() return _G.MAX_PLAYER_LEVEL end
 function GetMaxLevelForPlayerExpansion() return _G.MAX_PLAYER_LEVEL end
 function GetMaxLevelForLatestExpansion() return _G.MAX_PLAYER_LEVEL end
@@ -1187,6 +1652,73 @@ function GetMaxLevelForExpansionLevel() return _G.MAX_PLAYER_LEVEL end
 function GetGameFamily() return "mainline" end
 function GetRealmName() return "TestRealm" end
 function GetNormalizedRealmName() return "TestRealm" end
+
+-- Macro fixtures ---------------------------------------------------------------
+_G.__macroSlots = _G.__macroSlots or {}
+function GetNumMacros()
+    local general, perChar = 0, 0
+    for slot, macro in pairs(_G.__macroSlots) do
+        if type(macro) == "table" and type(macro.name) == "string" and macro.name ~= "" then
+            if slot >= 1 and slot <= 120 then
+                general = general + 1
+            elseif slot >= 121 then
+                perChar = perChar + 1
+            end
+        end
+    end
+    return general, perChar
+end
+function GetMacroInfo(slot)
+    local macro = _G.__macroSlots[tonumber(slot) or 0]
+    if type(macro) ~= "table" then
+        return nil
+    end
+    return macro.name or "", macro.icon or 134400, macro.body or ""
+end
+function GetMacroIndexByName(name)
+    if type(name) ~= "string" or name == "" then
+        return 0
+    end
+    for slot = 1, 150 do
+        local macro = _G.__macroSlots[slot]
+        if type(macro) == "table" and macro.name == name then
+            return slot
+        end
+    end
+    return 0
+end
+function CreateMacro(name, icon, body, perCharacter)
+    local firstSlot, lastSlot = 1, 120
+    if perCharacter then
+        firstSlot, lastSlot = 121, 150
+    end
+    for slot = firstSlot, lastSlot do
+        if _G.__macroSlots[slot] == nil then
+            _G.__macroSlots[slot] = { name = name, icon = icon, body = body }
+            return slot
+        end
+    end
+    return nil
+end
+function EditMacro(slot, name, icon, body)
+    slot = tonumber(slot) or 0
+    local macro = _G.__macroSlots[slot]
+    if type(macro) ~= "table" then
+        return false
+    end
+    macro.name = name
+    macro.icon = icon
+    macro.body = body
+    return true
+end
+function DeleteMacro(slot)
+    slot = tonumber(slot) or 0
+    if _G.__macroSlots[slot] == nil then
+        return false
+    end
+    _G.__macroSlots[slot] = nil
+    return true
+end
 
 function _G.__GetTOCMeta(addonName, field)
     local meta = _G.__tocMeta[addonName]
@@ -1299,6 +1831,8 @@ function GetMoney() return 12345678 end
 function GetPlayerInfoByGUID() return nil end
 function IsInGroup() return false end
 function IsInRaid() return false end
+_G.LE_PARTY_CATEGORY_HOME = _G.LE_PARTY_CATEGORY_HOME or 1
+_G.LE_PARTY_CATEGORY_INSTANCE = _G.LE_PARTY_CATEGORY_INSTANCE or 2
 function GetNumGroupMembers() return 0 end
 function GetNumPartyMembers() return 0 end
 function GetNumRaidMembers() return 0 end
@@ -1310,6 +1844,13 @@ function GetSpecialization() return 1 end
 function GetActiveSpecGroup() return 1 end
 function GetSpecializationInfo()
     return 62, zhOr("Arcane", "奥术"), zhOr("Arcane Mage", "奥术法师"), 134400, "DAMAGER", 1
+end
+function GetSpecializationInfoByID(specID)
+    specID = tonumber(specID)
+    if not specID or specID <= 0 then
+        return nil
+    end
+    return specID, zhOr("Specialization", "专精"), "", 134400, "DAMAGER", "MAGE"
 end
 function GetSpecializationRole() return "DAMAGER" end
 function GetProfessions() return nil end
@@ -1326,6 +1867,10 @@ function GetZoneText() return zhOr("Stormwind City", "暴风城") end
 function GetSubZoneText() return zhOr("Trade District", "贸易区") end
 function GetRealZoneText() return zhOr("Stormwind City", "暴风城") end
 function GetMinimapZoneText() return zhOr("Stormwind City", "暴风城") end
+function GetBindLocation() return zhOr("Stormwind City", "暴风城") end
+function GetXPExhaustion() return 12345 end
+function GetRestState() return 1, zhOr("Rested", "休息中"), 1.5 end
+function GetTimePlayed() return 90061 end
 function GetCurrentMapAreaID() return 1519 end
 function GetMapInfo() return nil end
 function GetContainerNumSlots() return 0 end
@@ -1386,35 +1931,68 @@ end
 
 C_Texture = PermissiveNamespace({
     GetAtlasInfo = function(path)
+        if type(path) == "string" and path:match("^raceicon%d*%-maghar%-") then
+            return nil
+        end
+        if type(path) == "string" and path:match("^expansion%-banner%-") then
+            local level = tonumber(path:match("(%d+)$")) or 0
+            return {
+                width = 64,
+                height = 32,
+                atlas = path,
+                file = 930000 + level,
+                leftTexCoord = 0,
+                rightTexCoord = 1,
+                topTexCoord = 0,
+                bottomTexCoord = 1,
+            }
+        end
         return { width = 32, height = 32, atlas = path }
     end,
 })
 _G.C_Texture = C_Texture
+ItemLocation = ItemLocation or {
+    CreateFromBagAndSlot = function(self, bag, slot)
+        return { bagID = bag, slot = slot }
+    end,
+    CreateFromEquipmentSlot = function(self, slot)
+        return { equipmentSlot = slot }
+    end,
+}
+_G.ItemLocation = ItemLocation
+
 C_Item = PermissiveNamespace({
     DoesItemExist = function() return true end,
     GetItemInfo = function(item)
         local id = ParseItemID(item)
-        return "Test Item", id, "Armor", "Cloth", "", 134400, 4, 0, 1, 0, 0, false
+        return "Test Item",
+            string.format("|cffffffff|Hitem:%d::::::::80:::::::|h[Test Item]|h|r", id),
+            4, 80, 0, "Armor", "Cloth", 1, "", 134400, 100, 4, 0, 1, 0, nil, false, ""
     end,
     GetItemInfoInstant = function(item)
         local id = ParseItemID(item)
-        return {
-            id = id,
-            itemName = "Test Item",
-            itemType = "Armor",
-            itemSubType = "Cloth",
-            equipLoc = "",
-            icon = 134400,
-            classID = 4,
-            subclassID = 0,
-        }
+        return id, "Armor", "Cloth", "", 134400, 4, 0
     end,
-    GetItemCount = function() return 0 end,
+    GetItemCount = function(itemID, includeBank, includeReagentBank)
+        local fixtures = _G.__delveFixtures
+        local counts = fixtures and fixtures.itemCounts
+        if type(counts) == "table" and counts[tonumber(itemID)] ~= nil then
+            return counts[tonumber(itemID)]
+        end
+        return 0
+    end,
     GetItemQualityColor = function(quality)
         return 1, 1, 1, "ffffffff"
     end,
     GetItemIconByID = function() return 134400 end,
-    GetItemNameByID = function() return "Test Item" end,
+    GetItemNameByID = function(itemID, ...)
+        local fixtures = _G.__delveFixtures
+        local names = fixtures and fixtures.itemNames
+        if type(names) == "table" and type(names[tonumber(itemID)]) == "string" then
+            return names[tonumber(itemID)]
+        end
+        return "Test Item"
+    end,
     GetItemIDForItemInfo = function(item) return ParseItemID(item) end,
     GetItemLink = function(item)
         return string.format("|cffffffff|Hitem:%d::::::::80:::::::|h[Test Item]|h|r", ParseItemID(item))
@@ -1472,6 +2050,21 @@ function GetSpellInfo(spellID)
 end
 function GetSpellName(spellID) return "Test Spell", "" end
 function GetSpellTexture() return 134400 end
+function GetAchievementInfo(achievementID)
+    achievementID = tonumber(achievementID)
+    local fixtures = _G.__dungeonFixtures
+    local entry = achievementID and fixtures and fixtures.achievements
+        and fixtures.achievements[achievementID] or nil
+    if type(entry) ~= "table" then
+        return achievementID, "Achievement " .. tostring(achievementID), 10, false
+    end
+    return achievementID, entry.name or ("Achievement " .. tostring(achievementID)),
+        tonumber(entry.points) or 0, entry.completed == true
+end
+
+function GetAchievementNumCriteria() return 0 end
+function GetAchievementCriteriaInfo() return nil end
+
 function GetSpellLink(spellID)
     return string.format("|cffffffff|Hspell:%d|h[Test Spell]|h|r", tonumber(spellID) or 1)
 end
@@ -1481,11 +2074,13 @@ function IsSpellKnown() return false end
 
 -- Legacy item API shims --------------------------------------------------------
 function GetItemInfo(item)
-    return "Test Item", ParseItemID(item), "Armor", "Cloth", "", 134400, 4, 0, 1, 0, 0, false
+    local id = ParseItemID(item)
+    return "Test Item",
+        string.format("|cffffffff|Hitem:%d::::::::80:::::::|h[Test Item]|h|r", id),
+        4, 80, 0, "Armor", "Cloth", 1, "", 134400, 100, 4, 0, 1, 0, nil, false, ""
 end
 function GetItemInfoInstant(item)
-    local id = ParseItemID(item)
-    return { id = id, itemName = "Test Item", itemType = "Armor", itemSubType = "Cloth", equipLoc = "", icon = 134400, classID = 4, subclassID = 0 }
+    return ParseItemID(item), "Armor", "Cloth", "", 134400, 4, 0
 end
 function GetItemCount() return 0 end
 function GetItemQualityColor() return 1, 1, 1, "ffffffff" end
@@ -1507,14 +2102,107 @@ local mapPosition = {
 local stubUserWaypoint = nil
 local stubSuperTrackedUserWaypoint = nil
 C_Map = PermissiveNamespace({
-    GetBestMapForUnit = function() return 1519 end,
+    GetBestMapForUnit = function(unit)
+        local fixtures = _G.__delveFixtures
+        if fixtures and tonumber(fixtures.currentMapID) then
+            return tonumber(fixtures.currentMapID)
+        end
+        return 1519
+    end,
+    GetFallbackWorldMapID = function()
+        local fixtures = _G.__delveFixtures
+        if fixtures and tonumber(fixtures.fallbackWorldMapID) then
+            return tonumber(fixtures.fallbackWorldMapID)
+        end
+        return 946
+    end,
     GetMapInfo = function(mapID)
+        local delveFixtures = _G.__delveFixtures
+        local delveMap = delveFixtures and delveFixtures.maps and delveFixtures.maps[tonumber(mapID)]
+        if delveMap then
+            return {
+                name = delveMap.name,
+                mapID = tonumber(mapID),
+                mapType = delveMap.mapType or 1,
+                parentMapID = delveMap.parentMapID or 0,
+                floorID = 0,
+            }
+        end
+        local fixtures = _G.__dungeonFixtures
+        local fixtureMap = fixtures and fixtures.maps and fixtures.maps[tonumber(mapID)]
+        if fixtureMap then
+            return {
+                name = fixtureMap.name,
+                mapID = fixtureMap.mapID,
+                mapType = fixtureMap.mapType,
+                parentMapID = fixtureMap.parentMapID or 0,
+                floorID = fixtureMap.floorID or 0,
+            }
+        end
         return { name = zhOr("Stormwind City", "暴风城"), mapID = tonumber(mapID) or 1519, mapType = 1, parentMapID = 0, floorID = 0 }
     end,
     GetMapInfoAtPosition = function() return nil end,
     GetPlayerMapPosition = function() return mapPosition end,
     GetMapDisplayInfo = function() return nil end,
-    GetMapChildrenInfo = function() return {} end,
+    GetMapChildrenInfo = function(rootMapID, mapType, all)
+        local delveFixtures = _G.__delveFixtures
+        local delveChildren = delveFixtures and delveFixtures.childrenByMap
+            and delveFixtures.childrenByMap[tonumber(rootMapID)]
+        if type(delveChildren) == "table" then
+            return delveChildren
+        end
+        if tonumber(rootMapID) == 946 or tonumber(rootMapID) == 947 then
+            local list = {}
+            local fixtures = _G.__dungeonFixtures
+            for _, info in pairs(fixtures and fixtures.maps or {}) do
+                if type(info) == "table" then
+                    list[#list + 1] = {
+                        mapID = info.mapID,
+                        name = info.name,
+                        mapType = info.mapType,
+                        parentMapID = info.parentMapID or 0,
+                    }
+                end
+            end
+            table.sort(list, function(a, b) return a.mapID < b.mapID end)
+            return list
+        end
+        return {}
+    end,
+    GetMapArtLayers = function(mapID)
+        local fixtures = _G.__dungeonFixtures
+        local layer = fixtures and fixtures.layers and fixtures.layers[tonumber(mapID)]
+        if not layer then
+            return {}
+        end
+        return {
+            {
+                layerWidth = layer.layerWidth,
+                layerHeight = layer.layerHeight,
+                tileWidth = layer.tileWidth,
+                tileHeight = layer.tileHeight,
+                minScale = 1,
+                maxScale = 1,
+                additionalZoomSteps = 0,
+            },
+        }
+    end,
+    GetMapArtLayerTextures = function(mapID, layerIndex)
+        local fixtures = _G.__dungeonFixtures
+        local layer = fixtures and fixtures.layers and fixtures.layers[tonumber(mapID)]
+        if not layer then
+            return {}
+        end
+        return layer.textures or {}
+    end,
+    GetMapGroupID = function(mapID)
+        local fixtures = _G.__dungeonFixtures
+        local map = fixtures and fixtures.maps and fixtures.maps[tonumber(mapID)]
+        return map and map.groupID or nil
+    end,
+    GetMapGroupMembersInfo = function(groupID)
+        return nil
+    end,
     GetMapLinks = function() return {} end,
     GetUserWaypoint = function() return stubUserWaypoint end,
     GetUserWaypointInfo = function() return nil end,
@@ -1720,8 +2408,30 @@ C_QuestLog = PermissiveNamespace({
     GetNumQuestLogChoices = function() return 0 end,
     GetQuestsOnMap = function() return {} end,
     GetQuestInfo = function() return nil end,
-    IsQuestFlaggedCompleted = function() return false end,
-    GetTitleForQuestID = function() return "Test Quest" end,
+    IsQuestFlaggedCompleted = function(questID)
+        local map = _G.__questCompleted
+        local id = tonumber(questID)
+        if type(map) == "table" and id and map[id] ~= nil then
+            return map[id] == true
+        end
+        return false
+    end,
+    IsQuestFlaggedCompletedOnAccount = function(questID)
+        local map = _G.__questCompletedAccount
+        local id = tonumber(questID)
+        if type(map) == "table" and id and map[id] ~= nil then
+            return map[id] == true
+        end
+        return false
+    end,
+    GetTitleForQuestID = function(questID)
+        local map = _G.__questTitles
+        local id = tonumber(questID)
+        if type(map) == "table" and id and map[id] ~= nil then
+            return map[id]
+        end
+        return "Test Quest"
+    end,
     GetQuestIDForQuestLogIndex = function() return 0 end,
     GetZoneStoryInfo = function() return nil end,
     RequestQuestUpdate = noop,
@@ -1736,7 +2446,22 @@ _G.C_QuestInfoSystem = PermissiveNamespace({
     GetQuestClassification = function() return nil end,
 })
 _G.C_AreaPoiInfo = PermissiveNamespace({
-    GetAreaPOIInfo = function() return nil end,
+    GetAreaPOIInfo = function(mapID, poiID)
+        local fixtures = _G.__delveFixtures
+        local info = fixtures and fixtures.pois and fixtures.pois[tonumber(poiID)]
+        if info then
+            return info
+        end
+        return nil
+    end,
+    GetDelvesForMap = function(mapID)
+        local fixtures = _G.__delveFixtures
+        local list = fixtures and fixtures.delvesByMap and fixtures.delvesByMap[tonumber(mapID)]
+        if type(list) == "table" then
+            return list
+        end
+        return {}
+    end,
 })
 
 C_TradeSkillUI = PermissiveNamespace({
@@ -1744,7 +2469,20 @@ C_TradeSkillUI = PermissiveNamespace({
     GetRecipeInfo = function() return nil end,
     GetBaseProfessionInfo = function() return nil end,
     GetProfessionInfo = function() return nil end,
+    GetChildProfessionInfo = function() return nil end,
+    GetChildProfessionInfos = function() return {} end,
+    GetProfessionInfoBySkillLineID = function() return nil end,
+    GetConcentrationCurrencyID = function(skillLineID) return nil end,
+    GetProfessionInventorySlots = function() return {} end,
     GetNumRecipes = function() return 0 end,
+    GetRecipeCooldown = function(spellID)
+        local map = _G.__cooldowns
+        local id = tonumber(spellID)
+        if type(map) == "table" and id and map[id] ~= nil then
+            return tonumber(map[id]) or 0
+        end
+        return 0
+    end,
     GetCraftingSlotInfo = function() return nil end,
     GetCraftRecipeInfo = function() return nil end,
     CraftRecipe = noop,
@@ -1762,6 +2500,16 @@ C_Professions = PermissiveNamespace({
 })
 _G.C_Professions = C_Professions
 
+C_ProfSpecs = PermissiveNamespace({
+    GetCurrencyInfoForSkillLine = function() return nil end,
+    SkillLineHasSpecialization = function() return false end,
+    GetSpecTabIDsForSkillLine = function() return {} end,
+    GetConfigIDForSkillLine = function() return 0 end,
+    GetTabInfo = function() return nil end,
+    GetStateForTab = function() return 0 end,
+})
+_G.C_ProfSpecs = C_ProfSpecs
+
 C_Map = _G.C_Map
 C_GossipInfo = PermissiveNamespace({
     GetOptions = function() return {} end,
@@ -1770,6 +2518,22 @@ C_GossipInfo = PermissiveNamespace({
     GetNumOptions = function() return 0 end,
     GetNumAvailableQuests = function() return 0 end,
     GetNumActiveQuests = function() return 0 end,
+    GetFriendshipReputationRanks = function(factionID)
+        local fixtures = _G.__delveFixtures
+        local ranks = fixtures and fixtures.companionRanks
+        if type(ranks) == "table" then
+            return ranks[tonumber(factionID)] or ranks
+        end
+        return nil
+    end,
+    GetFriendshipReputation = function(factionID)
+        local fixtures = _G.__delveFixtures
+        local rep = fixtures and fixtures.companionReputation
+        if type(rep) == "table" then
+            return rep[tonumber(factionID)] or rep
+        end
+        return nil
+    end,
     SelectGossipOption = noop,
     SelectGossipAvailableQuest = noop,
     SelectGossipActiveQuest = noop,
@@ -1809,6 +2573,14 @@ C_UnitAuras = PermissiveNamespace({
     GetAuraDataBySlot = function() return nil end,
     GetPlayerAuraBySpellID = function() return nil end,
     GetAuraDataByAuraInstanceID = function() return nil end,
+    GetBuffDataByIndex = function(unit, index)
+        local fixtures = _G.__delveFixtures
+        local auras = fixtures and fixtures.auras
+        if type(auras) == "table" then
+            return auras[tonumber(index)]
+        end
+        return nil
+    end,
 })
 _G.C_UnitAuras = C_UnitAuras
 
@@ -1829,6 +2601,20 @@ C_PartyInfo = PermissiveNamespace({
     IsInGroup = function() return false end,
     IsInRaid = function() return false end,
     GetPartyMemberCount = function() return 0, false end,
+    IsDelveInProgress = function()
+        local fixtures = _G.__delveFixtures
+        return fixtures ~= nil and fixtures.inDelve == true
+    end,
+    IsDelveComplete = function()
+        local fixtures = _G.__delveFixtures
+        return fixtures ~= nil and fixtures.delveComplete == true
+    end,
+    DelveTeleportOut = function()
+        local fixtures = _G.__delveFixtures
+        if fixtures then
+            fixtures.teleported = true
+        end
+    end,
 })
 _G.C_PartyInfo = C_PartyInfo
 C_FriendList = PermissiveNamespace({
@@ -1887,11 +2673,39 @@ C_MountJournal = PermissiveNamespace({
         end
         return nil
     end,
+    GetMountLink = function(spellID)
+        return string.format("|cffffffff|Hspell:%d|h[Mount Spell #%d]|h|r",
+            tonumber(spellID) or 1, tonumber(spellID) or 1)
+    end,
 })
 _G.C_MountJournal = C_MountJournal
 C_PetJournal = PermissiveNamespace({
-    GetNumPets = function() return 0 end,
-    GetPetInfoByIndex = function() return nil end,
+    GetNumPets = function()
+        local keys = SortedFixtureKeys(_G.__collectionFixtures.pets)
+        local owned = 0
+        for _, id in ipairs(keys) do
+            if _G.__collectionFixtures.pets[id].collected == true then
+                owned = owned + 1
+            end
+        end
+        return #keys, owned
+    end,
+    GetPetInfoByIndex = function(index)
+        local keys = SortedFixtureKeys(_G.__collectionFixtures.pets)
+        local speciesID = keys[tonumber(index)]
+        local pet = speciesID and _G.__collectionFixtures.pets[speciesID]
+        if not pet then
+            return nil
+        end
+        -- Retail signature: petID, speciesID, owned, customName, level,
+        -- favorite, isRevoked, speciesName, icon, petType, companionID,
+        -- tooltip, description, isWild, canBattle, isTradeable, isUnique,
+        -- obtainable.
+        return "pet:" .. tostring(speciesID), tonumber(speciesID), pet.collected == true,
+            nil, 1, false, false, pet.name or ("Pet " .. tostring(speciesID)),
+            pet.icon or "Interface\\Icons\\INV_Misc_QuestionMark", 1, 1,
+            pet.sourceText or "", pet.description or "", false, true, false, false, true
+    end,
     GetPetInfoByPetID = function() return nil end,
     GetPetInfoBySpeciesID = function(speciesID)
         local pet = _G.__collectionFixtures.pets[tonumber(speciesID)]
@@ -1952,6 +2766,51 @@ C_ToyBox = PermissiveNamespace({
     end,
 })
 _G.C_ToyBox = C_ToyBox
+C_Heirloom = PermissiveNamespace({
+    GetHeirloomItemIDs = function()
+        return SortedFixtureKeys(_G.__collectionFixtures.heirlooms)
+    end,
+    GetNumHeirlooms = function()
+        return #SortedFixtureKeys(_G.__collectionFixtures.heirlooms)
+    end,
+    GetHeirloomItemIDFromDisplayedIndex = function(index)
+        return SortedFixtureKeys(_G.__collectionFixtures.heirlooms)[tonumber(index)]
+    end,
+    GetHeirloomInfo = function(itemID)
+        local heirloom = _G.__collectionFixtures.heirlooms[tonumber(itemID)]
+        if not heirloom then
+            return nil
+        end
+        -- name, itemEquipLoc, isPvP, itemTexture, upgradeLevel, source,
+        -- searchFiltered, effectiveLevel, minLevel, maxLevel
+        return heirloom.name or ("Heirloom " .. tostring(itemID)),
+            heirloom.equipLoc or "INVTYPE_CHEST",
+            heirloom.isPvP == true,
+            heirloom.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
+            tonumber(heirloom.upgradeLevel) or 0,
+            tonumber(heirloom.source) or 0,
+            false,
+            tonumber(heirloom.effectiveLevel) or 1,
+            tonumber(heirloom.minLevel) or 1,
+            tonumber(heirloom.maxLevel) or 1
+    end,
+    IsItemHeirloom = function(itemID)
+        return _G.__collectionFixtures.heirlooms[tonumber(itemID)] ~= nil
+    end,
+    PlayerHasHeirloom = function(itemID)
+        local heirloom = _G.__collectionFixtures.heirlooms[tonumber(itemID)]
+        return heirloom ~= nil and heirloom.collected == true
+    end,
+    GetHeirloomLink = function(itemID)
+        local heirloom = _G.__collectionFixtures.heirlooms[tonumber(itemID)]
+        if not heirloom then
+            return nil
+        end
+        return string.format("|cffffffff|Hitem:%d::::::::1:::::::|h[%s]|h|r",
+            tonumber(itemID) or 0, heirloom.name or ("Heirloom " .. tostring(itemID)))
+    end,
+})
+_G.C_Heirloom = C_Heirloom
 C_TransmogCollection = PermissiveNamespace({
     GetCategoryAppearances = function(categoryID)
         return _G.__collectionFixtures.transmog.categories[tonumber(categoryID)]
@@ -1978,26 +2837,399 @@ C_TransmogCollection = PermissiveNamespace({
         for appearanceID, appearance in pairs(_G.__collectionFixtures.transmog.appearances) do
             for _, source in ipairs(appearance.sources or {}) do
                 if source.itemID == itemID then
+                    local sourceID = source.itemModifiedAppearanceID or source.sourceID or source.id
+                    if type(sourceID) == "number" then
+                        return tonumber(appearanceID), sourceID
+                    end
                     return tonumber(appearanceID), source.isCollected == true
                 end
             end
         end
         return nil, false
     end,
+    PlayerHasTransmog = function(itemID)
+        for _, appearance in pairs(_G.__collectionFixtures.transmog.appearances or {}) do
+            for _, source in ipairs(appearance.sources or {}) do
+                if source.itemID == itemID then
+                    return source.isCollected == true
+                end
+            end
+        end
+        return false
+    end,
+    PlayerHasTransmogItemModifiedAppearance = function(sourceID)
+        local id = tonumber(sourceID)
+        local info = _G.__collectionFixtures.transmog.sourceInfos
+            and _G.__collectionFixtures.transmog.sourceInfos[id]
+        if info and info.isCollected ~= nil then
+            return info.isCollected == true
+        end
+        for _, appearance in pairs(_G.__collectionFixtures.transmog.appearances or {}) do
+            for _, source in ipairs(appearance.sources or {}) do
+                local sid = source.itemModifiedAppearanceID or source.sourceID or source.id
+                if tonumber(sid) == id then
+                    return source.isCollected == true
+                end
+            end
+            for _, modID in ipairs(appearance.modIDs or {}) do
+                if tonumber(modID) == id then
+                    if appearance.knownSources then
+                        return appearance.knownSources[modID] == true
+                    end
+                    return appearance.collected == true
+                end
+            end
+        end
+        return false
+    end,
+    GetAppearanceInfoBySource = function(sourceID)
+        local info = _G.__collectionFixtures.transmog.sourceInfos
+            and _G.__collectionFixtures.transmog.sourceInfos[tonumber(sourceID)]
+        if info and info.isAnySourceValidForPlayer ~= nil then
+            return { isAnySourceValidForPlayer = info.isAnySourceValidForPlayer == true }
+        end
+        return nil
+    end,
+    PlayerCanCollectSource = function(sourceID)
+        local info = _G.__collectionFixtures.transmog.sourceInfos
+            and _G.__collectionFixtures.transmog.sourceInfos[tonumber(sourceID)]
+        if info and info.playerCanCollect ~= nil then
+            return true, info.playerCanCollect == true
+        end
+        return true, true
+    end,
 })
 _G.C_TransmogCollection = C_TransmogCollection
+C_Transmog = PermissiveNamespace({
+    GetAllSetAppearancesByID = function(setID)
+        local sets = _G.__collectionFixtures.transmog.sets
+        return sets and sets[tonumber(setID)] or {}
+    end,
+})
+_G.C_Transmog = C_Transmog
+C_HousingCatalog = PermissiveNamespace({
+    GetCatalogEntryInfoByItem = function(itemID)
+        local decor = _G.__collectionFixtures.decor
+        return decor and decor[tonumber(itemID)] or nil
+    end,
+    GetCatalogEntryInfoByRecordID = function(entryType, recordID)
+        local housing = _G.__collectionFixtures.housing
+        return housing and housing[tonumber(recordID)] or nil
+    end,
+    CreateCatalogSearcher = function()
+        local searcher = {
+            _results = {},
+            _callback = nil,
+        }
+        function searcher:SetAutoUpdateOnParamChanges() end
+        function searcher:SetCollected() end
+        function searcher:SetUncollected() end
+        function searcher:SetBaseVariantOnly() end
+        function searcher:SetSearchText() end
+        function searcher:SetResultsUpdatedCallback(callback)
+            self._callback = callback
+        end
+        function searcher:RunSearch()
+            local results = {}
+            local housing = _G.__collectionFixtures.housing or {}
+            for _, recordID in ipairs(SortedFixtureKeys(housing)) do
+                local info = housing[recordID]
+                results[#results + 1] = {
+                    recordID = recordID,
+                    entryType = tonumber(info.entryType) or 1,
+                }
+            end
+            self._results = results
+            if type(self._callback) == "function" then
+                self._callback(results)
+            end
+            return results
+        end
+        function searcher:GetCatalogSearchResults()
+            return self._results or {}
+        end
+        return searcher
+    end,
+})
+_G.C_HousingCatalog = C_HousingCatalog
 function PlayerHasToy(itemID)
     local toy = _G.__collectionFixtures.toys[tonumber(itemID)]
     return toy ~= nil and toy.collected == true
 end
 C_CurrencyInfo = PermissiveNamespace({
-    GetCurrencyInfo = function() return nil end,
+    GetCurrencyInfo = function(currencyID)
+        local map = _G.__currencyFixtures
+        local id = tonumber(currencyID)
+        if type(map) == "table" and id and map[id] ~= nil then
+            return map[id]
+        end
+        return nil
+    end,
     GetCurrencyListSize = function() return 0 end,
     GetCurrencyListInfo = function() return nil end,
 })
 _G.C_CurrencyInfo = C_CurrencyInfo
-C_EncounterJournal = PermissiveNamespace({})
+local function DungeonFixtureInstanceByJournal(journalID)
+    local fixtures = _G.__dungeonFixtures
+    journalID = tonumber(journalID)
+    for _, instance in ipairs(fixtures and fixtures.instances or {}) do
+        if instance.journalID == journalID then
+            return instance
+        end
+    end
+    return nil
+end
+
+local function DungeonFixtureInstanceByMap(mapID)
+    local fixtures = _G.__dungeonFixtures
+    mapID = tonumber(mapID)
+    if not mapID then
+        return nil
+    end
+    for _, instance in ipairs(fixtures and fixtures.instances or {}) do
+        if instance.mapID == mapID then
+            return instance
+        end
+        for _, floorID in ipairs(instance.floors or {}) do
+            if floorID == mapID then
+                return instance
+            end
+        end
+    end
+    return nil
+end
+
+C_EncounterJournal = PermissiveNamespace({
+    GetEncountersOnMap = function(uiMapID)
+        local fixtures = _G.__dungeonFixtures
+        local list = {}
+        for _, instance in ipairs(fixtures and fixtures.instances or {}) do
+            for _, boss in ipairs(instance.bosses or {}) do
+                if boss.mapID == tonumber(uiMapID) then
+                    list[#list + 1] = {
+                        encounterID = boss.journalEncounterID,
+                        mapX = boss.x,
+                        mapY = boss.y,
+                    }
+                end
+            end
+        end
+        return list
+    end,
+    GetDungeonEntrancesForMap = function(uiMapID)
+        local fixtures = _G.__dungeonFixtures
+        local list = {}
+        for _, instance in ipairs(fixtures and fixtures.instances or {}) do
+            local entrances = instance.entrances
+            if type(entrances) ~= "table" or #entrances == 0 then
+                entrances = instance.entrance and { instance.entrance } or {}
+            end
+            for _, entrance in ipairs(entrances) do
+                if entrance and entrance.mapID == tonumber(uiMapID) then
+                    list[#list + 1] = {
+                        areaPoiID = instance.journalID,
+                        position = { x = entrance.x, y = entrance.y,
+                            GetXY = function(self) return self.x, self.y end },
+                        name = entrance.name or instance.name,
+                        description = "",
+                        atlasName = "",
+                        journalInstanceID = instance.journalID,
+                    }
+                end
+            end
+        end
+        return list
+    end,
+    GetInstanceForGameMap = function(mapID)
+        local instance = DungeonFixtureInstanceByMap(mapID)
+        return instance and instance.journalID or nil
+    end,
+    InstanceHasDifficultyID = function(difficultyID)
+        local fixtures = _G.__dungeonFixtures
+        local journalID = _G.__ejState and _G.__ejState.selectedInstance
+        local instance = journalID and DungeonFixtureInstanceByJournal(journalID) or nil
+        if not instance then
+            return false
+        end
+        difficultyID = tonumber(difficultyID)
+        if instance.isRaid then
+            return difficultyID == 7 or difficultyID == 14
+                or difficultyID == 15 or difficultyID == 16 or difficultyID == 17
+        end
+        return difficultyID == 1 or difficultyID == 2
+            or difficultyID == 23 or difficultyID == 8
+    end,
+    GetLootInfoByIndex = function(index, encounterIndex)
+        local fixtures = _G.__dungeonFixtures
+        local state = _G.__ejState or {}
+        local journalID = state.selectedInstance
+        local instanceLoot = fixtures and fixtures.loot and fixtures.loot[journalID]
+        local difficultyLoot = instanceLoot and instanceLoot[state.difficulty]
+        local encounterID = encounterIndex or state.selectedEncounter
+        local items = difficultyLoot and encounterID and difficultyLoot[encounterID]
+        local itemID = items and items[tonumber(index)]
+        if not itemID then
+            return nil
+        end
+        return {
+            itemID = itemID,
+            encounterID = encounterID,
+            name = "Test Item " .. tostring(itemID),
+            icon = 134400,
+            link = string.format("|cffffffff|Hitem:%d::::::::80:::::::|h[Test Item %d]|h|r", itemID, itemID),
+            itemQuality = 4,
+        }
+    end,
+})
 _G.C_EncounterJournal = C_EncounterJournal
+
+_G.__ejState = _G.__ejState or {
+    tier = 1,
+    selectedInstance = nil,
+    difficulty = 14,
+    selectedEncounter = nil,
+}
+
+function EJ_GetNumTiers()
+    local fixtures = _G.__dungeonFixtures
+    return #(fixtures and fixtures.tiers or {})
+end
+
+function EJ_GetTierInfo(index)
+    local fixtures = _G.__dungeonFixtures
+    return fixtures and fixtures.tiers and fixtures.tiers[tonumber(index)] or nil
+end
+
+function EJ_SelectTier(index)
+    _G.__ejState.tier = tonumber(index) or 1
+    return true
+end
+
+function EJ_GetCurrentTier()
+    return _G.__ejState.tier
+end
+
+function EJ_GetSelectedInstance()
+    return _G.__ejState.selectedInstance
+end
+
+function EJ_SelectInstance(journalID)
+    _G.__ejState.selectedInstance = tonumber(journalID)
+    _G.__ejState.selectedEncounter = nil
+    return true
+end
+
+function EJ_SelectEncounter(encounterID)
+    _G.__ejState.selectedEncounter = tonumber(encounterID)
+    return true
+end
+
+function EJ_GetNumLoot()
+    local fixtures = _G.__dungeonFixtures
+    local state = _G.__ejState or {}
+    local instanceLoot = fixtures and fixtures.loot and fixtures.loot[state.selectedInstance]
+    local difficultyLoot = instanceLoot and instanceLoot[state.difficulty]
+    local items = difficultyLoot and state.selectedEncounter and difficultyLoot[state.selectedEncounter]
+    return items and #items or 0
+end
+
+function EJ_GetDifficulty()
+    return _G.__ejState.difficulty
+end
+
+function EJ_SetDifficulty(difficultyID)
+    _G.__ejState.difficulty = tonumber(difficultyID) or 14
+    return true
+end
+
+function EJ_GetInstanceForMap(mapID)
+    local instance = DungeonFixtureInstanceByMap(mapID)
+    return instance and instance.journalID or nil
+end
+
+function EJ_GetInstanceByIndex(index, isRaid)
+    local fixtures = _G.__dungeonFixtures
+    index = tonumber(index)
+    local count = 0
+    for _, instance in ipairs(fixtures and fixtures.instances or {}) do
+        if instance.tier == _G.__ejState.tier and (instance.isRaid and true or false) == (isRaid and true or false) then
+            count = count + 1
+            if count == index then
+                local bgImage = tonumber(instance.bgImage) or (913000 + instance.journalID)
+                local buttonImage = tonumber(instance.buttonImage) or (914000 + instance.journalID)
+                local loreImage = tonumber(instance.loreImage) or (915000 + instance.journalID)
+                local buttonImage2 = tonumber(instance.buttonImage2) or 0
+                return instance.journalID, instance.name, "", bgImage, buttonImage, loreImage, buttonImage2,
+                    instance.areaMapID or 0, "|Hjournal:0:0|h[" .. instance.name .. "]|h",
+                    true, instance.mapID, 0, instance.isRaid and true or false
+            end
+        end
+    end
+    return nil
+end
+
+function EJ_GetInstanceInfo(journalID)
+    local instance = DungeonFixtureInstanceByJournal(journalID)
+    if not instance then
+        return nil
+    end
+    local bgImage = tonumber(instance.bgImage) or (913000 + instance.journalID)
+    local buttonImage = tonumber(instance.buttonImage) or (914000 + instance.journalID)
+    local loreImage = tonumber(instance.loreImage) or (915000 + instance.journalID)
+    local buttonImage2 = tonumber(instance.buttonImage2) or 0
+    return instance.name, "", bgImage, buttonImage, loreImage, buttonImage2,
+        instance.areaMapID or 0,
+        "|Hjournal:0:0|h[" .. instance.name .. "]|h", true, instance.mapID, 0,
+        instance.isRaid and true or false
+end
+
+function EJ_GetEncounterInfoByIndex(index, journalID)
+    local instance = DungeonFixtureInstanceByJournal(journalID or _G.__ejState.selectedInstance)
+    local boss = instance and instance.bosses and instance.bosses[tonumber(index)]
+    if not boss then
+        return nil
+    end
+    return boss.name, "", boss.journalEncounterID, 0,
+        "|Hjournal:0:" .. tostring(boss.journalEncounterID) .. "|h[" .. boss.name .. "]|h",
+        instance.journalID, boss.dungeonEncounterID, instance.mapID
+end
+
+function EJ_GetEncounterInfo(journalEncounterID)
+    local fixtures = _G.__dungeonFixtures
+    for _, instance in ipairs(fixtures and fixtures.instances or {}) do
+        for index, boss in ipairs(instance.bosses or {}) do
+            if boss.journalEncounterID == tonumber(journalEncounterID) then
+                return EJ_GetEncounterInfoByIndex(index, instance.journalID)
+            end
+        end
+    end
+    return nil
+end
+
+function EJ_GetCreatureInfo(index, encounterID)
+    encounterID = tonumber(encounterID)
+    if not encounterID or encounterID <= 0 then
+        return nil
+    end
+    local name = "Test Boss"
+    local description = nil
+    local fixtures = _G.__dungeonFixtures
+    for _, instance in ipairs(fixtures and fixtures.instances or {}) do
+        for _, boss in ipairs(instance.bosses or {}) do
+            if boss.journalEncounterID == encounterID then
+                name = boss.name or name
+                description = boss.description
+                break
+            end
+        end
+    end
+    if type(description) ~= "string" or description == "" then
+        description = "Test description for " .. tostring(name)
+    end
+    local displayInfo = 950000 + encounterID
+    local iconImage = 960000 + encounterID
+    return encounterID, name, description, displayInfo, iconImage, 1
+end
 C_Calendar = PermissiveNamespace({})
 _G.C_Calendar = C_Calendar
 C_Mail = PermissiveNamespace({})
@@ -2011,6 +3243,13 @@ C_SpecializationInfo = PermissiveNamespace({
     GetActiveSpecGroup = function() return 1 end,
     GetSpecializationInfo = function()
         return 62, zhOr("Arcane", "奥术"), zhOr("Arcane Mage", "奥术法师"), 134400, "DAMAGER", 1
+    end,
+    GetSpecializationInfoByID = function(specID)
+        specID = tonumber(specID)
+        if not specID or specID <= 0 then
+            return nil
+        end
+        return specID, zhOr("Specialization", "专精"), "", 134400, "DAMAGER", "MAGE"
     end,
     GetSpecializationRole = function() return "DAMAGER" end,
     GetSpellsForSpecialization = function() return {} end,
@@ -2031,16 +3270,172 @@ C_AddOnProfiler = PermissiveNamespace({})
 _G.C_AddOnProfiler = C_AddOnProfiler
 C_WarbandScene = PermissiveNamespace({})
 _G.C_WarbandScene = C_WarbandScene
-C_Reputation = PermissiveNamespace({})
+C_Reputation = PermissiveNamespace({
+    GetNumFactions = function()
+        local fixtures = _G.__dungeonFixtures
+        return #(fixtures and fixtures.factions or {})
+    end,
+    GetFactionDataByIndex = function(index)
+        local fixtures = _G.__dungeonFixtures
+        local source = fixtures and fixtures.factions and fixtures.factions[tonumber(index)]
+        if not source then
+            return nil
+        end
+        return source
+    end,
+    IsAccountWideReputation = function(factionID)
+        local fixtures = _G.__dungeonFixtures
+        for _, faction in ipairs(fixtures and fixtures.factions or {}) do
+            if faction.factionID == tonumber(factionID) then
+                return faction.isAccountWide == true
+            end
+        end
+        return false
+    end,
+    IsFactionParagon = function(factionID)
+        local fixtures = _G.__dungeonFixtures
+        for _, faction in ipairs(fixtures and fixtures.factions or {}) do
+            if faction.factionID == tonumber(factionID) then
+                return faction.paragon ~= nil
+            end
+        end
+        return false
+    end,
+    GetFactionParagonInfo = function(factionID)
+        local fixtures = _G.__dungeonFixtures
+        for _, faction in ipairs(fixtures and fixtures.factions or {}) do
+            if faction.factionID == tonumber(factionID) and faction.paragon then
+                return faction.paragon.current, faction.paragon.threshold, 0, false, false
+            end
+        end
+        return nil
+    end,
+    GetFactionDataByID = function(factionID)
+        local delveFixtures = _G.__delveFixtures
+        local delveFactions = delveFixtures and delveFixtures.factions
+        if type(delveFactions) == "table" and delveFactions[tonumber(factionID)] then
+            return delveFactions[tonumber(factionID)]
+        end
+        local fixtures = _G.__dungeonFixtures
+        for _, faction in ipairs(fixtures and fixtures.factions or {}) do
+            if faction.factionID == tonumber(factionID) then
+                return faction
+            end
+        end
+        return nil
+    end,
+})
 _G.C_Reputation = C_Reputation
 C_MajorFactions = PermissiveNamespace({})
 _G.C_MajorFactions = C_MajorFactions
-C_DelvesUI = PermissiveNamespace({})
+C_DelvesUI = PermissiveNamespace({
+    GetFactionForCompanion = function()
+        local fixtures = _G.__delveFixtures
+        return fixtures and fixtures.companionFactionID or nil
+    end,
+    GetTraitTreeForCompanion = function()
+        local fixtures = _G.__delveFixtures
+        return fixtures and fixtures.companionTreeID or nil
+    end,
+    GetRoleNodeForCompanion = function()
+        local fixtures = _G.__delveFixtures
+        return fixtures and fixtures.companionRoleNodeID or nil
+    end,
+    GetFlavorNodeForCompanion = function()
+        local fixtures = _G.__delveFixtures
+        return fixtures and fixtures.companionFlavorNodeID or nil
+    end,
+    GetCurioNodeForCompanion = function(kind)
+        local fixtures = _G.__delveFixtures
+        local nodes = fixtures and fixtures.companionCurioNodes
+        if type(nodes) ~= "table" or kind == nil then
+            return nil
+        end
+        return nodes[kind]
+    end,
+    GetTieredEntranceType = function()
+        local fixtures = _G.__delveFixtures
+        return fixtures and fixtures.tieredEntranceType or nil
+    end,
+    GetDelveEntranceTiers = function()
+        local fixtures = _G.__delveFixtures
+        return fixtures and fixtures.entranceTiers or nil
+    end,
+    SelectDelveEntranceTier = function(tier)
+        local fixtures = _G.__delveFixtures
+        if fixtures then
+            fixtures.selectedTier = tonumber(tier)
+        end
+    end,
+})
 _G.C_DelvesUI = C_DelvesUI
 C_ItemInteraction = PermissiveNamespace({})
 _G.C_ItemInteraction = C_ItemInteraction
-C_Traits = PermissiveNamespace({})
+C_Traits = PermissiveNamespace({
+    GetConfigIDByTreeID = function()
+        local fixtures = _G.__delveFixtures
+        return fixtures and fixtures.companionConfigID or nil
+    end,
+    GetNodeInfo = function(configID, nodeID)
+        local fixtures = _G.__delveFixtures
+        local nodes = fixtures and fixtures.companionNodes
+        return type(nodes) == "table" and nodes[tonumber(nodeID)] or nil
+    end,
+    GetEntryInfo = function(configID, entryID)
+        local fixtures = _G.__delveFixtures
+        local entries = fixtures and fixtures.companionEntries
+        return type(entries) == "table" and entries[tonumber(entryID)] or nil
+    end,
+    GetSubTreeInfo = function(configID, subTreeID)
+        local fixtures = _G.__delveFixtures
+        local subtrees = fixtures and fixtures.companionSubTrees
+        return type(subtrees) == "table" and subtrees[tonumber(subTreeID)] or nil
+    end,
+    GetDefinitionInfo = function(definitionID)
+        local fixtures = _G.__delveFixtures
+        local defs = fixtures and fixtures.companionDefinitions
+        return type(defs) == "table" and defs[tonumber(definitionID)] or nil
+    end,
+})
 _G.C_Traits = C_Traits
+C_UIWidgetManager = PermissiveNamespace({
+    GetAllWidgetsBySetID = function(setID)
+        local fixtures = _G.__delveFixtures
+        return fixtures and fixtures.widgetsBySet and fixtures.widgetsBySet[tonumber(setID)] or nil
+    end,
+    GetScenarioHeaderDelvesWidgetVisualizationInfo = function(widgetID)
+        local fixtures = _G.__delveFixtures
+        return fixtures and fixtures.widgetInfos and fixtures.widgetInfos[tonumber(widgetID)] or nil
+    end,
+    GetSpellDisplayVisualizationInfo = function(widgetID)
+        local fixtures = _G.__delveFixtures
+        return fixtures and fixtures.spellWidgets and fixtures.spellWidgets[tonumber(widgetID)] or nil
+    end,
+})
+_G.C_UIWidgetManager = C_UIWidgetManager
+C_Scenario = PermissiveNamespace({
+    GetStepInfo = function()
+        local fixtures = _G.__delveFixtures
+        local step = fixtures and fixtures.scenarioStep
+        if type(step) == "table" then
+            return unpack(step)
+        end
+        return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 0
+    end,
+})
+_G.C_Scenario = C_Scenario
+C_WeeklyRewards = PermissiveNamespace({
+    GetActivities = function(activityType)
+        local fixtures = _G.__delveFixtures
+        local activities = fixtures and fixtures.vaultActivities
+        return type(activities) == "table" and activities[tonumber(activityType)] or {}
+    end,
+    HasAvailableRewards = function()
+        local fixtures = _G.__delveFixtures
+        return fixtures ~= nil and fixtures.vaultReady == true
+    end,
+})
+_G.C_WeeklyRewards = C_WeeklyRewards
 C_Spell = _G.C_Spell
 C_TooltipInfo = _G.C_TooltipInfo
 
@@ -2124,8 +3519,27 @@ function EasyMenu(menuList, menuFrame, anchor, x, y, displayMode, autoHideDelay)
 
 -- Dialogs / copy / misc UI globals --------------------------------------------
 function CopyToClipboard(text) _G.__copiedText = tostring(text or "") end
+_G.__testDressUpCalls = _G.__testDressUpCalls or {}
+_G.__testCollectionsJournalCalls = _G.__testCollectionsJournalCalls or {}
 function ChatEdit_InsertLink(text) return false end
 function ChatEdit_GetActiveWindow() return nil end
+local function RecordDressUpCall(name, ...)
+    local record = { name = name, args = { ... }, count = select("#", ...) }
+    _G.__testDressUpCalls[#_G.__testDressUpCalls + 1] = record
+    return true
+end
+function DressUpItemLink(link) return RecordDressUpCall("DressUpItemLink", link) end
+function DressUpLink(link) return RecordDressUpCall("DressUpLink", link) end
+function DressUpMountLink(link) return RecordDressUpCall("DressUpMountLink", link) end
+function DressUpBattlePetLink(link) return RecordDressUpCall("DressUpBattlePetLink", link) end
+function DressUpBattlePet(creatureID, displayID, speciesID)
+    return RecordDressUpCall("DressUpBattlePet", creatureID, displayID, speciesID)
+end
+function DressUpTransmogLink(link) return RecordDressUpCall("DressUpTransmogLink", link) end
+function ToggleCollectionsJournal(tabIndex)
+    _G.__testCollectionsJournalCalls[#_G.__testCollectionsJournalCalls + 1] = tabIndex or 0
+    return true
+end
 function GetNumFrames() return #_G.__frames end
 function EnumerateFrames(index) return _G.__frames[index] end
 function GetErrorOutput() return nil end
@@ -2162,6 +3576,57 @@ function GetLootMethod() return "freeforall", 0, 0 end
 function IsInInstance() return false, "none" end
 function GetInstanceInfo() return "World", "none", 0, "none", 0, 0, false, false, 0 end
 function GetDifficultyInfo() return "" end
+function CanChangePlayerDifficulty() return true, true end
+function SetDungeonDifficultyID(difficultyID)
+    _G.__testDungeonDifficultyID = tonumber(difficultyID)
+    return true
+end
+function GetDungeonDifficultyID() return _G.__testDungeonDifficultyID or 1 end
+function SetRaidDifficultyID(difficultyID)
+    _G.__testRaidDifficultyID = tonumber(difficultyID)
+    return true
+end
+function GetRaidDifficultyID() return _G.__testRaidDifficultyID or 14 end
+function ResetInstances()
+    _G.__testResetInstancesCalls = (_G.__testResetInstancesCalls or 0) + 1
+end
+function RequestRaidInfo() end
+function GetNumSavedInstances()
+    local fixtures = _G.__dungeonFixtures
+    return #(fixtures and fixtures.lockouts or {})
+end
+function GetSavedInstanceInfo(index)
+    local fixtures = _G.__dungeonFixtures
+    local entry = fixtures and fixtures.lockouts and fixtures.lockouts[tonumber(index)]
+    if not entry then
+        return nil
+    end
+    return entry.name, entry.lockoutId, entry.reset, entry.difficultyId, entry.locked,
+        entry.extended, entry.instanceIDMostSig, entry.isRaid, entry.maxPlayers,
+        entry.difficultyName, entry.numEncounters, entry.encounterProgress,
+        entry.extendDisabled, entry.instanceId
+end
+function GetSavedInstanceEncounterInfo(index, encounterIndex)
+    local fixtures = _G.__dungeonFixtures
+    local entry = fixtures and fixtures.lockouts and fixtures.lockouts[tonumber(index)]
+    local encounter = entry and entry.encounters and entry.encounters[tonumber(encounterIndex)]
+    if not encounter then
+        return nil
+    end
+    return encounter.name, encounter.icon, encounter.killed, false
+end
+function GetSavedInstanceChatLink(index)
+    local fixtures = _G.__dungeonFixtures
+    local entry = fixtures and fixtures.lockouts and fixtures.lockouts[tonumber(index)]
+    if not entry then
+        return nil
+    end
+    if entry.link then
+        return entry.link
+    end
+    return string.format("|cff00ff00|Hinstancelockout:%d|h[%s]|h|r",
+        tonumber(entry.lockoutId) or tonumber(index) or 0, tostring(entry.name or "?"))
+end
 function GetCurrentDifficulty() return 1 end
 function GetDungeonDifficultyID() return 1 end
 function GetRaidDifficultyID() return 14 end
@@ -2267,6 +3732,18 @@ _G.Enum.QuestClassification = {
 }
 _G.Enum.QuestTag = {
     Legendary = 1,
+}
+_G.Enum.HeirloomSource = {
+    Unknown = 0,
+    Quest = 1,
+    Vendor = 2,
+    PvP = 3,
+    Dungeon = 4,
+    Raid = 5,
+    WorldEvent = 6,
+    Achievement = 7,
+    Crafted = 8,
+    Drop = 9,
 }
 _G.Enum.MountSourceType = {
     Unknown = 0,
@@ -2418,9 +3895,15 @@ function LoadTOC(tocPath, options)
         local path = dir .. "/" .. relative:gsub("\\", "/")
         local probe = io.open(path, "r")
         if probe then
-            probe:close()
-            local chunk = assert(loadfile(path))
-            chunk(addonName, ns)
+            if relative:lower():sub(-4) == ".xml" then
+                -- Minimal XML handling: frame templates are emulated by the
+                -- stub CreateFrame/AttachTemplate implementations.
+                probe:close()
+            else
+                probe:close()
+                local chunk = assert(loadfile(path))
+                chunk(addonName, ns)
+            end
         else
             missing[#missing + 1] = relative
             _G.__missingTOCFiles[#_G.__missingTOCFiles + 1] = { addon = addonName, file = relative, path = path }
@@ -2452,6 +3935,7 @@ function ResetStubState()
     _G.__superTrackedSystem = false
     _G.__missingTOCFiles = {}
     _G.__testTime = 0
+    _G.__macroSlots = {}
 end
 
 return {

@@ -1,5 +1,11 @@
 # WarbandMate v2 第三方插件功能整合设计
 
+> **实施状态（2026-12-24）**：阶段 1–3 均已落地并有回归测试；本文保留原始分析与设计取舍，实际实现与本文的差异如下：
+> - **Chat**：已实现 `chat.timestamps`、`chat.copy`（额外增加 `timestamps` 选项并持久化 200 条记录）、`chat.classColors`、`chat.itemIcons`、`chat.linkUrls`、`chat.commandHistory`（`AddHistoryLine` + 上下键，带聊天锁定守卫）、`chat.keepEditBox`；额外新增 `chat.quickMode`（修饰键 + 上下键循环频道）。`chat.restore`、`chat.shortChannels`、`chat.compactText` 经低价值/原生过滤器限制评估后移除，不在功能清单中。
+> - **Ledger**：归入 `items › economy`（与 `gold` 相邻），四个视图、八个监听器、记录上限/忽略转移/清空控件和 `ledger@1` 服务均已实现；服务暴露 `GetEntries(filter)`（快照拷贝）、`GetItemStats`、`GetSummary`、`HasData`。制作订单、贸易站、任务台、训练、修理、交通与交易监听器已包含；声望文本解析与拍卖页独立选中统计条未加入（行情统计由 `tooltip.ledger` 展示），相关细节按当前文档为准。
+> - **Tooltip**：`tooltip.itemid`、`tooltip.unitInfo`、`tooltip.cursor`、`tooltip.ledger`、`tooltip.inventory`（已扩展逐存储拆分/角色/公会页签/银行角色/炉石/配方/明细条数等选项）与 `tooltip.nofade` 均已实现；另新增 `tooltip.market`、`tooltip.itemInfo`、`tooltip.collections`、`tooltip.player`、`tooltip.currencyID`、`tooltip.questID`、`tooltip.achievementID`。
+> - 详细现状以 `ARCHITECTURE.md`、`TERMINOLOGY.md`、`CONTRACT.md` 与 `QUALITY_AUDIT_2026-12-24.md` 为准。
+
 来源插件（本地安装目录 `D:\Program\World of Warcraft\_retail_\Interface\AddOns\`）：
 
 - `Journalator` + `Journalator_Display` / `Journalator_OptionsUI` / `Journalator_Statistics`
@@ -121,8 +127,8 @@ LibSerialize、LibStub、LibDataBroker、LibDBIcon 等）。
 
 | 类型 | id / 名称 | 变化 |
 |---|---|---|
-| 新内置模块 | `ledger` 收支账本 / Ledger | 新增 `addons/WarbandMate/Modules/Ledger.lua`，加入 `WarbandMate.toc`；分类 `character`，order 55（紧邻 `gold`） |
-| 现有模块 | `chat` 聊天与社交 / Chat & Social | 扩展特性与选项，仍为配置页 |
+| 新内置模块 | `ledger` 收支账本 / Ledger | 新增 `addons/WarbandMate/Modules/Ledger.lua`，加入 `WarbandMate.toc`；分类 `items`、分组 `economy`、order 55（紧邻 `gold`；与初始草案的 `character` 不同，按最终 8 分类信息架构落地） |
+| 现有模块 | `chat` 聊天 / Chat | 归入 `interface` › `chat`，精简配置分组并支持说/队/团/副/会/官/喊/密快速频道切换 |
 | 现有模块 | `tooltip` 提示信息 / Tooltips | 扩展特性与选项，仍为配置页 |
 | 文档 | `TERMINOLOGY.md` / `CONTRACT.md` | 已批准页面列表新增 `ledger`；服务列表补充 `ledger` v1 |
 | 服务 | `WarbandMateAPI:RegisterService("ledger", 1, api)` | 供 `tooltip.ledger` 等特性按 `requires` 可选依赖 |
@@ -233,12 +239,12 @@ data = {
 
 | 特性 id | 名称（中/英） | 默认 | 说明 / 选项 |
 |---|---|---|---|
-| `chat.timestamps`（升级） | 聊天时间戳 / Chat Timestamps | false | 保留 `mode`（全部/当前窗口）；新增 `format` 下拉：游戏默认（沿用原 all/current 行为）、24 小时制 `%H:%M`、12 小时制 `%I:%M %p`、带秒 `%H:%M:%S`。实现前用 `GetCVarSafe` 读取旧值，设置失败回退旧值；“游戏默认”保持原逻辑，停用时恢复旧 CVar |
+| `chat.timestamps`（升级） | 聊天时间戳 / Chat Timestamps | false | 移除无效的 `mode`（全部/当前窗口）选项并向后兼容旧存档值 `default/all/current`：显示前归一化为合法格式；保留 `format` 下拉：24 小时制 `%H:%M`（默认）、12 小时制 `%I:%M %p`、带秒 `%H:%M:%S`。`showTimestamps` CVar 仅接受 strftime 格式串或 `none`，不能写入 all/current；启用时用合法格式覆盖遗留值，停用时恢复旧 CVar（遗留 all/current 恢复为 none） |
 | `chat.copy`（升级） | 复制最近聊天 / Copy Recent Chat | false | 选项 `count`（滑块 20–200，默认 50）；复制对话框改用 `UI:ShowCopyDialog`，附带可复制的时间戳与链接清理；过滤 `issecretvalue` 文本为 `???` |
-| `chat.restore`（保持） | 保存聊天记录 / Save Chat History | false | 保留存档 100 条；`/wm chathistory` 继续可用；复制时清理 `|K`/`|W`/`|T` 等不可复制标记 |
+| `chat.restore`（已移除） | 保存聊天记录 / Save Chat History | 已移除 | 低价值/与持久化聊天记录重叠，最终功能清单不包含；历史存档字段保留兼容 |
 | `chat.commandHistory`（新增） | 聊天输入历史 / Chat Input History | false | 每角色保存最近 200 条已发送输入（`db.data.chat.commandHistory[charKey]`），在聊天编辑框按上下键调出；选项 `limit` 滑块 20–300，默认 200。排除安全命令，`issecretvalue` 与 `C_ChatInfo.InChatMessagingLockdown()` 时跳过；关闭编辑框时恢复临时草稿（与 Chattynator 行为一致） |
-| `chat.shortChannels`（新增） | 精简频道前缀 / Short Channel Tags | false | 通过消息过滤器把 `[1. 综合]`/`[公会]`/`[小队]` 等前缀缩写为 `W./T./G./P./R.` 等本地化短标记（使用 `GetChannelName` 与本地化表，找不到映射时保持原文） |
-| `chat.compactText`（新增） | 精简提示文本 / Compact System Messages | false | 把拾取、货币、经验、密语发送、成就等冗长系统文本压缩为短句（参考 Chattynator 的本地化模板；缺失全局格式串时回退原文）；可拆为独立子选项 `loot`/`currency`/`xp`/`whisper`/`achievement`（默认全 true） |
+| `chat.shortChannels`（已移除） | 精简频道前缀 / Short Channel Tags | 已移除 | 原生聊天前缀由客户端渲染，过滤器无法稳定重写所有频道前缀，且低价值；最终不实现 |
+| `chat.compactText`（已移除） | 精简提示文本 / Compact System Messages | 已移除 | 依赖大量本地化格式串替换且易随版本失真，低价值；最终不实现 |
 | `chat.classColors`（新增） | 玩家名职业着色 / Class-Color Player Names | false | 在消息文本的 `|Hplayer:...|h...|h` 链接中按职业色着色（队伍/团队/公会/密语等事件过滤器通用）；不改变暴雪聊天框颜色配置 |
 | `chat.itemIcons`（新增） | 消息物品图标 / Item Icons in Chat | false | 在 `|Hitem:...|h[...]|h` 链接前插入内联物品图标；`C_Item.GetItemInfoInstant` 不可用或缺图标时保持原文 |
 | `chat.linkUrls`（新增） | 链接化网址 / Clickable URLs | false | 把 `http://`、`https://`、`www.` 文本变为 `|Haddon:warbandmateurl:...|h[...]|h` 链接；hook 只读聊天链接入口，命中自有协议时打开 `UI:ShowCopyDialog(url)`；不拦截其他链接 |
@@ -333,6 +339,4 @@ data = {
 
 1. Journalator 记账功能采用“新增独立顶层页面 `ledger`（收支账本）”，不并入现有 `gold`
    页；`gold` 保持战团金币快照总览，二者在角色分类中相邻。
-2. 当前仅完成分析与设计，暂不进入代码实现；待后续确认后再按阶段 1 → 阶段 2 → 阶段 3
-   推进（阶段 1 为低风险聊天/提示框增量，阶段 2 为账本核心与行情提示，阶段 3 为制作订单、
-   贸易站、任务台等长尾监听器）。
+2. 原始设计阶段仅完成分析与设计；现已按阶段 1 → 阶段 2 → 阶段 3 完成实现（当前最终状态见本文顶部“实施状态”）。

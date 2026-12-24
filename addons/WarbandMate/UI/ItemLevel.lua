@@ -2,6 +2,8 @@ local addonName, ns = ...
 
 local UI = ns.UI
 local Data = UI.Data
+local UtilityOverlay = UI.ItemUtilityOverlay
+local RecipeOverlay = UI.RecipeOverlay
 
 -- Shared item level helpers and overlay badges. Item level badge colors follow
 -- the item's quality color so they match the equipment name/border color.
@@ -626,47 +628,51 @@ local function TrackCustomButton(button)
     return state
 end
 
+local collectionState
+local UpdateCustomButtonCollectionBadge
+
 local function UpdateCustomButton(button)
     local state = customButtons[button]
     if not state then
         return
     end
     local label = state.label
-    if not customState.enabled then
-        if label then
-            ItemLevel.HideBadge(label)
+    if customState.enabled then
+        local resolved = ItemLevel.Resolve(state.item, state.extra)
+        if not resolved then
+            if label then
+                ItemLevel.HideBadge(label)
+            end
+        else
+            local width = 0
+            if button.GetWidth then
+                local ok, value = pcall(button.GetWidth, button)
+                width = ok and ToNumber(value) or 0
+            end
+            state.compact = width > 0 and width < 24 or false
+            state.tiny = width > 0 and width < 18 or false
+            if not label then
+                label = ItemLevel.CreateBadge(button, {
+                    compact = state.compact,
+                    tiny = state.tiny,
+                    fontSize = customState.fontSize,
+                })
+                state.label = label
+            end
+            if label then
+                ItemLevel.UpdateBadge(label, button, resolved.level, resolved.link, resolved.quality, {
+                    position = customState.position,
+                    compact = state.compact,
+                    tiny = state.tiny,
+                    fontSize = customState.fontSize,
+                })
+            end
         end
-        return
+    elseif label then
+        ItemLevel.HideBadge(label)
     end
-    local resolved = ItemLevel.Resolve(state.item, state.extra)
-    if not resolved then
-        if label then
-            ItemLevel.HideBadge(label)
-        end
-        return
-    end
-    local width = 0
-    if button.GetWidth then
-        local ok, value = pcall(button.GetWidth, button)
-        width = ok and ToNumber(value) or 0
-    end
-    state.compact = width > 0 and width < 24 or false
-    state.tiny = width > 0 and width < 18 or false
-    if not label then
-        label = ItemLevel.CreateBadge(button, {
-            compact = state.compact,
-            tiny = state.tiny,
-            fontSize = customState.fontSize,
-        })
-        state.label = label
-    end
-    if label then
-        ItemLevel.UpdateBadge(label, button, resolved.level, resolved.link, resolved.quality, {
-            position = customState.position,
-            compact = state.compact,
-            tiny = state.tiny,
-            fontSize = customState.fontSize,
-        })
+    if UpdateCustomButtonCollectionBadge then
+        UpdateCustomButtonCollectionBadge(button, state)
     end
 end
 
@@ -840,6 +846,7 @@ local UpdateTrackedItemButton
 
 local nativeState = {
     active = false,
+    itemLevelActive = false,
     options = nil,
     trackedButtons = setmetatable({}, { __mode = "k" }),
     buttonLabels = setmetatable({}, { __mode = "k" }),
@@ -848,6 +855,7 @@ local nativeState = {
     buttonCategories = setmetatable({}, { __mode = "k" }),
     flyoutButtons = setmetatable({}, { __mode = "k" }),
     hookedFrames = setmetatable({}, { __mode = "k" }),
+    extraHookedFrames = setmetatable({}, { __mode = "k" }),
     dirtyButtons = setmetatable({}, { __mode = "k" }),
     pendingSet = setmetatable({}, { __mode = "k" }),
     pendingQueue = {},
@@ -860,6 +868,39 @@ local nativeState = {
     flyoutRetryPending = false,
     generation = 0,
 }
+
+collectionState = {
+    active = false,
+    options = nil,
+    badges = setmetatable({}, { __mode = "k" }),
+    badgeStates = setmetatable({}, { __mode = "k" }),
+    customBadges = setmetatable({}, { __mode = "k" }),
+}
+
+local function SyncNativeActive()
+    local utilityActive = UtilityOverlay and type(UtilityOverlay.IsEnabled) == "function"
+        and UtilityOverlay.IsEnabled() or false
+    local recipeActive = RecipeOverlay and type(RecipeOverlay.IsEnabled) == "function"
+        and RecipeOverlay.IsEnabled() or false
+    nativeState.active = nativeState.itemLevelActive == true or collectionState.active == true
+        or utilityActive or recipeActive
+end
+
+local function IsCollectionCategoryEnabled(category)
+    local options = collectionState.options or {}
+    if category == "bag" then
+        return options.showBags ~= false
+    elseif category == "bank" then
+        return options.showBank ~= false
+    elseif category == "merchant" then
+        return options.showMerchant ~= false
+    elseif category == "auction" then
+        return options.showAuction ~= false
+    elseif category == "flyout" then
+        return options.showFlyout ~= false
+    end
+    return options.showOther ~= false
+end
 
 local function ScheduleButtonQueue()
     if nativeState.pendingTimerToken or not nativeState.active then
@@ -1067,6 +1108,7 @@ local function HookNativeWindows()
     end
     for _, root in ipairs({
         { rawget(_G, "AuctionHouseFrame"), "auction" },
+        { rawget(_G, "BlackMarketFrame"), "auction" },
         { rawget(_G, "InboxFrame"), "other" },
         { rawget(_G, "OpenMailFrame"), "other" },
         { rawget(_G, "GuildBankFrame"), "bank" },
@@ -1078,6 +1120,32 @@ local function HookNativeWindows()
     end
     for _, frame in ipairs(EnumerateContainerFrames()) do
         HookNativeWindow(frame, nil, "bag")
+    end
+    -- Merchant pages swap item links inside the same button frames without an
+    -- item-set hook on every path, so refresh explicitly on page/tab switches
+    -- and mouse wheel scrolling as well as on MERCHANT_UPDATE.
+    for _, name in ipairs({ "MerchantNextPageButton", "MerchantPrevPageButton",
+        "MerchantFrameTab1", "MerchantFrameTab2" }) do
+        local button = rawget(_G, name)
+        if button and type(button.HookScript) == "function"
+            and not nativeState.extraHookedFrames[button] then
+            nativeState.extraHookedFrames[button] = true
+            pcall(button.HookScript, button, "OnClick", function()
+                if nativeState.active then
+                    ScheduleNativeRefresh({ merchant = true }, true)
+                end
+            end)
+        end
+    end
+    local merchantFrame = rawget(_G, "MerchantFrame")
+    if merchantFrame and type(merchantFrame.HookScript) == "function"
+        and not nativeState.extraHookedFrames[merchantFrame] then
+        nativeState.extraHookedFrames[merchantFrame] = true
+        pcall(merchantFrame.HookScript, merchantFrame, "OnMouseWheel", function()
+            if nativeState.active then
+                ScheduleNativeRefresh({ merchant = true }, true)
+            end
+        end)
     end
 end
 
@@ -1417,8 +1485,19 @@ local function ResolveButtonItem(button)
     if not link and type(button.itemID) == "number" and button.itemID > 0 then
         link = "item:" .. tostring(button.itemID)
     end
-    if not link and type(nativeState.buttonItemIDs[button]) == "number" and nativeState.buttonItemIDs[button] > 0 then
-        link = "item:" .. tostring(nativeState.buttonItemIDs[button])
+    if not link then
+        local hasLiveAccessor = type(button.GetItemLocation) == "function"
+            or type(button.GetItemLink) == "function"
+            or type(button.GetItemID) == "function"
+            or type(button.GetBagAndSlot) == "function"
+            or type(button.GetBankTabID) == "function"
+        -- The cached item id is only a last-resort fallback for custom
+        -- Blizzard buttons that expose no live accessor. Recycled bag and
+        -- merchant buttons must never keep drawing the previous item's badge.
+        if not hasLiveAccessor and type(nativeState.buttonItemIDs[button]) == "number"
+            and nativeState.buttonItemIDs[button] > 0 then
+            link = "item:" .. tostring(nativeState.buttonItemIDs[button])
+        end
     end
     if not link and type(button.GetItem) == "function" then
         local ok, _, itemLink = pcall(button.GetItem, button)
@@ -1471,7 +1550,7 @@ local function ClassifyButton(button)
             if name:find("Merchant", 1, true) then
                 return "merchant"
             end
-            if name:find("Auction", 1, true) then
+            if name:find("Auction", 1, true) or name:find("BlackMarket", 1, true) then
                 return "auction"
             end
             if name:find("Bank", 1, true) then
@@ -1501,6 +1580,235 @@ local function ClassifyButton(button)
     return "other"
 end
 
+local function ResolveCollectionPoint(position)
+    if position == "topRight" then
+        return "TOPRIGHT", -1, -1
+    elseif position == "bottomLeft" then
+        return "BOTTOMLEFT", 1, 1
+    end
+    return "TOPLEFT", 1, -1
+end
+
+local function CollectionBadgeSize(button)
+    local width = 0
+    if button and type(button.GetWidth) == "function" then
+        local ok, value = pcall(button.GetWidth, button)
+        width = ok and ToNumber(value) or 0
+    end
+    if width > 0 and width < 18 then
+        return 10
+    elseif width > 0 and width < 24 then
+        return 12
+    end
+    return 14
+end
+
+local function PositionCollectionBadge(badge, button, position)
+    if not badge or not button then
+        return
+    end
+    local point, x, y = ResolveCollectionPoint(position)
+    local size = CollectionBadgeSize(button)
+    pcall(badge.ClearAllPoints, badge)
+    pcall(badge.SetPoint, badge, point, button, point, x, y)
+    pcall(badge.SetSize, badge, size, size)
+end
+
+local function CreateCollectionBadge(button)
+    if not button or type(button.CreateTexture) ~= "function" then
+        return nil
+    end
+    local ok, badge = pcall(button.CreateTexture, button, nil, "OVERLAY", nil, 7)
+    if not ok or not badge then
+        return nil
+    end
+    pcall(badge.Hide, badge)
+    return badge
+end
+
+local function HideCollectionBadgeTexture(badge)
+    if not badge then
+        return
+    end
+    pcall(badge.Hide, badge)
+    collectionState.badgeStates[badge] = nil
+end
+
+local function ResolveButtonBagSlot(button)
+    if not button then
+        return nil, nil
+    end
+    if type(button.GetBagAndSlot) == "function" then
+        local ok, bagID, slotID = pcall(button.GetBagAndSlot, button)
+        bagID, slotID = ok and ToNumber(bagID) or nil, ok and ToNumber(slotID) or nil
+        if bagID and slotID then
+            return bagID, slotID
+        end
+    end
+    if type(button.GetBankTabID) == "function" and type(button.GetContainerSlotID) == "function" then
+        local okTab, tabID = pcall(button.GetBankTabID, button)
+        local okSlot, slotID = pcall(button.GetContainerSlotID, button)
+        tabID, slotID = okTab and ToNumber(tabID) or nil, okSlot and ToNumber(slotID) or nil
+        if tabID and slotID then
+            return tabID, slotID
+        end
+    end
+    local parent = type(button.GetParent) == "function" and button:GetParent() or nil
+    if parent and type(parent.GetSlotAndBagID) == "function" then
+        local ok, slotID, bagID = pcall(parent.GetSlotAndBagID, parent)
+        bagID, slotID = ok and ToNumber(bagID) or nil, ok and ToNumber(slotID) or nil
+        if bagID and slotID then
+            return bagID, slotID
+        end
+    end
+    return nil, nil
+end
+
+local function ResolveCollectionOptions(button, location)
+    local opts = {}
+    if location ~= nil then
+        opts.location = location
+    end
+    local bagID, slotID = ResolveButtonBagSlot(button)
+    if bagID ~= nil and slotID ~= nil then
+        opts.bag = bagID
+        opts.slot = slotID
+    end
+    return opts
+end
+
+local function ApplyCollectionBadge(badge, button, target, location)
+    if not badge or not collectionState.options then
+        return false
+    end
+    local CS = UI and UI.CollectionStatus
+    if not CS or type(CS.Resolve) ~= "function" then
+        HideCollectionBadgeTexture(badge)
+        return false
+    end
+    local opts = ResolveCollectionOptions(button, location)
+    local ok, state = pcall(CS.Resolve, target, opts)
+    if not ok then
+        state = nil
+    end
+    local hideKnown = collectionState.options.hideKnown == true
+    local hiddenByFilter = state and hideKnown and (state.known == true or state.status == "collected")
+    local spec
+    if state and not hiddenByFilter and type(CS.GetOverlaySpec) == "function" then
+        local okSpec, value = pcall(CS.GetOverlaySpec, state)
+        if okSpec then
+            spec = value
+        end
+    end
+    if not spec then
+        HideCollectionBadgeTexture(badge)
+        return false
+    end
+    PositionCollectionBadge(badge, button, collectionState.options.position or "topLeft")
+    pcall(badge.SetTexture, badge, spec.icon)
+    if type(badge.SetTexCoord) == "function" then
+        pcall(badge.SetTexCoord, badge, 0, 1, 0, 1)
+    end
+    if type(badge.SetVertexColor) == "function" then
+        pcall(badge.SetVertexColor, badge, spec.r, spec.g, spec.b)
+    end
+    if type(badge.SetAlpha) == "function" then
+        pcall(badge.SetAlpha, badge, spec.alpha or 1)
+    end
+    if type(badge.Show) == "function" then
+        pcall(badge.Show, badge)
+    end
+    local badgeState = {
+        icon = spec.icon,
+        status = spec.status,
+        bindType = spec.bindType,
+        known = spec.known == true,
+        category = state.category,
+        itemID = state.itemID,
+        appearanceID = state.appearanceID,
+    }
+    collectionState.badgeStates[badge] = badgeState
+    return true
+end
+
+local function UpdateNativeCollectionBadge(button, link, location)
+    if not collectionState.active then
+        local badge = collectionState.badges[button]
+        if badge then
+            HideCollectionBadgeTexture(badge)
+        end
+        return
+    end
+    local badge = collectionState.badges[button]
+    if not badge then
+        if InCombat() then
+            return
+        end
+        badge = CreateCollectionBadge(button)
+        if not badge then
+            return
+        end
+        collectionState.badges[button] = badge
+    end
+    if not link then
+        HideCollectionBadgeTexture(badge)
+        return
+    end
+    ApplyCollectionBadge(badge, button, link, location)
+end
+
+local function ClearNativeCollectionBadge(button)
+    local badge = collectionState.badges[button]
+    if badge then
+        HideCollectionBadgeTexture(badge)
+    end
+end
+
+UpdateCustomButtonCollectionBadge = function(button, state)
+    if not collectionState.active or not state then
+        local badge = collectionState.customBadges[button]
+        if badge then
+            HideCollectionBadgeTexture(badge)
+        end
+        return
+    end
+    local badge = collectionState.customBadges[button]
+    local item = state.item
+    if not badge then
+        if InCombat() then
+            return
+        end
+        badge = CreateCollectionBadge(button)
+        if not badge then
+            return
+        end
+        collectionState.customBadges[button] = badge
+    end
+    if not item then
+        HideCollectionBadgeTexture(badge)
+        return
+    end
+    local link = type(item) == "table" and (item.link or item.hyperlink) or nil
+    local target = link or item
+    if type(item) == "table" then
+        local itemID = item.id or item.itemID or item.itemId
+        if not link and itemID then
+            target = itemID
+        end
+    end
+    local location = state.location or (type(item) == "table" and item.location) or nil
+    ApplyCollectionBadge(badge, button, target, location)
+end
+
+local function ClearCollectionBadges()
+    for _, badge in pairs(collectionState.badges) do
+        HideCollectionBadgeTexture(badge)
+    end
+    for _, badge in pairs(collectionState.customBadges) do
+        HideCollectionBadgeTexture(badge)
+    end
+end
+
 local function ClearNativeButtonLabel(button)
     local label = nativeState.buttonLabels[button]
     if label then
@@ -1519,37 +1827,87 @@ UpdateTrackedItemButton = function(button)
     end
     if category == "slot" then
         ClearNativeButtonLabel(button)
+        ClearNativeCollectionBadge(button)
+        if UtilityOverlay then UtilityOverlay.Restore(button) end
+        if RecipeOverlay then RecipeOverlay.Restore(button) end
         return
     end
-    if not IsCategoryEnabled(category) or not IsFrameVisible(button) then
+    local itemLevelEnabled = nativeState.itemLevelActive == true and IsCategoryEnabled(category)
+    local collectionEnabled = collectionState.active == true
+        and IsCollectionCategoryEnabled(category)
+    local utilityEnabled = UtilityOverlay ~= nil
+        and UtilityOverlay.IsEnabled()
+        and UtilityOverlay.IsCategoryEnabled(category)
+    local recipeEnabled = RecipeOverlay ~= nil
+        and RecipeOverlay.IsEnabled()
+        and RecipeOverlay.IsCategoryEnabled(category)
+
+    local visible = IsFrameVisible(button)
+    if not visible then
+        nativeState.buttonItemIDs[button] = nil
+        nativeState.buttonQualities[button] = nil
         ClearNativeButtonLabel(button)
+        ClearNativeCollectionBadge(button)
+        if UtilityOverlay then UtilityOverlay.Restore(button) end
+        if RecipeOverlay then RecipeOverlay.Restore(button) end
+        return
+    end
+    if not itemLevelEnabled and not collectionEnabled and not utilityEnabled and not recipeEnabled then
+        ClearNativeButtonLabel(button)
+        ClearNativeCollectionBadge(button)
+        if UtilityOverlay then UtilityOverlay.Restore(button) end
+        if RecipeOverlay then RecipeOverlay.Restore(button) end
         return
     end
     local link, location, shouldDisplay, presetLevel = ResolveButtonItem(button)
-    if not shouldDisplay then
-        ClearNativeButtonLabel(button)
-        return
-    end
-    local level = presetLevel or ItemLevel.GetRoundedLevel(link, location)
-    if not level or level <= 0 then
-        ClearNativeButtonLabel(button)
-        return
-    end
-    local label = nativeState.buttonLabels[button]
-    if not label then
-        if InCombat() then
-            return
+    if link then
+        -- Keep the cached id in sync with the live link so recycled bag and
+        -- merchant buttons can never fall back to the previously shown item.
+        local itemID = link:match("item:(%d+)")
+        itemID = itemID and ToNumber(itemID) or nil
+        if itemID then
+            nativeState.buttonItemIDs[button] = itemID
         end
-        label = ItemLevel.CreateBadge(button)
-        if not label then
-            return
-        end
-        nativeState.buttonLabels[button] = label
+    else
+        nativeState.buttonItemIDs[button] = nil
+        nativeState.buttonQualities[button] = nil
     end
-    ItemLevel.UpdateBadge(label, button, level, link, nativeState.buttonQualities[button], {
-        position = (nativeState.options and nativeState.options.position) or "topCenter",
-        fontSize = nativeState.options and nativeState.options.fontSize or nil,
-    })
+    if itemLevelEnabled then
+        local level
+        if link and shouldDisplay then
+            level = presetLevel or ItemLevel.GetRoundedLevel(link, location)
+        end
+        if not link or not shouldDisplay or not level or level <= 0 then
+            ClearNativeButtonLabel(button)
+        else
+            local label = nativeState.buttonLabels[button]
+            if not label and not InCombat() then
+                label = ItemLevel.CreateBadge(button)
+                if label then
+                    nativeState.buttonLabels[button] = label
+                end
+            end
+            if label then
+                ItemLevel.UpdateBadge(label, button, level, link, nativeState.buttonQualities[button], {
+                    position = (nativeState.options and nativeState.options.position) or "topCenter",
+                    fontSize = nativeState.options and nativeState.options.fontSize or nil,
+                })
+            end
+        end
+    else
+        ClearNativeButtonLabel(button)
+    end
+    if collectionEnabled and link then
+        UpdateNativeCollectionBadge(button, link, location)
+    else
+        ClearNativeCollectionBadge(button)
+    end
+    if UtilityOverlay and type(UtilityOverlay.Apply) == "function" then
+        UtilityOverlay.Apply(button, link, location, category)
+    end
+    if RecipeOverlay and type(RecipeOverlay.Apply) == "function" then
+        RecipeOverlay.Apply(button, link, category)
+    end
 end
 
 local function TrackItemButton(button)
@@ -1632,13 +1990,34 @@ local function EnsureNativeHooks()
             if numericQuality and numericQuality >= 0 and numericQuality <= 10 then
                 nativeState.buttonQualities[button] = numericQuality
             end
+            local foundItemID
             for index = 1, select("#", ...) do
                 local value = ToNumber(select(index, ...))
                 if value and value > 7 and value < 2000000 then
-                    nativeState.buttonItemIDs[button] = value
+                    foundItemID = value
                     break
                 end
             end
+            if foundItemID then
+                nativeState.buttonItemIDs[button] = foundItemID
+            elseif numericQuality and numericQuality <= 0 then
+                nativeState.buttonItemIDs[button] = nil
+            end
+        elseif name == "SetItemButtonTexture" then
+            local texture = select(1, ...)
+            if texture == nil or texture == 0 or texture == "" or texture == false then
+                nativeState.buttonItemIDs[button] = nil
+                nativeState.buttonQualities[button] = nil
+            end
+        elseif name == "SetItemButton" or name == "SetItemButtonStock"
+            or name == "SetItemButtonNameFrame" or name == "SetItemButtonSlotTexture" then
+            nativeState.buttonItemIDs[button] = nil
+            nativeState.buttonQualities[button] = nil
+        end
+        -- Clear cached item hints when Blizzard restyles a recycled button.
+        if name == "SetItemButtonDeserialized" then
+            nativeState.buttonItemIDs[button] = nil
+            nativeState.buttonQualities[button] = nil
         end
         EnqueueButton(button)
     end
@@ -1648,6 +2027,14 @@ local function EnsureNativeHooks()
         "SetItemButtonCount",
         "SetItemButtonDesaturated",
         "SetItemButtonDeserialized",
+        "SetItemButton",
+        "SetItemButtonStock",
+        "SetItemButtonNameFrame",
+        "SetItemButtonSlotTexture",
+        "SetItemButtonTextureVertexColor",
+        "SetItemButtonNameFrameVertexColor",
+        "SetItemButtonSlotVertexColor",
+        "SetItemButtonNormalTextureVertexColor",
     }) do
         if type(_G[name]) == "function" then
             pcall(hooksecurefunc, name, function(button, ...)
@@ -1726,13 +2113,14 @@ end
 local function RefreshRootItemButtons(force)
     local roots = {
         rawget(_G, "AuctionHouseFrame"),
+        rawget(_G, "BlackMarketFrame"),
         rawget(_G, "InboxFrame"),
         rawget(_G, "OpenMailFrame"),
         rawget(_G, "GuildBankFrame"),
         rawget(_G, "GreatVaultFrame"),
         rawget(_G, "VaultFrame"),
     }
-    for _, root in ipairs(roots) do
+    for _, root in pairs(roots) do
         local kind = type(root)
         if root and (kind == "table" or kind == "userdata") and root.GetChildren and IsFrameVisible(root) then
             VisitFrameTree(root, function(candidate)
@@ -1767,8 +2155,8 @@ function ItemLevel.RefreshNativeOverlay(categories, itemIDs, force)
         return
     end
     local all = categories == nil or categories.all
-    if force and (all or (categories and categories.bag)) then
-        RefreshContainerButtons(true)
+    if all or (categories and categories.bag) then
+        RefreshContainerButtons(force)
     end
     if all or (categories and categories.bank) then
         RefreshBankButtons(force)
@@ -1794,6 +2182,8 @@ local function ClearNativeOverlays()
     for button in pairs(nativeState.flyoutButtons) do
         ClearNativeButtonLabel(button)
     end
+    if UtilityOverlay then UtilityOverlay.RestoreAll() end
+    if RecipeOverlay then RecipeOverlay.RestoreAll() end
 end
 
 function ItemLevel.ConfigureOverlay(opts)
@@ -1808,7 +2198,7 @@ function ItemLevel.ConfigureOverlay(opts)
         elseif fontSize > 20 then
             fontSize = 20
         end
-        nativeState.active = true
+        nativeState.itemLevelActive = true
         nativeState.options = {
             position = opts.position or "topCenter",
             fontSize = fontSize,
@@ -1819,6 +2209,7 @@ function ItemLevel.ConfigureOverlay(opts)
             showOther = opts.showOther ~= false,
             showFlyout = opts.showFlyout ~= false,
         }
+        SyncNativeActive()
         customState.enabled = true
         customState.position = nativeState.options.position
         customState.fontSize = fontSize
@@ -1829,14 +2220,131 @@ function ItemLevel.ConfigureOverlay(opts)
         end
         return true
     end
-    nativeState.active = false
+    nativeState.itemLevelActive = false
     nativeState.options = nil
     customState.enabled = false
+    SyncNativeActive()
     ClearNativeOverlays()
     ItemLevel.RefreshCustomButtons()
     return false
 end
 
 function ItemLevel.IsOverlayEnabled()
-    return nativeState.active
+    return nativeState.itemLevelActive == true
+end
+
+function ItemLevel.ConfigureCollectionOverlay(opts)
+    opts = opts or {}
+    nativeState.generation = nativeState.generation + 1
+    nativeState.refreshPending = false
+    nativeState.flyoutRetryPending = false
+    if opts.enabled then
+        collectionState.active = true
+        collectionState.options = {
+            position = opts.position or "topLeft",
+            hideKnown = opts.hideKnown == true,
+            showBags = opts.showBags ~= false,
+            showBank = opts.showBank ~= false,
+            showMerchant = opts.showMerchant ~= false,
+            showAuction = opts.showAuction ~= false,
+            showOther = opts.showOther ~= false,
+            showFlyout = opts.showFlyout ~= false,
+        }
+        SyncNativeActive()
+        EnsureNativeHooks()
+        ItemLevel.RefreshCustomButtons()
+        if not InCombat() then
+            ItemLevel.RefreshNativeOverlay(nil, nil, true)
+        end
+        return true
+    end
+    collectionState.active = false
+    collectionState.options = nil
+    SyncNativeActive()
+    ClearCollectionBadges()
+    ItemLevel.RefreshCustomButtons()
+    return false
+end
+
+function ItemLevel.IsCollectionOverlayEnabled()
+    return collectionState.active == true
+end
+
+function ItemLevel.ConfigureUtilityOverlay(opts)
+    opts = opts or {}
+    nativeState.generation = nativeState.generation + 1
+    nativeState.refreshPending = false
+    nativeState.flyoutRetryPending = false
+    local enabled = UtilityOverlay and UtilityOverlay.Configure(opts) or false
+    if enabled then
+        SyncNativeActive()
+        EnsureNativeHooks()
+        if not InCombat() then
+            ItemLevel.RefreshNativeOverlay({ merchant = true, auction = true }, nil, true)
+        end
+        return true
+    end
+    SyncNativeActive()
+    if not InCombat() and nativeState.active then
+        ItemLevel.RefreshNativeOverlay({ merchant = true, auction = true }, nil, true)
+    end
+    return false
+end
+
+function ItemLevel.IsUtilityOverlayEnabled()
+    return UtilityOverlay ~= nil and UtilityOverlay.IsEnabled() == true
+end
+
+function ItemLevel.IsUtilityDimmed(button)
+    return UtilityOverlay ~= nil and UtilityOverlay.IsDimmed(button) == true
+end
+
+function ItemLevel.ConfigureRecipeOverlay(opts)
+    opts = opts or {}
+    nativeState.generation = nativeState.generation + 1
+    nativeState.refreshPending = false
+    nativeState.flyoutRetryPending = false
+    local enabled = RecipeOverlay and RecipeOverlay.Configure(opts) or false
+    if enabled then
+        SyncNativeActive()
+        EnsureNativeHooks()
+        if not InCombat() then
+            ItemLevel.RefreshNativeOverlay({ merchant = true, auction = true }, nil, true)
+        end
+        return true
+    end
+    SyncNativeActive()
+    if not InCombat() and nativeState.active then
+        ItemLevel.RefreshNativeOverlay({ merchant = true, auction = true }, nil, true)
+    end
+    return false
+end
+
+function ItemLevel.IsRecipeOverlayEnabled()
+    return RecipeOverlay ~= nil and RecipeOverlay.IsEnabled() == true
+end
+
+function ItemLevel.GetRecipeOverlayColor(button)
+    return RecipeOverlay and RecipeOverlay.GetColorKey(button) or nil
+end
+
+function ItemLevel.GetRecipeOverlayFrame(button)
+    return RecipeOverlay and RecipeOverlay.GetFrame(button) or nil
+end
+
+function ItemLevel.GetRecipeOverlayBorder(button)
+    return RecipeOverlay and RecipeOverlay.GetBorder(button) or nil
+end
+
+function ItemLevel.GetCollectionBadge(button)
+    return collectionState.badges[button]
+end
+
+function ItemLevel.GetCustomCollectionBadge(button)
+    return collectionState.customBadges[button]
+end
+
+function ItemLevel.GetCollectionState(button)
+    local badge = collectionState.badges[button] or collectionState.customBadges[button]
+    return badge and collectionState.badgeStates[badge] or nil
 end

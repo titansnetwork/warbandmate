@@ -63,6 +63,11 @@ local function RunSort(kind)
     return ok
 end
 
+ns.InventoryActions = {
+    Transfer = RunTransfer,
+    Sort = RunSort,
+}
+
 local SUBTAB_BY_KEY = {
     search = "inventory.search",
     currency = "inventory.currency",
@@ -156,7 +161,7 @@ local function RunCommand(rest)
                 API:Print(L.WM_INV_SHOP_CURSOR)
                 return
             end
-            local ok, target = Inventory:AddShoppingItem(cursorID, quantity)
+            local ok, target = Inventory:AdjustShoppingTarget(cursorID, quantity)
             if ok then
                 local row = Inventory:Find(cursorID)
                 local name = row and row.name or tostring(cursorID)
@@ -308,13 +313,16 @@ local manifest = {
     api = 1,
     title = L.TITLE,
     description = L.DESC,
-    category = "interface",
-    group = "gear",
-    order = 20,
+    category = "items",
+    group = "bags",
+    order = 10,
     keywords = { "背包", "物品", "库存", "银行", "bags", "inventory", "items", "bank", "warband" },
     savedVariable = "WarbandMate_InventoryDB",
     owns = { "ContainerFrame" },
-    requires = { { id = "prices", min = 1, optional = true } },
+    requires = {
+        { id = "prices", min = 1, optional = true },
+        { id = "professions", min = 1, optional = true },
+    },
     views = {
         {
             id = "inventory.search",
@@ -399,18 +407,15 @@ local manifest = {
             },
             activate = function()
                 if ns.InventoryRuntime then
-                    ns.InventoryRuntime:SetAutoScan(true)
-                    ns.InventoryRuntime:RequestScan(0.2)
+                    ns.InventoryRuntime:RequestScan(2.0)
                 end
             end,
             deactivate = function()
-                if ns.InventoryRuntime then
-                    ns.InventoryRuntime:SetAutoScan(false)
-                end
+                -- Pending scans check enabled auto-scan settings before running.
             end,
             applyOption = function(ctx, key, value)
                 if ns.InventoryRuntime then
-                    ns.InventoryRuntime:RequestScan(0.2)
+                    ns.InventoryRuntime:RequestScan(2.0)
                 end
             end,
         },
@@ -507,88 +512,6 @@ local manifest = {
                 if ns.BagSkin then
                     ns.BagSkin:Apply()
                 end
-            end,
-        },
-    },
-    controls = {
-        { type = "header", name = L.WM_INV_SETTINGS_TRANSFER },
-        {
-            type = "button",
-            key = "inventory.action.transferToBank",
-            name = L.WM_INV_TRANSFER_TO_BANK,
-            label = L.WM_INV_TRANSFER_TO_BANK,
-            description = L.WM_INV_TRANSFER_TO_BANK_DESC,
-            onClick = TransferAction("tobank"),
-        },
-        {
-            type = "button",
-            key = "inventory.action.transferFromBank",
-            name = L.WM_INV_TRANSFER_FROM_BANK,
-            label = L.WM_INV_TRANSFER_FROM_BANK,
-            description = L.WM_INV_TRANSFER_FROM_BANK_DESC,
-            onClick = TransferAction("frombank"),
-        },
-        {
-            type = "button",
-            key = "inventory.action.transferToWarband",
-            name = L.WM_INV_TRANSFER_TO_WARBAND,
-            label = L.WM_INV_TRANSFER_TO_WARBAND,
-            description = L.WM_INV_TRANSFER_TO_WARBAND_DESC,
-            onClick = TransferAction("towarband"),
-        },
-        {
-            type = "button",
-            key = "inventory.action.transferFromWarband",
-            name = L.WM_INV_TRANSFER_FROM_WARBAND,
-            label = L.WM_INV_TRANSFER_FROM_WARBAND,
-            description = L.WM_INV_TRANSFER_FROM_WARBAND_DESC,
-            onClick = TransferAction("fromwarband"),
-        },
-        {
-            type = "button",
-            key = "inventory.action.transferToGuild",
-            name = L.WM_INV_TRANSFER_TO_GUILD,
-            label = L.WM_INV_TRANSFER_TO_GUILD,
-            description = L.WM_INV_TRANSFER_TO_GUILD_DESC,
-            onClick = TransferAction("toguild"),
-        },
-        {
-            type = "button",
-            key = "inventory.action.transferFromGuild",
-            name = L.WM_INV_TRANSFER_FROM_GUILD,
-            label = L.WM_INV_TRANSFER_FROM_GUILD,
-            description = L.WM_INV_TRANSFER_FROM_GUILD_DESC,
-            onClick = TransferAction("fromguild"),
-        },
-        { type = "header", name = L.WM_INV_SETTINGS_SORT },
-        {
-            type = "button",
-            key = "inventory.action.sortBags",
-            name = L.WM_INV_SORT_BAGS,
-            label = L.WM_INV_SORT_BAGS,
-            description = L.WM_INV_SORT_BAGS_DESC,
-            onClick = function()
-                RunSort("bags")
-            end,
-        },
-        {
-            type = "button",
-            key = "inventory.action.sortBank",
-            name = L.WM_INV_SORT_BANK,
-            label = L.WM_INV_SORT_BANK,
-            description = L.WM_INV_SORT_BANK_DESC,
-            onClick = function()
-                RunSort("bank")
-            end,
-        },
-        {
-            type = "button",
-            key = "inventory.action.sortWarband",
-            name = L.WM_INV_SORT_WARBAND,
-            label = L.WM_INV_SORT_WARBAND,
-            description = L.WM_INV_SORT_WARBAND_DESC,
-            onClick = function()
-                RunSort("warband")
             end,
         },
     },

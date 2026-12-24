@@ -9,8 +9,8 @@ local addonName, ns = ...
 local Collection = {}
 ns.Collection = Collection
 
-local KINDS = { "mount", "pet", "toy", "transmog" }
-local KIND_RANK = { mount = 1, pet = 2, toy = 3, transmog = 4 }
+local KINDS = { "mount", "pet", "toy", "heirloom", "transmog", "housing" }
+local KIND_RANK = { mount = 1, pet = 2, toy = 3, heirloom = 4, transmog = 5, housing = 6 }
 local SOURCE_ORDER = {
     "raid", "dungeon", "quest", "vendor", "worlddrop", "drop", "pvp",
     "crafted", "achievement", "tradingpost", "event", "promotion",
@@ -37,28 +37,15 @@ local KIND_LABELS = {
     mount = { en = "Mount", zh = "坐骑" },
     pet = { en = "Pet", zh = "宠物" },
     toy = { en = "Toy", zh = "玩具" },
-    transmog = { en = "Transmog", zh = "幻化" },
+    heirloom = { en = "Heirloom", zh = "传家宝" },
+    transmog = { en = "Appearances", zh = "外观" },
+    housing = { en = "Housing", zh = "营区" },
 }
-local EXPANSION_NAMES = {
-    [0] = { en = "Classic", zh = "经典旧世" },
-    [1] = { en = "The Burning Crusade", zh = "燃烧的远征" },
-    [2] = { en = "Wrath of the Lich King", zh = "巫妖王之怒" },
-    [3] = { en = "Cataclysm", zh = "大灾变" },
-    [4] = { en = "Mists of Pandaria", zh = "熊猫人之谜" },
-    [5] = { en = "Warlords of Draenor", zh = "德拉诺之王" },
-    [6] = { en = "Legion", zh = "军团再临" },
-    [7] = { en = "Battle for Azeroth", zh = "争霸艾泽拉斯" },
-    [8] = { en = "Shadowlands", zh = "暗影国度" },
-    [9] = { en = "Dragonflight", zh = "巨龙时代" },
-    [10] = { en = "The War Within", zh = "地心之战" },
-    [11] = { en = "Midnight", zh = "至暗之夜" },
-}
-
 local SCHEMA_VERSION = 1
 local RECENT_LIMIT = 200
 local MAX_PET_SPECIES_ID = 5000
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
-local SLICE_BUDGET_MS = 3.5
+local SLICE_BUDGET_MS = 2.5
 local sliceStartedAt = nil
 
 local function MaybeYieldSlice()
@@ -213,6 +200,7 @@ end
 
 local mountSourceMap = {}
 local transmogSourceMap = {}
+local heirloomSourceMap = {}
 local sourceMapsReady = false
 
 local function NormalizeSourceToken(name)
@@ -276,6 +264,7 @@ local function EnsureSourceMaps()
         BuildEnumMap(enum.MountSourceType, mountSourceMap)
         BuildEnumMap(enum.TransmogCollectionSource, transmogSourceMap)
         BuildEnumMap(enum.TransmogSource, transmogSourceMap)
+        BuildEnumMap(enum.HeirloomSource, heirloomSourceMap)
     end
 end
 
@@ -290,6 +279,8 @@ local function ResolveSourceKey(kind, sourceType)
         key = mountSourceMap[number]
     elseif kind == "transmog" then
         key = transmogSourceMap[number]
+    elseif kind == "heirloom" then
+        key = heirloomSourceMap[number]
     end
     if key and SOURCE_LABELS[key] then
         return key
@@ -314,10 +305,12 @@ local function ExpansionLabel(key)
     if key == nil or key == "" or key == "unknown" then
         return T("Unknown", "未知")
     end
-    local id = ToNumber(key)
-    local item = id and EXPANSION_NAMES[id]
-    if item then
-        return T(item.en, item.zh)
+    local Data = ns.UI and ns.UI.Data
+    if Data and type(Data.ExpansionName) == "function" then
+        local ok, name = pcall(Data.ExpansionName, key, T("Unknown", "未知"))
+        if ok and type(name) == "string" and name ~= "" then
+            return name
+        end
     end
     return T("Unknown", "未知")
 end
@@ -487,6 +480,19 @@ local function MakeEntry(entry)
         entry.metaSource = entry.sourceText or sourceLabel
     end
     entry.nameLower = string.lower(entry.name)
+    -- Precompute sort keys so Query's table.sort performs a single string
+    -- comparison per pair instead of recomputing formatted keys every swap.
+    -- The previous comparator did ~70k nested calls for 5.6k items (~40 ms).
+    local sortRank = KIND_RANK[entry.kind] or 99
+    local sortId = math.max(0, math.floor(ToNumber(entry.id) or 0))
+    local idKey = string.format("%012d", sortId)
+    local expansionRank = expansionID and math.max(0, math.floor(expansionID)) or 9999
+    local qualityRank = math.max(0, 100 - (tonumber(entry.quality) or -1))
+    entry._sortExpansion = string.format("%09d", expansionRank) .. "\0"
+        .. string.format("%03d", sortRank) .. "\0" .. entry.nameLower .. "\0" .. idKey
+    entry._sortName = entry.nameLower .. "\0" .. string.format("%03d", sortRank) .. "\0" .. idKey
+    entry._sortKind = string.format("%03d", sortRank) .. "\0" .. entry.nameLower .. "\0" .. idKey
+    entry._sortQuality = string.format("%04d", qualityRank) .. "\0" .. entry.nameLower .. "\0" .. idKey
     entry.isNew = false
     return entry
 end
@@ -570,7 +576,101 @@ local function BuildMounts()
     return list
 end
 
+local function BuildPetsFromIndex()
+    local api = C_PetJournal
+    if type(api) ~= "table" or type(api.GetNumPets) ~= "function"
+        or type(api.GetPetInfoByIndex) ~= "function" then
+        return nil
+    end
+    -- The journal only indexes species matching the active filters. Enable all
+    -- collected/not-collected, type and source filters (guarded for clients and
+    -- tests without the filter API).
+    if type(api.SetFilterChecked) == "function" then
+        local collectedFlag = rawget(_G, "LE_PET_JOURNAL_FILTER_COLLECTED")
+        local uncollectedFlag = rawget(_G, "LE_PET_JOURNAL_FILTER_NOT_COLLECTED")
+        if collectedFlag then
+            pcall(api.SetFilterChecked, collectedFlag, true)
+        end
+        if uncollectedFlag then
+            pcall(api.SetFilterChecked, uncollectedFlag, true)
+        end
+    end
+    if type(api.SetAllPetTypesChecked) == "function" then
+        pcall(api.SetAllPetTypesChecked, true)
+    end
+    if type(api.SetAllPetSourcesChecked) == "function" then
+        pcall(api.SetAllPetSourcesChecked, true)
+    end
+    local countResults = Pcall(api.GetNumPets)
+    local total = ToNumber(countResults and (countResults[2] or countResults[3]))
+    if not total or total <= 0 then
+        return nil
+    end
+    total = math.min(math.floor(total), 10000)
+    local list = {}
+    local seenSpecies = {}
+    for index = 1, total do
+        local results = Pcall(api.GetPetInfoByIndex, index)
+        if results then
+            local first = results[2]
+            local speciesID, name, icon, sourceText, description, collected
+            if type(first) == "table" then
+                local info = first
+                speciesID = ToNumber(info.speciesID or info.petSpeciesID or info.id)
+                name = info.speciesName or info.name
+                icon = info.icon or info.iconTexture or info.speciesIcon
+                sourceText = info.tooltip or info.sourceText or info.source
+                description = info.description
+                collected = info.owned == true or info.isOwned == true
+                    or info.collected == true
+            else
+                -- petID, speciesID, owned, customName, level, favorite,
+                -- isRevoked, speciesName, icon, petType, companionID, tooltip,
+                -- description, isWild, canBattle, isTradeable, isUnique, obtainable
+                speciesID = ToNumber(results[3])
+                collected = results[4] == true
+                name = results[9]
+                icon = results[10]
+                sourceText = results[13]
+                description = results[14]
+            end
+            if speciesID and speciesID > 0 and not seenSpecies[speciesID] then
+                local speciesName = CleanText(name or "")
+                if speciesName ~= "" then
+                    seenSpecies[speciesID] = true
+                    list[#list + 1] = MakeEntry({
+                        key = "pet:" .. tostring(speciesID),
+                        kind = "pet",
+                        id = speciesID,
+                        name = speciesName,
+                        icon = icon,
+                        collected = collected == true,
+                        sourceKey = (type(sourceText) == "string" and sourceText ~= "")
+                            and "other" or "unknown",
+                        sourceText = sourceText,
+                        description = description,
+                    })
+                end
+            end
+        end
+        if index % 20 == 0 then
+            MaybeYieldSlice()
+        end
+        if index % 100 == 0 then
+            coroutine.yield()
+        end
+    end
+    if #list > 0 then
+        return list
+    end
+    return nil
+end
+
 local function BuildPets()
+    local indexed = BuildPetsFromIndex()
+    if indexed then
+        return indexed
+    end
     local list = {}
     local api = C_PetJournal
     if not (api and type(api.GetPetInfoBySpeciesID) == "function") then
@@ -586,7 +686,7 @@ local function BuildPets()
     end
     for speciesID = 1, maxSpecies do
         local results = Pcall(api.GetPetInfoBySpeciesID, speciesID)
-        local name, icon, sourceText, description, itemID
+        local name, icon, sourceText, description
         if results then
             local first = results[2]
             if type(first) == "table" then
@@ -594,13 +694,11 @@ local function BuildPets()
                 icon = first.icon or first.iconTexture
                 sourceText = first.sourceText or first.source
                 description = first.description
-                itemID = ToNumber(first.itemID)
             else
                 name = type(first) == "string" and first or nil
                 icon = results[3]
                 sourceText = results[6]
                 description = results[7]
-                itemID = ToNumber(results[12])
             end
         end
         if type(name) == "string" and name ~= "" then
@@ -611,19 +709,16 @@ local function BuildPets()
                     collected = (ToNumber(countResults[2]) or 0) > 0
                 end
             end
-            local item = itemID and GetItemData(itemID) or {}
             list[#list + 1] = MakeEntry({
                 key = "pet:" .. tostring(speciesID),
                 kind = "pet",
                 id = speciesID,
-                itemID = itemID,
                 name = name,
                 icon = icon,
                 collected = collected,
                 sourceKey = (type(sourceText) == "string" and sourceText ~= "") and "other" or "unknown",
                 sourceText = sourceText,
                 description = description,
-                expansionID = item.expansionID,
             })
         end
         if speciesID % 10 == 0 then
@@ -782,15 +877,20 @@ local function ParseItemLink(link)
     return itemID, ReadText(linkName)
 end
 
-local function TransmogSourceFromInfo(info)
+local function TransmogSourceFromInfo(info, sourceID)
     if type(info) ~= "table" then
         return nil
     end
     local itemID, linkName = ParseItemLink(info.itemLink)
+    local resolvedSourceID = ToNumber(sourceID or info.sourceID or info.itemModID or info.itemModifiedAppearanceID)
     return {
+        visualID = ToNumber(info.itemAppearanceID or info.visualID),
+        sourceID = resolvedSourceID,
+        itemModID = resolvedSourceID,
         itemID = itemID,
         name = linkName,
         icon = ReadIcon(info.icon),
+        quality = ToNumber(info.quality),
         sourceType = info.sourceType,
         isCollected = IsTrue(info.isCollected),
         isValidSourceForPlayer = true,
@@ -813,9 +913,29 @@ local function HydrateTransmogSource(api, source)
     local itemID = ToNumber(rawItemID)
     local name = rawName
     local icon = rawIcon
+    local quality = ToNumber(source.quality)
     local sourceType = rawSourceType
     local collected = rawCollected
-    if sourceID and (not itemID or not name) then
+    if sourceID then
+        -- GetSourceInfo carries itemID/name/quality/class-proficiency fields;
+        -- GetAppearanceSourceInfo carries icon/itemLink across class boundaries.
+        if (not itemID or not name or not icon or sourceType == nil)
+            and type(api.GetSourceInfo) == "function" then
+            local ok, info = pcall(api.GetSourceInfo, sourceID)
+            if ok and type(info) == "table" then
+                if not itemID then itemID = ToNumber(info.itemID) end
+                if not name then name = ReadText(info.name) end
+                if quality == nil then quality = ToNumber(info.quality) end
+                if sourceType == nil then sourceType = info.sourceType end
+                if not collected then collected = IsTrue(info.isCollected) end
+            end
+        end
+        if not icon and type(api.GetSourceIcon) == "function" then
+            local ok, value = pcall(api.GetSourceIcon, sourceID)
+            if ok then
+                icon = ReadIcon(value)
+            end
+        end
         if not itemID and type(api.GetSourceItemID) == "function" then
             local ok, value = pcall(api.GetSourceItemID, sourceID)
             local numeric = ok and ToNumber(value) or nil
@@ -830,12 +950,13 @@ local function HydrateTransmogSource(api, source)
                 itemID = numeric
             end
         end
-        if (not itemID or not name) and type(api.GetAppearanceSourceInfo) == "function" then
+        if (not itemID or not name or not icon or sourceType == nil)
+            and type(api.GetAppearanceSourceInfo) == "function" then
             local ok, info = pcall(api.GetAppearanceSourceInfo, sourceID)
             if ok and type(info) == "table" then
                 local infoItemID, infoName = ParseItemLink(info.itemLink)
                 if not itemID then itemID = infoItemID end
-                if not name then name = infoName end
+                if not name and infoName then name = infoName end
                 if not icon then icon = ReadIcon(info.icon) end
                 if sourceType == nil then sourceType = info.sourceType end
                 if not collected then collected = IsTrue(info.isCollected) end
@@ -843,7 +964,8 @@ local function HydrateTransmogSource(api, source)
         end
     end
     if itemID == ToNumber(rawItemID) and name == rawName and icon == rawIcon
-        and sourceType == rawSourceType and collected == rawCollected then
+        and sourceType == rawSourceType and collected == rawCollected
+        and quality == ToNumber(source.quality) then
         return source
     end
     return {
@@ -853,7 +975,7 @@ local function HydrateTransmogSource(api, source)
         itemID = itemID or rawItemID,
         name = name or source.name,
         icon = icon or source.icon,
-        quality = source.quality,
+        quality = quality or source.quality,
         sourceType = sourceType or source.sourceType,
         isCollected = collected and true or source.isCollected,
         isValidSourceForPlayer = source.isValidSourceForPlayer,
@@ -862,31 +984,71 @@ local function HydrateTransmogSource(api, source)
     }
 end
 
+local function CollectSparseArray(list, maxCount)
+    local out = {}
+    if type(list) ~= "table" then
+        return out, 0
+    end
+    local keys = {}
+    for key, value in pairs(list) do
+        if type(key) == "number" and value ~= nil then
+            keys[#keys + 1] = key
+        end
+    end
+    table.sort(keys)
+    local total = #keys
+    for index = 1, total do
+        if maxCount and #out >= maxCount then
+            break
+        end
+        out[#out + 1] = list[keys[index]]
+    end
+    return out, total
+end
+
 local function CollectTransmogSources(api, appearanceID)
     if type(api.GetAppearanceSources) == "function" then
-        local sources = ExtractListFromCall(api.GetAppearanceSources, appearanceID)
-        if type(sources) == "table" and #sources > 0 and type(sources[1]) == "table" then
-            return sources, #sources
+        local sourceList = ExtractListFromCall(api.GetAppearanceSources, appearanceID)
+        if type(sourceList) == "table" then
+            local values, count = CollectSparseArray(sourceList, 6)
+            local tables = {}
+            local validCount = 0
+            for index = 1, #values do
+                local source = values[index]
+                if type(source) == "table" then
+                    tables[#tables + 1] = source
+                    if NotFalse(source.isValidSourceForPlayer)
+                        and NotFalse(source.playerCanCollect)
+                        and NotFalse(source.meetsTransmogPlayerCondition) then
+                        validCount = validCount + 1
+                    end
+                end
+            end
+            if validCount > 0 then
+                return tables, math.max(count, #tables)
+            end
         end
     end
     if type(api.GetAllAppearanceSources) == "function" then
         local ids = ExtractListFromCall(api.GetAllAppearanceSources, appearanceID)
-        if type(ids) == "table" and #ids > 0 then
-            local count = #ids
+        local values, count = CollectSparseArray(ids, 6)
+        if count > 0 then
             local list = {}
             local infoFn = api.GetAppearanceSourceInfo
             if type(infoFn) == "function" then
                 -- Inspect a few itemModifiedAppearance IDs for representative
                 -- name/icon/sourceType instead of resolving every source.
-                local limit = math.min(count, 3)
+                local limit = math.min(#values, 3)
                 for index = 1, limit do
-                    local id = ids[index]
+                    local id = values[index]
                     if type(id) == "table" then
-                        list[#list + 1] = id
-                    else
+                        if id.sourceID or id.itemModID or id.itemModifiedAppearanceID or id.id then
+                            list[#list + 1] = id
+                        end
+                    elseif type(id) == "number" and id > 0 then
                         local ok, info = pcall(infoFn, id)
                         if ok and type(info) == "table" then
-                            local source = TransmogSourceFromInfo(info)
+                            local source = TransmogSourceFromInfo(info, id)
                             if source then
                                 list[#list + 1] = source
                             end
@@ -1068,6 +1230,310 @@ local function BuildTransmog(appearanceState)
     return list
 end
 
+local state
+local housingCache = { searcher = nil, results = nil, pending = false, lastRequest = 0 }
+
+local function ResolveHousingInfo(api, raw)
+    if type(raw) == "table" then
+        local recordID = ToNumber(raw.recordID)
+        if not recordID and type(raw.entryID) == "table" then
+            recordID = ToNumber(raw.entryID.recordID)
+        end
+        if not recordID then
+            recordID = ToNumber(raw.id)
+        end
+        local entryType = ToNumber(raw.entryType) or 1
+        if recordID and type(api.GetCatalogEntryInfoByRecordID) == "function" then
+            local results = Pcall(api.GetCatalogEntryInfoByRecordID, entryType, recordID)
+            if results and type(results[2]) == "table" then
+                return results[2]
+            end
+        end
+        local variantID = raw.entryVariantID or raw.variantIdentifier
+        if variantID and type(api.GetCatalogEntryVariantInfo) == "function" then
+            local results = Pcall(api.GetCatalogEntryVariantInfo, variantID)
+            if results and type(results[2]) == "table" then
+                local info = results[2]
+                local infoRecord = ToNumber(info.recordID)
+                if infoRecord and type(api.GetCatalogEntryInfoByRecordID) == "function" then
+                    local fuller = Pcall(api.GetCatalogEntryInfoByRecordID,
+                        ToNumber(info.entryType) or entryType, infoRecord)
+                    if fuller and type(fuller[2]) == "table" then
+                        return fuller[2]
+                    end
+                end
+                return info
+            end
+        end
+        if raw.itemID and type(api.GetCatalogEntryInfoByItem) == "function" then
+            local results = Pcall(api.GetCatalogEntryInfoByItem, raw.itemID)
+            if results and type(results[2]) == "table" then
+                return results[2]
+            end
+        end
+        if recordID and raw.name ~= nil then
+            return raw
+        end
+    elseif type(raw) == "number" and type(api.GetCatalogEntryVariantInfo) == "function" then
+        local results = Pcall(api.GetCatalogEntryVariantInfo, raw)
+        if results and type(results[2]) == "table" then
+            local info = results[2]
+            local infoRecord = ToNumber(info.recordID)
+            if infoRecord and type(api.GetCatalogEntryInfoByRecordID) == "function" then
+                local fuller = Pcall(api.GetCatalogEntryInfoByRecordID,
+                    ToNumber(info.entryType) or 1, infoRecord)
+                if fuller and type(fuller[2]) == "table" then
+                    return fuller[2]
+                end
+            end
+            return info
+        end
+    end
+    return nil
+end
+
+local function QueueHousingRebuild()
+    local function run()
+        if not state then
+            return
+        end
+        if state.status == "building" then
+            state.queuedRefreshKinds["housing"] = true
+        elseif Collection and type(Collection.Rebuild) == "function" then
+            Collection:Rebuild("housing")
+        end
+    end
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+        C_Timer.After(0, run)
+    else
+        run()
+    end
+end
+
+local function RunHousingSearch()
+    local api = rawget(_G, "C_HousingCatalog")
+    if not (api and type(api.CreateCatalogSearcher) == "function") then
+        return false
+    end
+    if housingCache.pending then
+        return false
+    end
+    if not housingCache.searcher then
+        local results = Pcall(api.CreateCatalogSearcher)
+        local searcher = results and results[2]
+        if not searcher then
+            return false
+        end
+        housingCache.searcher = searcher
+    end
+    local searcher = housingCache.searcher
+    local function call(name, ...)
+        if type(searcher[name]) ~= "function" then
+            return nil
+        end
+        return Pcall(searcher[name], searcher, ...)
+    end
+    call("SetAutoUpdateOnParamChanges", false)
+    call("SetCollected", true)
+    call("SetUncollected", true)
+    call("SetBaseVariantOnly", true)
+    call("SetSearchText", "")
+    call("SetResultsUpdatedCallback", function(results)
+        if type(results) ~= "table" then
+            results = {}
+        end
+        housingCache.results = results
+        housingCache.pending = false
+        if not housingCache.inBuild then
+            QueueHousingRebuild()
+        end
+    end)
+    housingCache.pending = true
+    housingCache.lastRequest = Now()
+    local runResults = call("RunSearch")
+    if runResults == nil and type(searcher.RunSearch) ~= "function" then
+        housingCache.pending = false
+        return false
+    end
+    if housingCache.pending and type(searcher.GetCatalogSearchResults) == "function" then
+        local polled = Pcall(searcher.GetCatalogSearchResults, searcher)
+        if polled and type(polled[2]) == "table" and #polled[2] > 0 then
+            housingCache.results = polled[2]
+            housingCache.pending = false
+        end
+    end
+    return true
+end
+
+local function BuildHeirlooms()
+    local list = {}
+    local api = rawget(_G, "C_Heirloom")
+    if not (api and type(api.PlayerHasHeirloom) == "function") then
+        return list
+    end
+    local ids = {}
+    if type(api.GetHeirloomItemIDs) == "function" then
+        local results = Pcall(api.GetHeirloomItemIDs)
+        if results and type(results[2]) == "table" then
+            ids = results[2]
+        end
+    elseif type(api.GetNumHeirlooms) == "function"
+        and type(api.GetHeirloomItemIDFromDisplayedIndex) == "function"
+    then
+        local countResults = Pcall(api.GetNumHeirlooms)
+        local count = ToNumber(countResults and countResults[2]) or 0
+        for index = 1, count do
+            local results = Pcall(api.GetHeirloomItemIDFromDisplayedIndex, index)
+            local itemID = ToNumber(results and results[2])
+            if itemID and itemID > 0 then
+                ids[#ids + 1] = itemID
+            end
+        end
+    end
+    local seen = {}
+    for index = 1, #ids do
+        local itemID = ToNumber(ids[index])
+        if itemID and itemID > 0 and not seen[itemID] then
+            seen[itemID] = true
+            local name, icon, sourceType, upgradeLevel, minLevel, maxLevel, effectiveLevel
+            if type(api.GetHeirloomInfo) == "function" then
+                local results = Pcall(api.GetHeirloomInfo, itemID)
+                if results then
+                    local first = results[2]
+                    if type(first) == "table" then
+                        name = first.name
+                        icon = first.itemTexture or first.icon
+                        sourceType = first.source
+                        upgradeLevel = ToNumber(first.upgradeLevel)
+                        effectiveLevel = ToNumber(first.effectiveLevel)
+                        minLevel = ToNumber(first.minLevel)
+                        maxLevel = ToNumber(first.maxLevel)
+                    else
+                        -- name, itemEquipLoc, isPvP, itemTexture, upgradeLevel,
+                        -- source, searchFiltered, effectiveLevel, minLevel, maxLevel
+                        name = type(first) == "string" and first or nil
+                        icon = results[5]
+                        upgradeLevel = ToNumber(results[6])
+                        sourceType = results[7]
+                        effectiveLevel = ToNumber(results[9])
+                        minLevel = ToNumber(results[10])
+                        maxLevel = ToNumber(results[11])
+                    end
+                end
+            end
+            local collected = false
+            local ok, owned = pcall(api.PlayerHasHeirloom, itemID)
+            if ok then
+                collected = owned == true
+            end
+            local item = GetItemData(itemID)
+            list[#list + 1] = MakeEntry({
+                key = "heirloom:" .. tostring(itemID),
+                kind = "heirloom",
+                id = itemID,
+                itemID = itemID,
+                name = name or item.name,
+                icon = icon or item.icon,
+                quality = item.quality or 7,
+                collected = collected,
+                sourceKey = ResolveSourceKey("heirloom", sourceType),
+                expansionID = item.expansionID,
+                upgradeLevel = upgradeLevel,
+                effectiveLevel = effectiveLevel,
+                minLevel = minLevel,
+                maxLevel = maxLevel,
+            })
+        end
+        if index % 20 == 0 then
+            MaybeYieldSlice()
+            coroutine.yield()
+        end
+    end
+    return list
+end
+
+local function BuildHousing()
+    local list = {}
+    local api = rawget(_G, "C_HousingCatalog")
+    if not api then
+        return list
+    end
+    if housingCache.results == nil then
+        local now = Now()
+        if not housingCache.pending
+            and (now == 0 or now - (housingCache.lastRequest or 0) >= 15)
+        then
+            housingCache.inBuild = true
+            RunHousingSearch()
+            housingCache.inBuild = false
+        end
+        if housingCache.results == nil and housingCache.searcher
+            and type(housingCache.searcher.GetCatalogSearchResults) == "function"
+        then
+            local polled = Pcall(housingCache.searcher.GetCatalogSearchResults, housingCache.searcher)
+            if polled and type(polled[2]) == "table" and #polled[2] > 0 then
+                housingCache.results = polled[2]
+                housingCache.pending = false
+            end
+        end
+        if housingCache.results == nil then
+            return list
+        end
+    end
+    local seen = {}
+    local rawList = housingCache.results
+    for index = 1, #rawList do
+        local info = ResolveHousingInfo(api, rawList[index])
+        if type(info) == "table" then
+            local recordID = ToNumber(info.recordID)
+            if not recordID and type(info.entryID) == "table" then
+                recordID = ToNumber(info.entryID.recordID)
+            end
+            local itemID = ToNumber(info.itemID)
+            recordID = recordID or itemID or index
+            local key = "housing:" .. tostring(recordID)
+            if not seen[key] then
+                seen[key] = true
+                local stored = ToNumber(info.totalNumStored or info.quantity) or 0
+                local placed = ToNumber(info.totalNumPlaced or info.numPlaced) or 0
+                local redeemable = ToNumber(info.remainingRedeemable) or 0
+                local collected = stored > 0 or placed > 0 or redeemable > 0
+                    or info.collected == true
+                local item = itemID and GetItemData(itemID) or {}
+                local sourceText = CleanText(info.sourceText)
+                local sourceKey = sourceText ~= "" and NormalizeSourceToken(sourceText) or "unknown"
+                local iconAtlas = type(info.iconAtlas) == "string" and info.iconAtlas ~= ""
+                    and info.iconAtlas or nil
+                local description = info.isUniqueTrophy
+                    and T("Unique trophy decor.", "独特奖杯装饰。") or nil
+                list[#list + 1] = MakeEntry({
+                    key = key,
+                    kind = "housing",
+                    id = recordID,
+                    itemID = itemID,
+                    name = info.name or item.name,
+                    icon = ReadIcon(info.iconTexture) or ReadIcon(item.icon),
+                    iconAtlas = iconAtlas,
+                    quality = ToNumber(info.quality) or item.quality,
+                    collected = collected,
+                    sourceKey = sourceKey,
+                    sourceText = sourceText ~= "" and sourceText or nil,
+                    expansionID = ToNumber(info.expansionID) or item.expansionID,
+                    stored = stored,
+                    placed = placed,
+                    redeemable = redeemable,
+                    description = description,
+                })
+            end
+        end
+        if index % 20 == 0 then
+            MaybeYieldSlice()
+            coroutine.yield()
+        end
+    end
+    return list
+end
+
 local function BuildEntriesForKind(kind, appearanceState)
     if kind == "mount" then
         return BuildMounts()
@@ -1075,8 +1541,12 @@ local function BuildEntriesForKind(kind, appearanceState)
         return BuildPets()
     elseif kind == "toy" then
         return BuildToys()
+    elseif kind == "heirloom" then
+        return BuildHeirlooms()
     elseif kind == "transmog" then
         return BuildTransmog(appearanceState)
+    elseif kind == "housing" then
+        return BuildHousing()
     end
     return {}
 end
@@ -1159,12 +1629,20 @@ Collection._DecodeIDs = DecodeIDs
 
 -- Service state ----------------------------------------------------------------
 
-local state = {
+local function EmptyByKind()
+    local byKind = {}
+    for _, kind in ipairs(KINDS) do
+        byKind[kind] = {}
+    end
+    return byKind
+end
+
+state = {
     status = "idle",
     progress = 0,
     progressText = "",
     entries = {},
-    byKind = { mount = {}, pet = {}, toy = {}, transmog = {} },
+    byKind = EmptyByKind(),
     byKey = {},
     builtKinds = {},
     options = {
@@ -1292,6 +1770,16 @@ local function ProcessSnapshot(kindList, entriesSource, yieldable)
     local mapID, zoneName = CurrentZone()
     for _, kind in ipairs(kindList) do
         local entries = (entriesSource and entriesSource[kind]) or state.byKind[kind] or {}
+        -- Async housing search may not have delivered results on the first
+        -- build. Do not record an empty baseline for housing, otherwise the
+        -- later searcher rebuild would flag every owned decor as newly
+        -- collected history.
+        local skipSnapshot = kind == "housing" and housingCache.results == nil
+        if skipSnapshot then
+            for index = 1, #entries do
+                entries[index].isNew = false
+            end
+        else
         local knownIDs = {}
         local collectedIDs = {}
         local oldCollected = old and old.collected and old.collected[kind]
@@ -1356,6 +1844,7 @@ local function ProcessSnapshot(kindList, entriesSource, yieldable)
                 end
             end
         end
+        end
         if yieldable then
             coroutine.yield()
         end
@@ -1382,6 +1871,8 @@ local function ProcessSnapshot(kindList, entriesSource, yieldable)
     end
     return newly
 end
+
+local ResolveTargetEntry
 
 local function ComputeSummary()
     local store = GetStore(false)
@@ -1430,7 +1921,7 @@ local function ComputeSummary()
     end
     if store then
         for key in pairs(store.targets or {}) do
-            if state.byKey[key] then
+            if ResolveTargetEntry(key) then
                 summary.targetCount = summary.targetCount + 1
             end
         end
@@ -1659,25 +2150,15 @@ function Collection:Query(filters)
     local sortKey = filters.sort or "expansion"
     if sortKey == "name" then
         table.sort(results, function(a, b)
-            local an, bn = a.nameLower or "", b.nameLower or ""
-            if an ~= bn then return an < bn end
-            if a.kind ~= b.kind then return KIND_RANK[a.kind] < KIND_RANK[b.kind] end
-            return a.id < b.id
+            return (a._sortName or "") < (b._sortName or "")
         end)
     elseif sortKey == "quality" then
         table.sort(results, function(a, b)
-            local aq, bq = tonumber(a.quality) or -1, tonumber(b.quality) or -1
-            if aq ~= bq then return aq > bq end
-            local an, bn = a.nameLower or "", b.nameLower or ""
-            if an ~= bn then return an < bn end
-            return a.id < b.id
+            return (a._sortQuality or "") < (b._sortQuality or "")
         end)
     elseif sortKey == "kind" then
         table.sort(results, function(a, b)
-            if a.kind ~= b.kind then return KIND_RANK[a.kind] < KIND_RANK[b.kind] end
-            local an, bn = a.nameLower or "", b.nameLower or ""
-            if an ~= bn then return an < bn end
-            return a.id < b.id
+            return (a._sortKind or "") < (b._sortKind or "")
         end)
     elseif sortKey == "recent" then
         table.sort(results, function(a, b)
@@ -1689,12 +2170,7 @@ function Collection:Query(filters)
         end)
     else
         table.sort(results, function(a, b)
-            local ae, be = a.expansionID or 9999, b.expansionID or 9999
-            if ae ~= be then return ae < be end
-            if a.kind ~= b.kind then return KIND_RANK[a.kind] < KIND_RANK[b.kind] end
-            local an, bn = a.nameLower or "", b.nameLower or ""
-            if an ~= bn then return an < bn end
-            return a.id < b.id
+            return (a._sortExpansion or "") < (b._sortExpansion or "")
         end)
     end
     if diagnostics and started then
@@ -1722,14 +2198,32 @@ end
 
 -- Targets / recent -------------------------------------------------------------
 
+ResolveTargetEntry = function(key)
+    local entry = state.byKey[key]
+    if entry then
+        return entry
+    end
+    local extras = ns.CollectionExtras
+    if extras and type(extras.GetEntryByKey) == "function" then
+        local ok, value = pcall(extras.GetEntryByKey, key)
+        if ok and value then
+            return value
+        end
+    end
+    return nil
+end
+
 function Collection:IsTarget(key)
     local store = GetStore(false)
     return store ~= nil and store.targets ~= nil and store.targets[key] ~= nil
 end
 
 function Collection:SetTarget(key, enabled)
-    local entry = state.byKey[key]
-    if not entry then
+    if type(key) ~= "string" or key == "" then
+        return false
+    end
+    local entry = ResolveTargetEntry(key)
+    if not entry and not key:match("^[%w_]+:%d+$") then
         return false
     end
     local store = GetStore(true)
@@ -1743,8 +2237,24 @@ function Collection:SetTarget(key, enabled)
         store.targets[key] = nil
     end
     ComputeSummary()
-    Notify("targets", entry)
+    Notify("targets", entry or { key = key })
     return true
+end
+
+function Collection:SetWishlist(key, enabled)
+    return self:SetTarget(key, enabled)
+end
+
+function Collection:IsWishlisted(key)
+    return self:IsTarget(key)
+end
+
+function Collection:ToggleWishlist(key)
+    local enabled = not self:IsTarget(key)
+    if self:SetTarget(key, enabled) then
+        return enabled
+    end
+    return nil
 end
 
 function Collection:GetTargets()
@@ -1754,7 +2264,7 @@ function Collection:GetTargets()
         return out
     end
     for key, at in pairs(store.targets) do
-        local entry = state.byKey[key]
+        local entry = ResolveTargetEntry(key)
         if entry then
             out[#out + 1] = { entry = entry, at = tonumber(at) or 0 }
         end
@@ -1782,30 +2292,15 @@ function Collection:GetRecent()
         local item = store.recent[index]
         if type(item) == "table" and item.key then
             local entry = state.byKey[item.key]
-            if not entry then
-                local kind, id = tostring(item.key):match("^(%a+):(%d+)$")
-                entry = {
+            if entry then
+                out[#out + 1] = {
                     key = item.key,
-                    kind = kind or "toy",
-                    id = tonumber(id) or 0,
-                    name = tostring(item.key),
-                    icon = FALLBACK_ICON,
-                    collected = true,
-                    sourceKey = "unknown",
-                    sourceText = "",
-                    metaSource = "",
-                    expansionKey = "unknown",
-                    isNew = false,
-                    nameLower = string.lower(tostring(item.key)),
+                    at = tonumber(item.at) or 0,
+                    mapID = item.mapID,
+                    zone = item.zone,
+                    entry = entry,
                 }
             end
-            out[#out + 1] = {
-                key = item.key,
-                at = tonumber(item.at) or 0,
-                mapID = item.mapID,
-                zone = item.zone,
-                entry = entry,
-            }
         end
     end
     return out
@@ -1860,7 +2355,7 @@ local function FinishBuild(generation, fullBuild)
     built = built or {}
     if fullBuild then
         state.builtKinds = {}
-        state.byKind = { mount = {}, pet = {}, toy = {}, transmog = {} }
+        state.byKind = EmptyByKind()
     end
     for _, kind in ipairs(kinds) do
         state.byKind[kind] = built[kind] or {}
@@ -1885,12 +2380,13 @@ local function FinishBuild(generation, fullBuild)
             frames = buildStats.frames,
             maxSliceMs = buildStats.maxSliceMs,
             snapshotMs = snapshotMs,
-            entries = {
-                mount = #(state.byKind.mount or {}),
-                pet = #(state.byKind.pet or {}),
-                toy = #(state.byKind.toy or {}),
-                transmog = #(state.byKind.transmog or {}),
-            },
+            entries = (function()
+                local counts = {}
+                for _, kind in ipairs(KINDS) do
+                    counts[kind] = #(state.byKind[kind] or {})
+                end
+                return counts
+            end)(),
         })
     end
     if buildError then
@@ -2026,7 +2522,7 @@ function Collection:Rebuild(kind)
             end
             if profile then
                 local nowProfile = debugprofilestop()
-                if nowProfile - profile >= 4 then
+                if nowProfile - profile >= 3 then
                     break
                 end
             elseif resumes >= 64 then
@@ -2133,6 +2629,12 @@ function Collection:ScheduleRefresh(kind, delay)
     if not state.options.history then
         return
     end
+    if state.status == "idle" then
+        -- No catalog yet this session; login/pet-journal events must not start
+        -- a background full scan. EnsureBuilt (UI open or delayed timer) will
+        -- create the baseline once.
+        return
+    end
     if state.status == "building" then
         if kind and KIND_RANK[kind] then
             state.queuedRefreshKinds[kind] = true
@@ -2174,7 +2676,7 @@ function Collection:ResetForTest()
     state.progress = 0
     state.progressText = ""
     state.entries = {}
-    state.byKind = { mount = {}, pet = {}, toy = {}, transmog = {} }
+    state.byKind = EmptyByKind()
     state.byKey = {}
     state.builtKinds = {}
     state.summary = nil
@@ -2184,6 +2686,12 @@ function Collection:ResetForTest()
     state.buildGeneration = state.buildGeneration + 1
     state.queuedRefreshKinds = {}
     state.queuedRefreshAll = false
+    housingCache.searcher = nil
+    housingCache.results = nil
+    housingCache.pending = false
+    housingCache.lastRequest = 0
+    housingCache.inBuild = false
+    sliceStartedAt = nil
 end
 
 -- Register service -------------------------------------------------------------
@@ -2203,8 +2711,19 @@ local API = {
     GetRecent = function() return Collection:GetRecent() end,
     ClearRecent = function() return Collection:ClearRecent() end,
     GetTargets = function() return Collection:GetTargets() end,
+    GetWishlist = function() return Collection:GetTargets() end,
     SetTarget = function(key, enabled) return Collection:SetTarget(key, enabled) end,
+    SetWishlist = function(key, enabled) return Collection:SetWishlist(key, enabled) end,
+    ToggleWishlist = function(key) return Collection:ToggleWishlist(key) end,
     IsTarget = function(key) return Collection:IsTarget(key) end,
+    IsWishlisted = function(key) return Collection:IsWishlisted(key) end,
+    GetKinds = function()
+        local kinds = {}
+        for index, kind in ipairs(KINDS) do
+            kinds[index] = kind
+        end
+        return kinds
+    end,
     GetAvailableExpansions = function() return Collection:GetAvailableExpansions() end,
     GetAvailableSources = function() return Collection:GetAvailableSources() end,
     GetKindLabel = function(kind) return Collection:GetKindLabel(kind) end,

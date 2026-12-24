@@ -1,10 +1,10 @@
 ## Interface: 120107
 ## Title: WarbandMate · Macros
 ## Title-zhCN: WarbandMate · 宏
-## Notes: Browse account and character macros and keep your own reusable macro library.
-## Notes-zhCN: 查看账号与角色宏，并维护自己的可复用宏库。
+## Notes: Edit account-wide general macros, browse common macro templates with icons, and import them as macros.
+## Notes-zhCN: 编辑账号共享通用宏，浏览带图标的常用宏模板并导入为宏。
 ## Author: Jason
-## Version: 2.0.0
+## Version: 2.1.0
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: WarbandMate_MacrosDB
 ## Dependencies: WarbandMate

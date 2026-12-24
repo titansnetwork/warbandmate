@@ -1065,10 +1065,13 @@ local function CallNamespaceNumber(namespace, methodName, ...)
     return SafeNumber(value)
 end
 
-local DEFAULT_CONTEXT_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_marker.tga"
-
 local function DefaultContextIconSpec()
-    return { kind = "texture", path = DEFAULT_CONTEXT_TEXTURE, recolor = false }
+    local path = UI and type(UI.GetStyleTexture) == "function"
+        and UI:GetStyleTexture("marker.waypointMarker") or nil
+    if path then
+        return { kind = "texture", path = path, recolor = false }
+    end
+    return nil
 end
 
 local function GetQuestContextIconAtlas(questID)
@@ -1525,10 +1528,48 @@ function Views.DeactivateNativePin(ctx)
     ClearNativePin()
 end
 
+local function TrackMapWaypoint(mapID, x, y, title, note)
+    mapID = SafeNumber(mapID)
+    if not mapID or mapID <= 0 then
+        return false, "nomap"
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        return false, "combat"
+    end
+    x, y = Clamp01(x), Clamp01(y)
+    local ctx = worldMarker.ctx
+    if not ctx or type(ctx.Print) ~= "function" or type(ctx.module) ~= "table" then
+        local ok, reason = SetNativePin({ mapID = mapID, x = x, y = y, title = title })
+        return ok, reason
+    end
+    local waypoint = AddWaypointRecord(ctx, title, mapID, x, y, note or "", nil, true)
+    if not waypoint then
+        return false, "nomap"
+    end
+    TrackWaypoint(ctx, waypoint, false)
+    RequestRefresh()
+    return true, waypoint
+end
+
+local function ClearTrackedWaypoint(clearTracking)
+    local ctx = worldMarker.ctx
+    if clearTracking and ctx and ctx.module then
+        local data = EnsureData(ctx.module)
+        if data then
+            data.trackedId = nil
+        end
+    end
+    ClearNativePin()
+    RefreshWorldMarker(ctx)
+    RequestRefresh()
+    return true
+end
+
 Views.Waypoint = {
     EnsureData = EnsureData,
     SetNativePin = SetNativePin,
     ClearNativePin = ClearNativePin,
+    Clear = ClearTrackedWaypoint,
     ApplyTrackedPin = ApplyTrackedPin,
     IsNativePinShown = IsNativePinShown,
     RefreshWorldMarker = RefreshWorldMarker,
@@ -1536,6 +1577,7 @@ Views.Waypoint = {
     GetPlayerPosition = GetPlayerPosition,
     ExportWaypoints = ExportWaypoints,
     AddWaypoint = AddWaypointRecord,
+    Track = TrackMapWaypoint,
 }
 ns.Waypoint = Views.Waypoint
 
@@ -2135,133 +2177,6 @@ function Views.CreateList(page, ctx)
 end
 
 function Views.RefreshList(page, ctx)
-    if page and page.__wmRefresh then
-        page.__wmRefresh()
-    end
-end
-
--- Navigation view -----------------------------------------------------------
-
-function Views.CreateNav(page, ctx)
-    local panel = { ctx = ctx, values = {} }
-
-    UI:CreateHeading(page, {
-        title = L.WM_WP_SECTION_NAV,
-        x = 0,
-        y = -6,
-        width = 360,
-    })
-
-    local clearButton = UI:CreateButton(page, {
-        text = L.WM_WP_BTN_CLEAR,
-        width = 120,
-        height = 22,
-        variant = "default",
-        point = "TOPRIGHT",
-        relativeTo = page,
-        relativePoint = "TOPRIGHT",
-        x = -24,
-        y = -2,
-        onClick = function()
-            ClearTracking(ctx)
-            if page.__wmRefresh then
-                page.__wmRefresh()
-            end
-        end,
-    })
-    panel.clearButton = clearButton
-
-    local stats = UI:CreatePanel(page, {
-        variant = "panel",
-        width = 880,
-        height = 176,
-        x = 0,
-        y = -34,
-    })
-    panel.stats = stats
-
-    local rows = {
-        { key = "title", label = L.WM_WP_TITLE_FIELD },
-        { key = "map", label = L.WM_WP_MAP_FIELD },
-        { key = "coords", label = L.WM_WP_COORDS_FIELD },
-        { key = "note", label = L.WM_WP_NOTE_FIELD },
-        { key = "created", label = L.WM_WP_CREATED_FIELD },
-        { key = "status", label = L.WM_WP_STATUS_FIELD },
-    }
-    local y = -14
-    for _, row in ipairs(rows) do
-        UI:CreateLabel(stats, {
-            kind = "label",
-            text = row.label,
-            x = 14,
-            y = y,
-            width = 180,
-        })
-        panel.values[row.key] = UI:CreateLabel(stats, {
-            kind = "value",
-            text = L.WM_WP_NONE,
-            x = 204,
-            y = y,
-            width = 662,
-        })
-        y = y - 26
-    end
-
-    panel.empty = UI:CreateEmptyState(page, {
-        text = L.WM_WP_NAV_EMPTY,
-        x = 6,
-        y = -82,
-        width = 560,
-    })
-
-    UI:CreateLabel(page, {
-        kind = "muted",
-        text = L.WM_WP_NAV_HINT,
-        x = 0,
-        y = -220,
-        width = 880,
-        wrap = true,
-    })
-
-    function panel:Refresh()
-        local module = ctx.module
-        local data = EnsureData(module)
-        local waypoint
-        if data and data.trackedId ~= nil then
-            waypoint = FindWaypoint(data, data.trackedId)
-            if not waypoint then
-                data.trackedId = nil
-            end
-        end
-        if not waypoint then
-            panel.stats:Hide()
-            panel.empty:Show()
-            panel.clearButton:SetEnabled(false)
-            return
-        end
-        panel.stats:Show()
-        panel.empty:Hide()
-        panel.clearButton:SetEnabled(true)
-
-        panel.values.title:SetText(waypoint.title or L.WM_WP_NONE)
-        panel.values.map:SetText(GetMapName(waypoint.mapID))
-        panel.values.coords:SetText(string.format(L.WM_WP_COORDS_FMT,
-            tonumber(waypoint.x) or 0.5, tonumber(waypoint.y) or 0.5))
-        local note = type(waypoint.note) == "string" and waypoint.note or ""
-        panel.values.note:SetText(note ~= "" and note or L.WM_WP_NONE)
-        panel.values.created:SetText(FormatTimestamp(waypoint.createdAt))
-        panel.values.status:SetText(NativePinEnabled(module)
-            and (IsNativePinShown(waypoint) and L.WM_WP_STATUS_PINNED or L.WM_WP_STATUS_TRACKED)
-            or L.WM_WP_STATUS_TRACKED)
-    end
-
-    page.__wmRefresh = function()
-        panel:Refresh()
-    end
-    panel:Refresh()
-end
-
-function Views.RefreshNav(page, ctx)
     if page and page.__wmRefresh then
         page.__wmRefresh()
     end

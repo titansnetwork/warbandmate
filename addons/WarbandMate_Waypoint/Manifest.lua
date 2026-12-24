@@ -15,9 +15,9 @@ local manifest = {
     addon = addonName,
     title = L.WM_WP_TITLE,
     description = L.WM_WP_DESC,
-    category = "gameplay",
-    group = "navigation",
-    order = 50,
+    category = "adventure",
+    group = "travel",
+    order = 80,
     keywords = { "路径点", "waypoint", "waypoints", "navigation", "map pin", "导航" },
     savedVariable = "WarbandMate_WaypointDB",
     hasSettings = true,
@@ -29,21 +29,25 @@ local manifest = {
             create = Views.CreateList,
             refresh = Views.RefreshList,
         },
-        {
-            id = "waypoint.nav",
-            title = L.WM_WP_VIEW_NAV,
-            keywords = { "当前导航", "navigation", "track" },
-            create = Views.CreateNav,
-            refresh = Views.RefreshNav,
-        },
     },
     commands = {
         {
-            id = "way",
-            usage = "/wm way x y [name] | /wm way clear | /wm way export | /wm way import <data>",
+            id = "waypoint",
+            aliases = { "way" },
+            usage = "/wm waypoint [x y [name] | map:<id> x y [name] | clear | export | import <data>]",
             help = L.WM_WP_CMD_HELP,
             run = function(rest)
-                Views.HandleWayCommand(rest)
+                local text = tostring(rest or ""):gsub("^%s+", ""):gsub("%s+$", "")
+                if text == "" then
+                    local ui = WarbandMateAPI and type(WarbandMateAPI.GetUI) == "function"
+                        and WarbandMateAPI:GetUI() or nil
+                    if ui and type(ui.OpenTab) == "function" then
+                        pcall(ui.OpenTab, ui, "waypoint")
+                        return true
+                    end
+                    return false
+                end
+                return Views.HandleWayCommand(rest)
             end,
         },
     },
@@ -82,6 +86,9 @@ local manifest = {
                 },
                 {
                     key = "pinpointDistance",
+                    parent = "waypoint.nativePin",
+                    dependsOn = "showPinpoint",
+                    hidden = true,
                     type = "slider",
                     default = 325,
                     min = 50,
@@ -96,6 +103,9 @@ local manifest = {
                 },
                 {
                     key = "hideDistance",
+                    parent = "waypoint.nativePin",
+                    dependsOn = "showInfo",
+                    hidden = true,
                     type = "slider",
                     default = 25,
                     min = 1,
@@ -128,6 +138,7 @@ local manifest = {
                 },
                 {
                     key = "markerScale",
+                    hidden = true,
                     type = "slider",
                     default = 1.0,
                     min = 0.5,
@@ -171,4 +182,30 @@ local manifest = {
 local ok, err = WarbandMateAPI:DefineModule(manifest)
 if not ok and WarbandMateAPI and WarbandMateAPI.Print then
     WarbandMateAPI:Print("WarbandMate_Waypoint: " .. tostring(err))
+end
+
+if WarbandMateAPI and type(WarbandMateAPI.RegisterService) == "function" then
+    pcall(WarbandMateAPI.RegisterService, WarbandMateAPI, "waypoint", 1, {
+        SetWaypoint = function(_, mapID, x, y, title, note)
+            local api = Views and Views.Waypoint
+            if api and type(api.Track) == "function" then
+                return api.Track(mapID, x, y, title, note)
+            end
+            return false, "unsupported"
+        end,
+        IsNativePinShown = function(_, waypoint)
+            local api = Views and Views.Waypoint
+            if api and type(api.IsNativePinShown) == "function" then
+                return api.IsNativePinShown(waypoint) == true
+            end
+            return false
+        end,
+        ClearWaypoint = function(_, clearTracking)
+            local api = Views and Views.Waypoint
+            if api and type(api.Clear) == "function" then
+                return api.Clear(clearTracking == true)
+            end
+            return false
+        end,
+    })
 end

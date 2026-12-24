@@ -1,0 +1,32 @@
+## Interface: 120107
+## Title: WarbandMate · Dungeons & Raids
+## Title-zhCN: WarbandMate · 地下城与团队副本
+## Notes: Browse dungeons and raids by expansion, check lockouts and difficulty loot, review route details, list delves with weekly/companion progress and navigate to entrances or bosses.
+## Notes-zhCN: 按资料片浏览地下城与团队副本，查看锁定 CD、各难度战利品与路线攻略，浏览地下堡列表、周常与同伴进度，并快速标记导航到入口或首领。
+## Author: Jason
+## Version: 2.1.0
+## LoadSavedVariablesFirst: 1
+## SavedVariables: WarbandMate_DungeonDB
+## Dependencies: WarbandMate
+## Category: Dungeons & Raids
+## Category-zhCN: 地下城与团队副本
+
+Localization.lua
+Data.lua
+DataZh.lua
+LootData.lua
+ProgressData.lua
+Catalog.lua
+Navigation.lua
+TrackerData.lua
+Tracker.lua
+Toolbar.lua
+Preview.lua
+BossAvatar.lua
+Views.lua
+NavigationView.lua
+LootView.lua
+ProgressView.lua
+Delves.lua
+DelvesView.lua
+Manifest.lua

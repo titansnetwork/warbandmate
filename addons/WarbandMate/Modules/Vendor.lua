@@ -33,17 +33,14 @@ local function IsFeatureActive(featureId)
 end
 
 local function FormatMoney(copper)
-    copper = math.floor(tonumber(copper) or 0)
-    if type(GetMoneyString) == "function" then
-        local ok, text = pcall(GetMoneyString, copper)
+    local UI = ns.UI
+    if UI and type(UI.FormatMoney) == "function" then
+        local ok, text = pcall(UI.FormatMoney, UI, copper)
         if ok and type(text) == "string" and text ~= "" then
             return text
         end
     end
-    local gold = math.floor(copper / 10000)
-    local silver = math.floor((copper % 10000) / 100)
-    local rest = copper % 100
-    return string.format("%dG %dS %dC", gold, silver, rest)
+    return tostring(math.floor(tonumber(copper) or 0))
 end
 
 local function Print(message)
@@ -65,48 +62,15 @@ end
 
 local function GetItemDisplay(itemID)
     itemID = tonumber(itemID)
-    local name
-    local quality
-    local icon
-    local sellPrice
-    if itemID then
-        if C_Item and type(C_Item.GetItemNameByID) == "function" then
-            local ok, value = pcall(C_Item.GetItemNameByID, itemID)
-            if ok and type(value) == "string" and value ~= "" then
-                name = value
-            end
-        end
-        if C_Item and type(C_Item.GetItemInfo) == "function" then
-            local ok, itemName, _, itemQuality, _, _, _, _, _, _, itemIcon, itemSell = pcall(C_Item.GetItemInfo, itemID)
-            if ok then
-                if type(itemName) == "string" and itemName ~= "" then
-                    name = name or itemName
-                end
-                if type(itemQuality) == "number" then
-                    quality = itemQuality
-                end
-                if itemIcon then
-                    icon = itemIcon
-                end
-                if type(itemSell) == "number" then
-                    sellPrice = itemSell
-                end
-            end
-        end
-        if (not name or not quality) and type(GetItemInfo) == "function" then
-            local ok, itemName, _, itemQuality = pcall(GetItemInfo, itemID)
-            if ok then
-                if type(itemName) == "string" and itemName ~= "" then
-                    name = name or itemName
-                end
-                if type(itemQuality) == "number" then
-                    quality = quality or itemQuality
-                end
-            end
-        end
+    local Data = ns.UI and ns.UI.Data
+    if itemID and Data and type(Data.ItemProfile) == "function" then
+        local profile = Data.ItemProfile(itemID, { detailedLevel = false })
+        local name = profile.name
+        local quality = profile.resolved and profile.quality or nil
+        return name, tonumber(quality) or 1, profile.icon, tonumber(profile.sellPrice) or 0
     end
-    name = name or string.format(ns.T("Item #%d", "物品 #%d"), itemID or 0)
-    return name, tonumber(quality) or 1, icon, tonumber(sellPrice) or 0
+    local name = string.format(ns.T("Item #%d", "物品 #%d"), itemID or 0)
+    return name, 1, nil, 0
 end
 
 local function GetItemCountSafe(itemID)
@@ -122,11 +86,13 @@ local function GetItemCountSafe(itemID)
 end
 
 local function GetMaxStack(itemID)
-    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    if type(getInfo) == "function" then
-        local ok, _, _, _, _, _, _, _, maxStack = pcall(getInfo, itemID)
-        if ok and type(maxStack) == "number" and maxStack > 0 then
-            return math.floor(maxStack)
+    local Data = ns.UI and ns.UI.Data
+    if Data and type(Data.ItemProfile) == "function" then
+        local ok, profile = pcall(Data.ItemProfile, itemID, { detailedLevel = false })
+        if ok and type(profile) == "table" and tonumber(profile.maxStack)
+            and tonumber(profile.maxStack) > 0
+        then
+            return math.floor(tonumber(profile.maxStack))
         end
     end
     return 20
@@ -426,7 +392,7 @@ end
 local function CreateRestockView(panel, ctx)
     local UI = ns.UI
     local summaryPanel = UI:CreatePanel(panel, {
-        width = 468,
+        width = 392,
         height = 44,
         x = 0,
         y = 0,
@@ -437,7 +403,7 @@ local function CreateRestockView(panel, ctx)
         text = "",
         x = 12,
         y = -13,
-        width = 444,
+        width = 368,
         align = "left",
     })
 
@@ -480,7 +446,7 @@ local function CreateRestockView(panel, ctx)
         point = "TOPRIGHT",
         relativePoint = "TOPRIGHT",
         x = -24,
-        y = -2,
+        y = -11,
         onClick = AddRestockFromCursor,
     })
     if addButton.SetScript then
@@ -633,6 +599,7 @@ local function CreateRestockView(panel, ctx)
     listView.scroll:SetPoint("BOTTOMRIGHT", -24, 0)
     panel.restockList = listView
     panel.restockSummary = summary
+    panel.restockSummaryPanel = summaryPanel
     panel.refresh = RefreshView
     refreshRestockView = RefreshView
     RefreshView()
@@ -727,7 +694,7 @@ local VendorService = {
         return RestockAtMerchant(force)
     end,
     GetRestockList = function()
-        return GetRestock()
+        return ns.CopyTable(GetRestock())
     end,
     AddRestockItem = function(itemID, target)
         return AddRestockItem(itemID, target)
@@ -754,11 +721,10 @@ end
 ns.API:DefineModule({
     id = "vendor",
     api = 1,
-    title = ns.T("Vendor", "商人"),
+    title = ns.T("Vendor Restock", "商人补货"),
     description = ns.T("Restock list, automatic restocking and container/durability alerts.",
         "补货清单、自动补货以及背包与耐久提醒。"),
-    category = "gameplay",
-    group = "lootvendor",
+    category = "items",
     order = 20,
     keywords = { "vendor", "merchant", "restock", "alerts", "商人", "补货", "提醒" },
     owns = {},
@@ -801,7 +767,7 @@ ns.API:DefineModule({
             name = ns.T("Inventory Alerts", "背包与耐久提醒"),
             description = ns.T("Warn once in chat when equipped durability or free bag slots drop below the threshold.",
                 "装备耐久或背包空格低于阈值时在聊天框提醒一次。"),
-            default = true,
+            default = false,
             keywords = { "vendor", "alerts", "durability", "bags", "warning", "提醒", "耐久", "背包" },
             options = {
                 {

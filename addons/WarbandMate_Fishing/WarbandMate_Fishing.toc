@@ -2,9 +2,9 @@
 ## Title: WarbandMate · Fishing
 ## Title-zhCN: WarbandMate · 钓鱼
 ## Notes: Fishing skill overview, session tracking and history.
-## Notes-zhCN: 钓鱼技能概览、会话统计与历史记录。
+## Notes-zhCN: 钓鱼技能总览、会话统计与历史记录。
 ## Author: Jason
-## Version: 2.0.0
+## Version: 2.1.0
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: WarbandMate_FishingDB
 ## Dependencies: WarbandMate

@@ -433,6 +433,7 @@ local function ReadAddonMemoryKB()
         "WarbandMate", "WarbandMate_Inventory", "WarbandMate_Fishing",
         "WarbandMate_Cooking", "WarbandMate_Archaeology", "WarbandMate_Leveling",
         "WarbandMate_Macros", "WarbandMate_Teleport", "WarbandMate_Waypoint",
+        "WarbandMate_Dungeon",
     }
     for index = 1, #names do
         local ok, value = pcall(GetAddOnMemoryUsage, names[index])

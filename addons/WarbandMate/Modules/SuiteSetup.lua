@@ -216,7 +216,7 @@ function SuiteSetup:EnsureMinimapButton()
         iconSize = 22,
         backgroundSize = 24,
         borderSize = 50,
-        icon = "Interface\\AddOns\\WarbandMate\\media\\icon_minimap.tga",
+        icon = UI:GetStyleTexture("brand.minimap"),
         iconTexCoord = { 0, 1, 0, 1 },
         onClick = function(_, mouseButton)
             if not ns.UI then

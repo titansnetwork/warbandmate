@@ -19,14 +19,42 @@ local QUALITY_FALLBACK_NAMES = {
     [7] = ns.T("Heirloom", "传家宝"),
 }
 
+local function CurrentLootStoreKey()
+    if type(ns.CurrentCharacterKey) == "function" then
+        local ok, key = pcall(ns.CurrentCharacterKey, ns)
+        if ok and type(key) == "string" and key ~= "" then
+            return key
+        end
+    end
+    return "default"
+end
+
 local function GetLootStore()
     local db = ns.db
     if not db then
         return nil
     end
     db.data = db.data or {}
-    db.data.loot = db.data.loot or {}
-    return db.data.loot
+    if type(db.data.lootByCharacter) ~= "table" then
+        db.data.lootByCharacter = {}
+    end
+    local key = CurrentLootStoreKey()
+    local store = db.data.lootByCharacter[key]
+    if type(store) ~= "table" then
+        store = {}
+        -- Migrate legacy account-wide loot history into the first character.
+        if next(db.data.lootByCharacter) == nil and type(db.data.loot) == "table" then
+            if type(db.data.loot.recent) == "table" then
+                store.recent = db.data.loot.recent
+            end
+            db.data.loot = nil
+        end
+        db.data.lootByCharacter[key] = store
+    end
+    if type(store.recent) ~= "table" then
+        store.recent = {}
+    end
+    return store
 end
 
 local function GetQualityLabel(quality)
@@ -502,10 +530,9 @@ WarbandMateAPI:DefineModule({
     id = "loot",
     api = 1,
     title = ns.T("Loot", "拾取"),
-    description = ns.T("Auto loot, loot notifications and recent loot history.", "自动拾取、拾取提示与最近拾取记录。"),
-    category = "gameplay",
-    group = "lootvendor",
-    order = 10,
+    description = ns.T("Auto loot, loot notifications and recent loot history for the current character.", "自动拾取、拾取提示与当前角色的最近拾取记录。"),
+    category = "items",
+    order = 30,
     keywords = { "loot", "pickup", "recent", "拾取", "自动拾取", "最近拾取" },
     owns = {},
     features = {

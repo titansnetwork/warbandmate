@@ -17,6 +17,54 @@ local function SafeCallFunction(func, ...)
     return a, b, c
 end
 
+local function IsSecretValue(value)
+    if type(value) ~= "string" and type(value) ~= "number" and type(value) ~= "boolean" then
+        return false
+    end
+    local fn = rawget(_G, "issecretvalue")
+    if type(fn) == "function" then
+        local ok, secret = pcall(fn, value)
+        if ok and secret == true then
+            return true
+        end
+    end
+    local canaccess = rawget(_G, "canaccessvalue")
+    if type(canaccess) == "function" then
+        local ok, accessible = pcall(canaccess, value)
+        if ok and accessible == false then
+            return true
+        end
+    end
+    return false
+end
+
+local function SafeNumber(value)
+    if IsSecretValue(value) then
+        return nil
+    end
+    if type(value) == "number" and value == value then
+        return value
+    end
+    if type(value) == "string" then
+        return tonumber(value)
+    end
+    return nil
+end
+
+local function SafeText(value)
+    if type(value) ~= "string" then
+        return nil
+    end
+    if IsSecretValue(value) then
+        return nil
+    end
+    local text = value:gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "" then
+        return nil
+    end
+    return text
+end
+
 local function Now()
     local value = SafeCallFunction(time)
     if type(value) == "number" then
@@ -57,14 +105,13 @@ local function FormatIlvl(value)
 end
 
 local function FormatMoneyText(UI, copper)
-    copper = tonumber(copper) or 0
     if UI and type(UI.FormatMoney) == "function" then
         local ok, text = pcall(UI.FormatMoney, UI, copper)
         if ok and text ~= nil then
             return tostring(text)
         end
     end
-    return string.format("%d%s", math.floor(copper), ns.T("c", "铜"))
+    return tostring(math.floor(tonumber(copper) or 0))
 end
 
 local function ShowRegion(region, shown)
@@ -180,6 +227,103 @@ local function GetDB(ctx)
     return {}
 end
 
+local MigrateReputationScope
+
+local function CopyReputationEntry(rep, updatedAt, sourceCharKey)
+    if type(rep) ~= "table" then
+        return nil
+    end
+    local entry = {
+        standing = math.floor(tonumber(rep.standing) or 0),
+        reaction = math.floor(tonumber(rep.reaction) or 0),
+        current = math.floor(tonumber(rep.current) or 0),
+        next = math.floor(tonumber(rep.next) or 0),
+    }
+    if rep.watched then entry.watched = true end
+    if rep.atWar then entry.atWar = true end
+    if rep.bonus then entry.bonus = true end
+    if updatedAt then entry.updatedAt = updatedAt end
+    if sourceCharKey then entry.sourceCharKey = sourceCharKey end
+    return entry
+end
+
+local function ApplyReputationScopeMigration(db)
+    if type(db.reputationFactions) ~= "table" then
+        db.reputationFactions = {}
+    end
+    if type(db.accountReputations) ~= "table" then
+        db.accountReputations = {}
+    end
+    if type(db.reputationScopeVersion) == "number" and db.reputationScopeVersion >= 2 then
+        return false
+    end
+    for rawID, def in pairs(db.reputationFactions) do
+        if type(def) == "table" then
+            local scope = def.scope
+            if scope ~= "account" and scope ~= "character" then
+                scope = def.accountWide == true and "account" or "character"
+            end
+            def.scope = scope
+            def.accountWide = scope == "account" and true or nil
+            db.reputationFactions[rawID] = def
+        end
+    end
+    for charKey, char in pairs(db.characters or {}) do
+        if type(char) == "table" and type(char.reputations) == "table" then
+            local seenAt = tonumber(char.lastSeen) or 0
+            local kept = {}
+            for rawID, rep in pairs(char.reputations) do
+                if type(rep) == "table" then
+                    local factionID = tonumber(rawID) or rawID
+                    local def = db.reputationFactions[factionID] or db.reputationFactions[rawID]
+                    local scope = type(def) == "table" and def.scope or nil
+                    if rep.accountWide == true then
+                        scope = "account"
+                    elseif scope ~= "account" and scope ~= "character" then
+                        scope = "character"
+                    end
+                    if scope == "account" then
+                        local existing = db.accountReputations[factionID]
+                        if not existing or (tonumber(existing.updatedAt) or 0) <= seenAt then
+                            db.accountReputations[factionID] = CopyReputationEntry(rep, seenAt, charKey)
+                        end
+                        if type(def) == "table" then
+                            def.scope = "account"
+                            def.accountWide = true
+                        end
+                    else
+                        kept[factionID] = CopyReputationEntry(rep)
+                    end
+                end
+            end
+            char.reputations = kept
+        end
+    end
+    db.reputationScopeVersion = 2
+    return true
+end
+
+MigrateReputationScope = function(db)
+    if type(db) ~= "table" then
+        return
+    end
+    if type(db.reputationFactions) ~= "table" then
+        db.reputationFactions = {}
+    end
+    if type(db.accountReputations) ~= "table" then
+        db.accountReputations = {}
+    end
+    local needsMigration = not (type(db.reputationScopeVersion) == "number"
+        and db.reputationScopeVersion >= 2)
+    if ns.Migrations and type(ns.Migrations.Run) == "function" then
+        ns.Migrations:Run(db, "reputation.scope.v2", function()
+            return ApplyReputationScopeMigration(db)
+        end, { token = 2, force = needsMigration })
+    else
+        ApplyReputationScopeMigration(db)
+    end
+end
+
 local function EnsureDB(db)
     db = db or ns.db
     if type(db) ~= "table" then
@@ -197,6 +341,16 @@ local function EnsureDB(db)
     if type(db.goldLedger.entries) ~= "table" then
         db.goldLedger.entries = {}
     end
+    if type(db.reputationFactions) ~= "table" then
+        db.reputationFactions = {}
+    end
+    if type(db.accountReputations) ~= "table" then
+        db.accountReputations = {}
+    end
+    if type(db.questTitles) ~= "table" then
+        db.questTitles = {}
+    end
+    MigrateReputationScope(db)
     return db
 end
 
@@ -243,6 +397,145 @@ local function GetPlayerIdentity()
     return { name = name, realm = displayRealm, key = key }
 end
 
+local function GetCurrentSpecID()
+    local namespace = rawget(_G, "C_SpecializationInfo")
+    local getSpec = type(namespace) == "table" and type(namespace.GetSpecialization) == "function"
+        and namespace.GetSpecialization or rawget(_G, "GetSpecialization")
+    local getInfo = type(namespace) == "table" and type(namespace.GetSpecializationInfo) == "function"
+        and namespace.GetSpecializationInfo or rawget(_G, "GetSpecializationInfo")
+    if type(getSpec) ~= "function" or type(getInfo) ~= "function" then
+        return nil
+    end
+    local okIndex, index = pcall(getSpec)
+    index = okIndex and tonumber(index) or nil
+    if not index or index <= 0 then
+        return nil
+    end
+    local okInfo, specID = pcall(getInfo, index)
+    specID = okInfo and tonumber(specID) or nil
+    if specID and specID > 0 then
+        return specID
+    end
+    return nil
+end
+
+local function CollectCurrentReputations(info)
+    local api = rawget(_G, "C_Reputation")
+    if type(api) ~= "table" or type(api.GetNumFactions) ~= "function"
+        or type(api.GetFactionDataByIndex) ~= "function" then
+        return
+    end
+    local count = SafeNumber(SafeCallFunction(api.GetNumFactions))
+    if not count or count <= 0 then
+        return
+    end
+    local characterReps, accountReps, defs = {}, {}, {}
+    for index = 1, math.min(math.floor(count), 400) do
+        local data = SafeCallFunction(api.GetFactionDataByIndex, index)
+        if type(data) == "table" and not data.isHeader and not data.isHeaderWithRep
+            and not data.isChild then
+            local factionID = SafeNumber(data.factionID)
+            local name = SafeText(data.name)
+            if factionID and factionID > 0 and name then
+                local reaction = math.floor(SafeNumber(data.reaction) or 0)
+                local standing = math.floor(SafeNumber(data.currentStanding) or 0)
+                local watched = data.isWatched == true
+                local atWar = data.atWarWith == true
+                local bonus = data.hasBonusRepGain == true
+                local accountWide = data.isAccountWide == true
+                if type(api.IsAccountWideReputation) == "function" then
+                    local ok, flag = pcall(api.IsAccountWideReputation, factionID)
+                    if ok and flag == true then
+                        accountWide = true
+                    end
+                end
+                local scope = accountWide and "account" or "character"
+                defs[factionID] = {
+                    name = name,
+                    scope = scope,
+                    accountWide = accountWide and true or nil,
+                }
+                if watched or standing ~= 0 or atWar or bonus or accountWide then
+                    local entry = {
+                        standing = standing,
+                        reaction = reaction,
+                        current = math.floor(SafeNumber(data.currentReactionThreshold) or 0),
+                        next = math.floor(SafeNumber(data.nextReactionThreshold) or 0),
+                        watched = watched and true or nil,
+                        atWar = atWar and true or nil,
+                        bonus = bonus and true or nil,
+                    }
+                    if accountWide then
+                        accountReps[factionID] = entry
+                    else
+                        characterReps[factionID] = entry
+                    end
+                end
+            end
+        end
+    end
+    info.characterReputations = characterReps
+    info.accountReputations = accountReps
+    info.reputationFactions = defs
+end
+
+local function CollectCurrentQuestLog(info)
+    local api = rawget(_G, "C_QuestLog")
+    if type(api) ~= "table" or type(api.GetInfo) ~= "function"
+        or type(api.GetNumQuestLogEntries) ~= "function" then
+        return
+    end
+    local shown = SafeNumber(SafeCallFunction(api.GetNumQuestLogEntries))
+    if not shown then
+        return
+    end
+    shown = math.min(math.max(0, math.floor(shown)), 200)
+    local quests, titles = {}, {}
+    local readyFn = type(api.ReadyForTurnIn) == "function" and api.ReadyForTurnIn or nil
+    for index = 1, shown do
+        local data = SafeCallFunction(api.GetInfo, index)
+        if type(data) == "table" and not data.isHeader and not data.isHidden then
+            local questID = SafeNumber(data.questID)
+            if questID and questID > 0 then
+                questID = math.floor(questID)
+                local title = SafeText(data.title)
+                if not title and type(api.GetTitleForQuestID) == "function" then
+                    title = SafeText(SafeCallFunction(api.GetTitleForQuestID, questID))
+                end
+                if title then
+                    titles[questID] = title
+                end
+                local entry = {
+                    level = math.floor(SafeNumber(data.level) or 0),
+                    difficulty = math.floor(SafeNumber(data.difficultyLevel) or 0),
+                    group = math.floor(SafeNumber(data.suggestedGroup) or 0),
+                    frequency = math.floor(SafeNumber(data.frequency) or 0),
+                    classification = math.floor(SafeNumber(data.questClassification) or -1),
+                }
+                local campaignID = SafeNumber(data.campaignID)
+                if campaignID and campaignID > 0 then
+                    entry.campaignID = math.floor(campaignID)
+                end
+                if data.isBounty then entry.bounty = true end
+                if data.isTask then entry.task = true end
+                if data.isStory then entry.story = true end
+                if readyFn then
+                    local ok, ready = pcall(readyFn, questID)
+                    if ok and ready == true then
+                        entry.ready = true
+                    end
+                end
+                quests[questID] = entry
+            end
+        end
+    end
+    info.questLog = {
+        updatedAt = Now(),
+        quests = quests,
+    }
+    info.questTitles = titles
+end
+
 local function CollectCurrentCharacter()
     local identity = GetPlayerIdentity()
     if not identity then
@@ -253,6 +546,10 @@ local function CollectCurrentCharacter()
         name = identity.name,
         realm = identity.realm,
     }
+    local specID = GetCurrentSpecID()
+    if specID then
+        info.specID = specID
+    end
     local rawLevel = SafeCallFunction(UnitLevel, "player")
     local level = tonumber(rawLevel)
     if level and level > 0 then
@@ -296,6 +593,58 @@ local function CollectCurrentCharacter()
     if type(zone) == "string" and zone ~= "" then
         info.zone = zone
     end
+    local subZone = SafeCallFunction(GetSubZoneText)
+    if type(subZone) == "string" and subZone ~= "" then
+        info.subZone = subZone
+    end
+    local hearthstone = SafeCallFunction(GetBindLocation)
+    if type(hearthstone) == "string" and hearthstone ~= "" then
+        info.hearthstone = hearthstone
+    end
+    local played = tonumber(SafeCallFunction(GetTimePlayed))
+    if played and played >= 0 then
+        info.played = math.floor(played + 0.5)
+    end
+    local restXP = tonumber(SafeCallFunction(GetXPExhaustion))
+    if restXP and restXP >= 0 then
+        info.restXP = math.floor(restXP + 0.5)
+    end
+    local restState, restStateName, restBonus = SafeCallFunction(GetRestState)
+    restState = tonumber(restState)
+    if restState then
+        info.restState = restState
+    end
+    if type(restStateName) == "string" and restStateName ~= "" then
+        info.restStateName = restStateName
+    end
+    restBonus = tonumber(restBonus)
+    if restBonus then
+        info.restBonus = restBonus
+    end
+    local guildName, guildRank, guildRankIndex = SafeCallFunction(GetGuildInfo, "player")
+    if type(guildName) == "string" and guildName ~= "" then
+        info.guildName = guildName
+    end
+    if type(guildRank) == "string" and guildRank ~= "" then
+        info.guildRank = guildRank
+    end
+    guildRankIndex = tonumber(guildRankIndex)
+    if guildRankIndex then
+        info.guildRankIndex = guildRankIndex
+    end
+    if type(GetInventoryItemID) == "function" then
+        local equipment = {}
+        for slot = 1, 19 do
+            local ok, itemID = pcall(GetInventoryItemID, "player", slot)
+            itemID = ok and tonumber(itemID) or nil
+            if itemID and itemID > 0 then
+                equipment[slot] = itemID
+            end
+        end
+        info.equipment = equipment
+    end
+    CollectCurrentReputations(info)
+    CollectCurrentQuestLog(info)
     return info
 end
 
@@ -314,6 +663,9 @@ local function ApplyCharacterInfo(char, info, now)
     end
     if info.classID then
         char.classID = info.classID
+    end
+    if info.specID then
+        char.specID = info.specID
     end
     if info.faction then
         char.faction = info.faction
@@ -339,7 +691,97 @@ local function ApplyCharacterInfo(char, info, now)
     if info.zone and info.zone ~= "" then
         char.zone = info.zone
     end
+    if info.subZone and info.subZone ~= "" then
+        char.subZone = info.subZone
+    end
+    if info.hearthstone and info.hearthstone ~= "" then
+        char.hearthstone = info.hearthstone
+    end
+    if info.played then
+        char.played = info.played
+    end
+    if info.restXP then
+        char.restXP = info.restXP
+    end
+    if info.restState then
+        char.restState = info.restState
+    end
+    if info.restStateName and info.restStateName ~= "" then
+        char.restStateName = info.restStateName
+    end
+    if info.restBonus then
+        char.restBonus = info.restBonus
+    end
+    if info.guildName and info.guildName ~= "" then
+        char.guildName = info.guildName
+    end
+    if info.guildRank and info.guildRank ~= "" then
+        char.guildRank = info.guildRank
+    end
+    if info.guildRankIndex then
+        char.guildRankIndex = info.guildRankIndex
+    end
+    if type(info.equipment) == "table" then
+        char.equipment = info.equipment
+    end
+    if type(info.characterReputations) == "table" then
+        char.reputations = info.characterReputations
+    elseif type(info.reputations) == "table" then
+        char.reputations = info.reputations
+    end
+    if type(info.questLog) == "table" then
+        char.questLog = info.questLog
+    end
     char.lastSeen = now
+end
+
+local function MergeReputationDefinitions(db, info)
+    if type(info.reputationFactions) ~= "table" then
+        return
+    end
+    if type(db.reputationFactions) ~= "table" then
+        db.reputationFactions = {}
+    end
+    for factionID, def in pairs(info.reputationFactions) do
+        if type(def) == "table" then
+            local scope = def.scope
+            if scope ~= "account" and scope ~= "character" then
+                scope = def.accountWide == true and "account" or "character"
+            end
+            def.scope = scope
+            def.accountWide = scope == "account" and true or nil
+            db.reputationFactions[factionID] = def
+        end
+    end
+end
+
+local function MergeAccountReputations(db, info, charKey, now)
+    if type(info.accountReputations) ~= "table" then
+        return
+    end
+    if type(db.accountReputations) ~= "table" then
+        db.accountReputations = {}
+    end
+    for factionID, rep in pairs(info.accountReputations) do
+        local entry = CopyReputationEntry(rep, now, charKey)
+        if entry then
+            db.accountReputations[factionID] = entry
+        end
+    end
+end
+
+local function MergeQuestTitles(db, info)
+    if type(info.questTitles) ~= "table" then
+        return
+    end
+    if type(db.questTitles) ~= "table" then
+        db.questTitles = {}
+    end
+    for questID, title in pairs(info.questTitles) do
+        if type(title) == "string" and title ~= "" then
+            db.questTitles[questID] = title
+        end
+    end
 end
 
 local function RecordGoldLedger(db, key, char, source, force)
@@ -371,6 +813,8 @@ local function RecordGoldLedger(db, key, char, source, force)
     return true
 end
 
+local lastSnapshotKey, lastSnapshotAt = nil, 0
+
 local function RecordCharacterSnapshot(opts, db)
     opts = type(opts) == "table" and opts or {}
     db = EnsureDB(db)
@@ -387,7 +831,13 @@ local function RecordCharacterSnapshot(opts, db)
         char = {}
         db.characters[info.key] = char
     end
+    MergeReputationDefinitions(db, info)
+    MergeAccountReputations(db, info, info.key, now)
+    MergeQuestTitles(db, info)
     ApplyCharacterInfo(char, info, now)
+    lastSnapshotKey = info.key
+    lastSnapshotAt = now
+    db.revision = (tonumber(db.revision) or 0) + 1
 
     local weekly = db.weekly[info.key]
     if type(weekly) ~= "table" then
@@ -428,7 +878,13 @@ local function RecordGoldSnapshot(opts, db)
         char = {}
         db.characters[info.key] = char
     end
+    MergeReputationDefinitions(db, info)
+    MergeAccountReputations(db, info, info.key, now)
+    MergeQuestTitles(db, info)
     ApplyCharacterInfo(char, info, now)
+    lastSnapshotKey = info.key
+    lastSnapshotAt = now
+    db.revision = (tonumber(db.revision) or 0) + 1
     RecordGoldLedger(db, info.key, char, opts.source or "refresh", opts.force)
     if ns.GameInfo then
         ns.GameInfo:RefreshCharacterSummary("gold_snapshot")
@@ -462,6 +918,40 @@ local function CharacterNotesText(char)
     return notes
 end
 
+local function NormalizeCharacterTags(list)
+    if type(list) ~= "table" then
+        return {}
+    end
+    local result, seen = {}, {}
+    for _, value in ipairs(list) do
+        if type(value) == "string" then
+            local tag = value:match("^%s*(.-)%s*$")
+            if tag ~= "" and #tag <= 32 and not seen[tag] then
+                seen[tag] = true
+                result[#result + 1] = tag
+                if #result >= 12 then
+                    break
+                end
+            end
+        end
+    end
+    table.sort(result)
+    return result
+end
+
+local function CopyCharacterTags(value)
+    if type(value) ~= "table" then
+        return {}
+    end
+    local result = {}
+    for index = 1, #value do
+        if type(value[index]) == "string" then
+            result[#result + 1] = value[index]
+        end
+    end
+    return result
+end
+
 local function BuildCharacterEntries(db)
     local list = {}
     local characters = type(db.characters) == "table" and db.characters or {}
@@ -480,14 +970,30 @@ local function BuildCharacterEntries(db)
                 ilvl = tonumber(char.ilvl) or 0,
                 gold = tonumber(char.gold) or 0,
                 zone = type(char.zone) == "string" and char.zone or "",
+                subZone = type(char.subZone) == "string" and char.subZone or "",
+                hearthstone = type(char.hearthstone) == "string" and char.hearthstone or "",
+                played = tonumber(char.played) or 0,
+                restXP = tonumber(char.restXP),
+                restState = tonumber(char.restState),
+                restStateName = type(char.restStateName) == "string" and char.restStateName or "",
+                restBonus = tonumber(char.restBonus),
+                guildName = type(char.guildName) == "string" and char.guildName or "",
+                guildRank = type(char.guildRank) == "string" and char.guildRank or "",
+                guildRankIndex = tonumber(char.guildRankIndex),
+                equipment = type(char.equipment) == "table" and char.equipment or nil,
+                reputations = type(char.reputations) == "table" and char.reputations or nil,
+                questLog = type(char.questLog) == "table" and char.questLog or nil,
                 lastSeen = tonumber(char.lastSeen) or 0,
                 favorite = IsFavorite(char),
                 notes = CharacterNotesText(char),
+                altGroups = CopyCharacterTags(char.altGroups),
+                bankTypes = CopyCharacterTags(char.bankTypes),
                 raw = char,
                 faction = type(char.faction) == "string" and char.faction or "",
                 raceFile = type(char.raceFile) == "string" and char.raceFile or "",
                 raceName = type(char.raceName) == "string" and char.raceName or "",
                 classToken = type(char.classToken) == "string" and string.upper(char.classToken) or "",
+                specID = tonumber(char.specID) or nil,
                 favorite = IsFavorite(char),
             }
         end
@@ -498,68 +1004,6 @@ local function BuildCharacterEntries(db)
         end
         if a.level ~= b.level then
             return a.level > b.level
-        end
-        return string.lower(a.name) < string.lower(b.name)
-    end)
-    return list
-end
-
-local function MergeWeeklyEntry(key, base, weekly)
-    base = type(base) == "table" and base or {}
-    weekly = type(weekly) == "table" and weekly or {}
-    local name = weekly.name or base.name
-    if type(name) ~= "string" or name == "" then
-        name = tostring(key)
-    end
-    local classText = weekly.class or weekly.className or base.class or base.className or base.classToken
-    if type(classText) ~= "string" then
-        classText = ""
-    end
-    local zone = weekly.zone or base.zone
-    if type(zone) ~= "string" then
-        zone = ""
-    end
-    local realm = weekly.realm or base.realm
-    if type(realm) ~= "string" then
-        realm = ""
-    end
-    return {
-        key = key,
-        name = name,
-        realm = realm,
-        class = classText,
-        classFile = type(base.classFile) == "string" and base.classFile or nil,
-        classToken = (type(base.classToken) == "string" and base.classToken)
-            or (type(weekly.classToken) == "string" and weekly.classToken) or nil,
-        classID = tonumber(weekly.classID or base.classID),
-        level = tonumber(weekly.level or base.level) or 0,
-        ilvl = tonumber(weekly.ilvl or base.ilvl) or 0,
-        gold = tonumber(weekly.gold or base.gold) or 0,
-        zone = zone,
-        updated = tonumber(weekly.updated or weekly.lastSeen or weekly.timestamp or base.lastSeen) or 0,
-    }
-end
-
-local function BuildWeeklyEntries(db)
-    local list = {}
-    local seen = {}
-    local weeklyTable = type(db.weekly) == "table" and db.weekly or {}
-    local characters = type(db.characters) == "table" and db.characters or {}
-    for key, record in pairs(weeklyTable) do
-        if type(record) == "table" then
-            list[#list + 1] = MergeWeeklyEntry(key, characters[key], record)
-            seen[key] = true
-        end
-    end
-    for key, char in pairs(characters) do
-        if not seen[key] and type(char) == "table" and type(char.weekly) == "table" then
-            list[#list + 1] = MergeWeeklyEntry(key, char, char.weekly)
-            seen[key] = true
-        end
-    end
-    table.sort(list, function(a, b)
-        if a.updated ~= b.updated then
-            return a.updated > b.updated
         end
         return string.lower(a.name) < string.lower(b.name)
     end)
@@ -589,19 +1033,6 @@ local function GetLevelCap()
     end
     if type(MAX_PLAYER_LEVEL) == "number" and MAX_PLAYER_LEVEL > 0 then
         return MAX_PLAYER_LEVEL
-    end
-    return nil
-end
-
-local function CurrentWeeklyDisplay(db, entries)
-    local identity = GetPlayerIdentity()
-    local key = identity and identity.key
-    if key then
-        local char = type(db.characters) == "table" and db.characters[key] or nil
-        local weekly = type(db.weekly) == "table" and db.weekly[key] or nil
-        if type(char) == "table" or type(weekly) == "table" then
-            return MergeWeeklyEntry(key, char, weekly)
-        end
     end
     return nil
 end
@@ -637,6 +1068,8 @@ local function CollectOverviewData(characters)
 
     local combos = {}
     local classCounts = {}
+    local raceCounts = {}
+    local specCounts = {}
     local totalGold = 0
     local totalIlvl, ilvlCount = 0, 0
     local maxLevel = 0
@@ -665,6 +1098,10 @@ local function CollectOverviewData(characters)
         if classTokenSet[classToken] then
             classCounts[classToken] = (classCounts[classToken] or 0) + 1
         end
+        local specID = tonumber(char.specID or raw.specID)
+        if specID and specID > 0 then
+            specCounts[specID] = (specCounts[specID] or 0) + 1
+        end
 
         local raceToken = char.raceFile
         if type(raceToken) ~= "string" or raceToken == "" then
@@ -677,6 +1114,9 @@ local function CollectOverviewData(characters)
             end
         end
         local raceEntry = type(raceToken) == "string" and raceByToken[raceToken] or nil
+        if raceEntry then
+            raceCounts[raceEntry.token] = (raceCounts[raceEntry.token] or 0) + 1
+        end
         if raceEntry and classTokenSet[classToken]
             and raceEntry.classes and raceEntry.classes[classToken] then
             local row = combos[raceToken]
@@ -756,259 +1196,219 @@ local function CollectOverviewData(characters)
         alliance = { total = allyTotal, covered = allyCovered },
         horde = { total = hordeTotal, covered = hordeCovered },
         classCounts = classCounts,
+        raceCounts = raceCounts,
+        specCounts = specCounts,
         combos = combos,
     }
 end
 
 -- Overview view ---------------------------------------------------------------
 local function BuildOverviewView()
-    local state = { values = {}, quickRows = {} }
+    local state = { classCards = {}, specCards = {} }
 
     local view = {
         id = "overview",
-        title = ns.T("Overview", "总览"),
+        title = ns.T("Class Distribution", "职业分布"),
         create = function(panel, ctx)
             local UI = ns.UI
             state.panel = panel
             state.ctx = ctx
-            state.values = {}
-            state.quickRows = {}
+            state.classCards = {}
+            state.specCards = {}
 
-            local leftPanel = UI:CreatePanel(panel, {
-                width = 468,
+            local summary = UI:CreateLabel(panel, {
+                kind = "secondary",
+                color = "muted",
+                text = "",
+                point = "TOPRIGHT",
+                relativePoint = "TOPRIGHT",
+                x = 0,
+                y = -4,
+                width = 680,
+                align = "right",
+                wrap = false,
+            })
+            state.summary = summary
+
+            local classPanel = UI:CreatePanel(panel, {
+                width = 948,
                 anchor = {
-                    { "TOPLEFT", panel, "TOPLEFT", 0, 0 },
-                    { "BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 0 },
+                    { "TOPLEFT", panel, "TOPLEFT", 0, -28 },
+                    { "BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0 },
                 },
                 variant = "transparent",
             })
-            UI:CreateLabel(leftPanel, {
-                kind = "sectionTitle",
-                text = ns.T("Account Overview", "账户总览"),
-                x = 0,
-                y = 0,
-                width = 468,
-            })
-            local _, values, statLabels = CreateStatList(leftPanel, UI, {
-                width = 468,
-                x = 0,
-                y = -26,
-                rows = {
-                    { key = "characters", label = ns.T("Characters", "角色数量") },
-                    { key = "maxLevel", label = ns.T("Max Level Characters", "满级角色") },
-                    { key = "avgIlvl", label = ns.T("Average iLvl", "平均物品等级") },
-                    { key = "gold", label = ns.T("Total Gold", "金币总额"), money = true },
-                    { key = "coverage", label = ns.T("Coverage", "组合覆盖率") },
-                    { key = "alliance", label = ns.T("Alliance coverage", "联盟覆盖率") },
-                    { key = "horde", label = ns.T("Horde coverage", "部落覆盖率") },
-                },
-            })
-            state.values = values
-            state.statLabels = statLabels
-
-            UI:CreateLabel(leftPanel, {
-                kind = "sectionTitle",
-                text = ns.T("Class Distribution", "职业分布"),
-                x = 0,
-                y = -226,
-                width = 468,
-            })
-            local classPanel = UI:CreatePanel(leftPanel, {
-                width = 468,
-                height = 36,
-                x = 0,
-                y = -252,
-                variant = "inset",
-            })
             state.classPanel = classPanel
-            state.classSummary = UI:CreateLabel(classPanel, {
-                kind = "body",
-                text = "",
-                x = 10,
-                y = -10,
-                width = 448,
-                wrap = true,
-            })
 
-            local quickDefinitions = {
-                {
-                    title = ns.T("Panels", "面板"),
-                    items = {
-                        { moduleId = "statspanel", featureId = "statspanel.show",
-                            description = ns.T("Compact movable character stats panel.", "紧凑可移动的角色属性面板。") },
-                        { moduleId = "gearlv", featureId = "gearlv.panel",
-                            description = ns.T("Follows the character panel with each slot's gear, enchant and sockets.", "跟随角色面板显示各部位装备、附魔与插槽状态。") },
-                        { moduleId = "leveling", featureId = "leveling.hud",
-                            description = ns.T("Movable experience progress bar.", "可移动的升级经验进度条。") },
-                        { moduleId = "fishing", featureId = "fishing.hud",
-                            description = ns.T("Movable fishing session statistics panel.", "可移动的钓鱼会话统计面板。") },
-                    },
-                },
-                {
-                    title = ns.T("Components", "组件"),
-                    items = {
-                        { moduleId = "gearlv", featureId = "gearlv.slotOverlay",
-                            description = ns.T("Item level labels on character gear slots.", "在角色装备栏显示物品等级。") },
-                        { moduleId = "resourcebars", featureId = "resourcebars.percent",
-                            description = ns.T("Energy, experience and reputation percentages.", "在单位框架显示能量、经验与声望百分比。") },
-                        { moduleId = "loot", featureId = "loot.toast",
-                            description = ns.T("Toast when quality loot is picked up.", "拾取达标品质物品时在聊天框提示。") },
-                    },
-                },
-            }
-            UI:CreateLabel(panel, {
-                kind = "sectionTitle",
-                text = ns.T("Quick Actions", "快捷功能"),
-                x = 492,
-                y = 0,
-                width = 456,
-            })
-            local quickPanel = UI:CreatePanel(panel, {
-                width = 456,
-                height = 40,
-                x = 492,
-                y = -26,
-                variant = "inset",
-            })
-            state.quickPanel = quickPanel
-            local quickY = -10
-            local lifecycle = ns.Lifecycle
-            for _, group in ipairs(quickDefinitions) do
-                local entries = {}
-                for _, item in ipairs(group.items) do
-                    local module = ns.Registry and ns.Registry:GetModule(item.moduleId)
-                    if not module and API and type(API.GetModule) == "function" then
-                        module = API:GetModule(item.moduleId)
-                    end
-                    local feature = module and module.featuresByID and module.featuresByID[item.featureId]
-                    if not feature and module then
-                        for _, candidate in ipairs(module.features or {}) do
-                            if candidate.id == item.featureId then
-                                feature = candidate
-                                break
-                            end
-                        end
-                    end
-                    if module and feature then
-                        entries[#entries + 1] = { item = item, module = module, feature = feature }
-                    end
-                end
-                if #entries > 0 then
-                    UI:CreateLabel(quickPanel, {
-                        kind = "columnHeader",
-                        text = group.title,
-                        x = 12,
-                        y = quickY,
-                        width = 432,
-                    })
-                    quickY = quickY - 20
-                    for _, entry in ipairs(entries) do
-                        local row = UI:CreatePanel(quickPanel, {
-                            width = 432,
-                            height = 42,
-                            x = 12,
-                            y = quickY,
-                            variant = "transparent",
-                        })
-                        local checkbox
-                        checkbox = UI:CreateCheckbox(row, {
-                            size = 20,
-                            x = 0,
-                            y = -11,
-                            checked = false,
-                            tooltip = entry.feature.description,
-                            onChange = function(checked)
-                                local ok = false
-                                if lifecycle and type(lifecycle.SetFeatureEnabled) == "function" then
-                                    ok = lifecycle:SetFeatureEnabled(entry.module.id, entry.item.featureId, checked)
-                                end
-                                if not ok then
-                                    checkbox:SetChecked(not checked)
-                                    return
-                                end
-                                checkbox:SetChecked(checked)
-                            end,
-                        })
-                        entry.checkbox = checkbox
-                        UI:CreateLabel(row, {
-                            kind = "bodyStrong",
-                            text = entry.feature.name or entry.item.featureId,
-                            x = 30,
-                            y = -4,
-                            width = 396,
-                            wrap = false,
-                        })
-                        UI:CreateLabel(row, {
-                            kind = "secondary",
-                            text = entry.item.description,
-                            x = 30,
-                            y = -21,
-                            width = 396,
-                            wrap = false,
-                        })
-                        state.quickRows[#state.quickRows + 1] = {
-                            moduleId = entry.module.id,
-                            featureId = entry.item.featureId,
-                            checkbox = checkbox,
-                        }
-                        quickY = quickY - 44
-                    end
-                    quickY = quickY - 6
+            local function FilterByClass(classToken)
+                ns.RosterQuickFilter = {
+                    raceToken = nil,
+                    classToken = classToken,
+                }
+                if type(API.OpenTab) == "function" then
+                    API:OpenTab("characters")
                 end
             end
-            quickPanel:SetHeight(math.max(40, math.abs(quickY) + 6))
+
+            local gameClasses = (ns.GameData and ns.GameData.classes) or {}
+            local cardWidth, cardHeight, cardGapX, cardGapY = 228, 92, 10, 10
+            local classIconSize = 20
+            local classWatermarkSize = math.floor(classIconSize * 2.5)
+
+            for index, class in ipairs(gameClasses) do
+                local column = (index - 1) % 4
+                local gridRow = math.floor((index - 1) / 4)
+                local classInfo = UI.Data.ClassInfo(class.token)
+                local classTitle = ns.isZh
+                    and (class.nameZh or class.shortZh or class.token)
+                    or string.upper(class.nameEn or class.shortEn or class.token)
+                local fullName = ns.isZh and (class.nameZh or class.nameEn) or (class.nameEn or class.token)
+
+                local card = UI:CreateCard(classPanel, {
+                    width = cardWidth,
+                    height = cardHeight,
+                    x = column * (cardWidth + cardGapX),
+                    y = -gridRow * (cardHeight + cardGapY),
+                    tooltip = function()
+                        local entry = state.classCards[class.token]
+                        local count = entry and tonumber(entry.countLabel:GetText()) or 0
+                        return {
+                            title = tostring(fullName or classTitle),
+                            description = ns.T("Click to filter the roster by this class.",
+                                "点击筛选该职业的战团角色。"),
+                            fields = {
+                                { label = ns.T("Characters", "角色"), value = tostring(count) },
+                            },
+                            width = 240,
+                        }
+                    end,
+                    onClick = function()
+                        FilterByClass(class.token)
+                    end,
+                })
+
+                local watermark = UI:CreateCardWatermark(card, {
+                    size = classWatermarkSize,
+                    point = "TOPRIGHT",
+                    relativePoint = "TOPRIGHT",
+                    x = 0,
+                    y = 0,
+                    icon = classInfo.icon,
+                })
+
+                local classIcon = UI:CreateIcon(card, {
+                    size = classIconSize,
+                    point = "TOPLEFT",
+                    relativePoint = "TOPLEFT",
+                    x = 12,
+                    y = -10,
+                })
+                classIcon:SetIcon(classInfo.icon)
+
+                local titleLabel = UI:CreateLabel(card, {
+                    kind = "bodyStrong",
+                    text = classTitle,
+                    point = "TOPLEFT",
+                    relativePoint = "TOPLEFT",
+                    x = 40,
+                    y = -12,
+                    width = 150,
+                    wrap = false,
+                })
+                UI:SetTextColor(titleLabel, "text")
+
+                local classCount = UI:CreateLabel(card, {
+                    kind = "bodyStrong",
+                    text = "0",
+                    point = "TOPRIGHT",
+                    relativePoint = "TOPRIGHT",
+                    x = -12,
+                    y = -12,
+                    width = 32,
+                    align = "right",
+                    wrap = false,
+                })
+
+                local specCards = {}
+                local specs = UI.Data.SpecsForClass(class.token, class.id) or {}
+                for specIndex = 1, math.min(#specs, 4) do
+                    local spec = specs[specIndex]
+                    local chip = UI:CreateIconValueChip(card, {
+                        width = 44,
+                        height = 28,
+                        x = 12 + (specIndex - 1) * 50,
+                        y = -44,
+                        icon = spec.icon,
+                        value = "0",
+                        tooltip = function()
+                            local specEntry = state.specCards[spec.id]
+                            local count = specEntry and tonumber(specEntry.countLabel:GetText()) or 0
+                            return {
+                                title = tostring(spec.name or spec.id),
+                                description = ns.T("Counts use each character's last recorded specialization.",
+                                    "数量来自角色最近一次记录的专精，切换专精或登录后更新。"),
+                                fields = {
+                                    { label = ns.T("Class", "职业"), value = tostring(fullName or classTitle) },
+                                    { label = ns.T("Role", "职责"), value = UI.Data.SpecRoleName(spec.role) },
+                                    { label = ns.T("Characters", "角色"), value = tostring(count) },
+                                },
+                                width = 260,
+                            }
+                        end,
+                        onClick = function()
+                            FilterByClass(class.token)
+                        end,
+                    })
+                    local specEntry = {
+                        chip = chip,
+                        icon = chip.icon,
+                        countLabel = chip.valueLabel,
+                        spec = spec,
+                        classToken = class.token,
+                    }
+                    specCards[spec.id] = specEntry
+                    state.specCards[spec.id] = specEntry
+                end
+
+                state.classCards[class.token] = {
+                    card = card,
+                    icon = classIcon,
+                    watermark = watermark,
+                    titleLabel = titleLabel,
+                    countLabel = classCount,
+                    specCards = specCards,
+                }
+            end
 
             local function Update()
-                local UI2 = ns.UI
                 local db = GetDB(ctx)
                 local characters = BuildCharacterEntries(db)
                 local data = CollectOverviewData(characters)
-                SetLabelText(state.values.characters, tostring(#characters))
-                if data.maxLevelCount ~= nil then
-                    SetLabelText(state.values.maxLevel, tostring(data.maxLevelCount))
-                    if state.statLabels and state.statLabels.maxLevel then
-                        state.statLabels.maxLevel:SetText(ns.T("Max Level Characters", "满级角色"))
-                    end
-                else
-                    SetLabelText(state.values.maxLevel, data.maxLevel > 0 and tostring(data.maxLevel) or "--")
-                    if state.statLabels and state.statLabels.maxLevel then
-                        state.statLabels.maxLevel:SetText(ns.T("Highest Level", "最高等级"))
-                    end
+                if state.summary then
+                    state.summary:SetText(string.format(
+                        ns.T("%d characters · click a card to filter",
+                            "已记录 %d 个角色 · 点击卡片筛选角色"),
+                        #characters))
                 end
-                SetMoneyValue(state.values.gold, data.totalGold, UI2)
-                SetLabelText(state.values.coverage, string.format("%d / %d (%d%%)",
-                    data.coverage.covered, data.coverage.total,
-                    data.coverage.total > 0 and math.floor(data.coverage.covered / data.coverage.total * 100 + 0.5) or 0))
-                SetLabelText(state.values.alliance, string.format("%d / %d (%d%%)",
-                    data.alliance.covered, data.alliance.total,
-                    data.alliance.total > 0 and math.floor(data.alliance.covered / data.alliance.total * 100 + 0.5) or 0))
-                SetLabelText(state.values.horde, string.format("%d / %d (%d%%)",
-                    data.horde.covered, data.horde.total,
-                    data.horde.total > 0 and math.floor(data.horde.covered / data.horde.total * 100 + 0.5) or 0))
-                SetLabelText(state.values.avgIlvl, data.avgIlvl and string.format("%.1f", data.avgIlvl) or "--")
-                local classParts = {}
-                local gameClasses = (ns.GameData and ns.GameData.classes) or {}
                 for _, class in ipairs(gameClasses) do
-                    local count = data.classCounts[class.token] or 0
-                    if count > 0 then
-                        classParts[#classParts + 1] = (ns.isZh and class.nameZh or class.nameEn) .. " " .. tostring(count)
-                    end
-                end
-                if state.classSummary then
-                    local summaryText = #classParts > 0 and table.concat(classParts, "  ·  ")
-                        or ns.T("No characters recorded.", "暂无角色记录。")
-                    state.classSummary:SetText(summaryText)
-                    if state.classPanel and state.classPanel.SetHeight then
-                        local lines = (UI2.EstimateTextLines and UI2.EstimateTextLines(summaryText, 448)) or 1
-                        state.classPanel:SetHeight(math.max(36, 20 + lines * 16))
-                    end
-                end
-                for _, quick in ipairs(state.quickRows) do
-                    local quickModule = ns.Registry and ns.Registry:GetModule(quick.moduleId)
-                    local active = quickModule and quickModule.settings and quickModule.settings.enabled
-                        and quickModule.settings.enabled[quick.featureId] == true or false
-                    if quick.checkbox and quick.checkbox.SetChecked then
-                        quick.checkbox:SetChecked(active)
+                    local entry = state.classCards[class.token]
+                    if entry then
+                        local count = data.classCounts[class.token] or 0
+                        entry.countLabel:SetText(tostring(count))
+                        UI:SetTextColor(entry.countLabel, count > 0 and "accent" or "muted")
+                        if entry.icon then
+                            entry.icon:SetAlpha(count > 0 and 1 or 0.40)
+                        end
+                        if entry.watermark and entry.watermark.SetWatermarkAlpha then
+                            entry.watermark:SetWatermarkAlpha(count > 0 and 0.24 or 0.10)
+                        end
+                        for specID, specEntry in pairs(entry.specCards) do
+                            local specCount = data.specCounts[specID] or 0
+                            specEntry.chip:SetChipData({
+                                value = specCount,
+                                dim = specCount <= 0,
+                            })
+                        end
                     end
                 end
             end
@@ -1027,7 +1427,7 @@ local function BuildOverviewView()
     return view
 end
 
--- Class matrix view -------------------------------------------------------------
+-- Race distribution table view (race × class heatmap) ---------------------------
 local function BuildMatrixView()
     local state = { cells = {}, headers = {}, raceLabels = {}, scrollStatus = {} }
     local ROW_HEIGHT = 20
@@ -1038,7 +1438,7 @@ local function BuildMatrixView()
 
     local view = {
         id = "matrix",
-        title = ns.T("Class Matrix", "职业矩阵"),
+        title = ns.T("Race Distribution", "种族分布"),
         create = function(panel, ctx)
             local UI = ns.UI
             state.panel = panel
@@ -1046,13 +1446,15 @@ local function BuildMatrixView()
             state.cells = {}
             state.headers = {}
             state.raceLabels = {}
+            state.headerIcons = {}
+            state.raceIcons = {}
 
             local game = ns.GameData or {}
             local classes = game.classes or {}
             local races = game.races or {}
             local contentWidth = 924
             local gridWidth = contentWidth - 16
-            local raceLabelWidth = ns.isZh and 92 or 128
+            local raceLabelWidth = ns.isZh and 148 or 176
             local classCount = #classes
             local availableWidth = math.max(1, gridWidth - raceLabelWidth)
             local minimumCellWidth = classCount > 0
@@ -1078,10 +1480,10 @@ local function BuildMatrixView()
             })
             state.tablePanel = tablePanel
 
-            local totalHeight = HEADER_HEIGHT + HEADER_GAP
-                + #races * (ROW_HEIGHT + ROW_GAP) - ROW_GAP + 8
-            if totalHeight < HEADER_HEIGHT + HEADER_GAP + 8 then
-                totalHeight = 60
+            local headerPanelHeight = HEADER_HEIGHT + HEADER_GAP
+            local totalHeight = #races * (ROW_HEIGHT + ROW_GAP) - ROW_GAP + 8
+            if totalHeight < ROW_HEIGHT + 8 then
+                totalHeight = ROW_HEIGHT + 8
             end
             local scroll, content = UI:CreateScrollFrame(tablePanel, {
                 width = contentWidth,
@@ -1089,12 +1491,33 @@ local function BuildMatrixView()
                 rightInset = 24,
                 status = state.scrollStatus,
             })
+            scroll:ClearAllPoints()
+            scroll:SetPoint("TOPLEFT", tablePanel, "TOPLEFT", 0, -headerPanelHeight)
+            scroll:SetPoint("BOTTOMRIGHT", tablePanel, "BOTTOMRIGHT", -24, 0)
+            if scroll.UpdateScrollBar then
+                scroll:UpdateScrollBar(true)
+            end
             state.scroll = scroll
             state.content = content
 
+            local headerPanel = UI:CreatePanel(tablePanel, {
+                width = contentWidth,
+                height = headerPanelHeight,
+                x = 0,
+                y = 0,
+                variant = "transparent",
+            })
+            state.headerPanel = headerPanel
+            UI:CreateDivider(headerPanel, {
+                width = contentWidth - 16,
+                x = 0,
+                y = -(headerPanelHeight - 1),
+                alpha = 0.18,
+            })
+
             local gridX = 8
             local headerY = -4
-            UI:CreateLabel(content, {
+            UI:CreateLabel(headerPanel, {
                 kind = "columnHeader",
                 text = ns.T("Race", "种族"),
                 x = gridX,
@@ -1103,33 +1526,58 @@ local function BuildMatrixView()
                 wrap = false,
             })
             for colIndex, class in ipairs(classes) do
-                local header = UI:CreateLabel(content, {
+                local classX = gridX + raceLabelWidth + (colIndex - 1) * (cellWidth + COLUMN_GAP)
+                local fullName = ns.isZh and (class.nameZh or class.nameEn) or (class.nameEn or class.token)
+                local headerIcon = UI:CreateIcon(headerPanel, {
+                    size = 14,
+                    point = "TOPLEFT",
+                    relativePoint = "TOPLEFT",
+                    x = classX + 3,
+                    y = headerY - 1,
+                    icon = UI.Data.ClassInfo(class.token).icon,
+                })
+                state.headerIcons[class.token] = headerIcon
+                local header = UI:CreateLabel(headerPanel, {
                     kind = "columnHeader",
                     color = class.color,
-                    text = ns.isZh and (class.nameZh or class.shortZh) or (class.shortEn or class.nameEn),
-                    x = gridX + raceLabelWidth + (colIndex - 1) * (cellWidth + COLUMN_GAP),
+                    text = ns.isZh and (class.shortZh or class.nameZh) or (class.shortEn or class.nameEn),
+                    x = classX + 19,
                     y = headerY,
-                    width = cellWidth,
-                    align = "center",
+                    width = math.max(12, cellWidth - 20),
+                    align = "left",
                     wrap = false,
+                    tooltip = { title = fullName },
                 })
                 state.headers[class.token] = header
             end
 
             for rowIndex, race in ipairs(races) do
-                local rowY = -(HEADER_HEIGHT + HEADER_GAP) - (rowIndex - 1) * (ROW_HEIGHT + ROW_GAP)
+                local rowY = -(rowIndex - 1) * (ROW_HEIGHT + ROW_GAP)
+                local fullRaceName = ns.isZh and race.nameZh or race.nameEn
+                local raceIcon = UI:CreateIcon(content, {
+                    size = 16,
+                    point = "TOPLEFT",
+                    relativePoint = "TOPLEFT",
+                    x = gridX,
+                    y = rowY - 3,
+                    icon = UI.Data.RaceIcon(race.token or race.nameEn or race.nameZh),
+                })
+                state.raceIcons[race.token] = raceIcon
                 local raceLabel = UI:CreateLabel(content, {
                     kind = "label",
-                    text = ns.isZh and race.nameZh or race.nameEn,
-                    x = gridX,
+                    text = fullRaceName or race.token,
+                    x = gridX + 20,
                     y = rowY - 4,
-                    width = raceLabelWidth - 6,
+                    width = math.max(20, raceLabelWidth - 24),
                     wrap = false,
+                    tooltip = { title = tostring(fullRaceName or race.token or "") },
                 })
                 state.raceLabels[race.token] = raceLabel
                 state.cells[race.token] = {}
                 for colIndex, class in ipairs(classes) do
-                    local cell = UI:CreateColorCell(content, {
+                    local raceRef, classRef = race, class
+                    local cell
+                    cell = UI:CreateColorCell(content, {
                         width = cellWidth,
                         height = ROW_HEIGHT,
                         x = gridX + raceLabelWidth + (colIndex - 1) * (cellWidth + COLUMN_GAP),
@@ -1137,6 +1585,38 @@ local function BuildMatrixView()
                         color = "surfaceInset",
                         alpha = 0.60,
                         text = "",
+                        tooltip = function()
+                            local valid = raceRef.classes and raceRef.classes[classRef.token] or false
+                            if not valid then
+                                return {
+                                    title = tostring((ns.isZh and raceRef.nameZh or raceRef.nameEn) or raceRef.token)
+                                        .. " · " .. tostring((ns.isZh and classRef.nameZh or classRef.nameEn) or classRef.token),
+                                    description = ns.T("This race cannot play this class.", "该种族无法选择该职业。"),
+                                    width = 240,
+                                }
+                            end
+                            local bucket = state.combos and state.combos[raceRef.token] and state.combos[raceRef.token][classRef.token]
+                            local count = bucket and tonumber(bucket.count) or 0
+                            return {
+                                title = tostring((ns.isZh and raceRef.nameZh or raceRef.nameEn) or raceRef.token)
+                                    .. " · " .. tostring((ns.isZh and classRef.nameZh or classRef.nameEn) or classRef.token),
+                                description = ns.T("Click to view every character of this combination.",
+                                    "点击查看该组合下的所有角色。"),
+                                fields = {
+                                    { label = ns.T("Characters", "角色"), value = tostring(count) },
+                                },
+                                width = 260,
+                            }
+                        end,
+                        onClick = function()
+                            ns.RosterQuickFilter = {
+                                raceToken = raceRef.token,
+                                classToken = classRef.token,
+                            }
+                            if type(API.OpenTab) == "function" then
+                                API:OpenTab("characters")
+                            end
+                        end,
                     })
                     state.cells[race.token][class.token] = cell
                 end
@@ -1146,12 +1626,13 @@ local function BuildMatrixView()
                 local db = GetDB(ctx)
                 local characters = BuildCharacterEntries(db)
                 local data = CollectOverviewData(characters)
+                state.combos = data.combos
                 local coverage = data.coverage or { total = 0, covered = 0 }
                 if state.summary then
                     state.summary:SetText(string.format(
-                        ns.T("%d characters recorded · %d / %d race-class combinations covered · darker cell colors mean more characters",
-                            "已记录 %d 个角色 · 覆盖 %d / %d 个种族职业组合 · 单元格颜色越深表示角色数量越多"),
-                        #characters, coverage.covered or 0, coverage.total or 0))
+                        ns.T("%d characters recorded · %d race-class combinations experienced · click a cell to view its characters",
+                            "已记录 %d 个角色 · 已体验 %d 个种族职业组合 · 点击单元格查看对应角色"),
+                        #characters, coverage.covered or 0))
                 end
                 local gameData = ns.GameData or {}
                 for _, race in ipairs(gameData.races or {}) do
@@ -1210,7 +1691,7 @@ local function BuildCharactersView()
         listView = nil,
         listHolder = nil,
         empty = nil,
-        faction = "All",
+        raceToken = nil,
         classToken = nil,
         sortMode = "default",
         onlyFavorites = false,
@@ -1236,10 +1717,52 @@ local function BuildCharactersView()
         end
         return token
     end
+    local function RaceFilterLabel(token)
+        if type(token) ~= "string" or token == "" then
+            return ns.T("All", "全部")
+        end
+        local game = ns.GameData or {}
+        for _, race in ipairs(game.races or {}) do
+            if race.token == token then
+                return ns.isZh and race.nameZh or race.nameEn
+            end
+        end
+        return token
+    end
+    local function RaceIconSpecForFilter(token)
+        local UI = ns.UI
+        if UI and UI.Data and type(UI.Data.RaceIcon) == "function" and type(token) == "string" and token ~= "" then
+            local ok, spec = pcall(UI.Data.RaceIcon, token)
+            if ok then
+                return spec
+            end
+        end
+        return nil
+    end
     local function FactionLabel(value)
         if value == "Alliance" then return ns.T("Alliance", "联盟") end
         if value == "Horde" then return ns.T("Horde", "部落") end
         return ns.T("All", "全部")
+    end
+    local function FactionIconSpec(value)
+        local UI = ns.UI
+        if UI and UI.Data and type(UI.Data.FactionIcon) == "function" then
+            local ok, spec = pcall(UI.Data.FactionIcon, value)
+            if ok then
+                return spec
+            end
+        end
+        return nil
+    end
+    local function ClassIconSpec(token, classID)
+        local UI = ns.UI
+        if UI and UI.Data and type(UI.Data.ClassInfo) == "function" then
+            local ok, info = pcall(UI.Data.ClassInfo, token, classID)
+            if ok and type(info) == "table" then
+                return info.icon, info.color, info.name
+            end
+        end
+        return nil
     end
     local function RaceLabel(entry)
         if type(entry.raceName) == "string" and entry.raceName ~= "" then
@@ -1258,6 +1781,94 @@ local function BuildCharactersView()
         return token
     end
 
+    local function CharacterRowMetaText(entry)
+        local level = math.floor(tonumber(entry.level) or 0)
+        local parts = {
+            string.format(ns.T("%d", "%d级"), level),
+        }
+        local UI = ns.UI
+        local specID = tonumber(entry.specID)
+        if specID and specID > 0 and UI and UI.Data
+            and type(UI.Data.SpecName) == "function" then
+            local ok, specName = pcall(UI.Data.SpecName, specID)
+            local unknown = ns.T("Unknown", "未知")
+            if ok and type(specName) == "string" and specName ~= ""
+                and specName ~= unknown then
+                parts[#parts + 1] = specName
+            end
+        end
+        local token = entry.classToken ~= "" and entry.classToken or entry.classFile
+        local classID = type(entry.raw) == "table" and tonumber(entry.raw.classID) or nil
+        local _, _, className = ClassIconSpec(token, classID)
+        if type(className) ~= "string" or className == "" then
+            className = type(entry.class) == "string" and entry.class ~= "—"
+                and entry.class or nil
+        end
+        if type(className) == "string" and className ~= "" then
+            parts[#parts + 1] = className
+        end
+        return table.concat(parts, " ")
+    end
+
+    local function SaveNotes()
+        local key = state.selectedKey
+        local ctx = state.ctx
+        local db = key and GetDB(ctx or {}) or nil
+        local char = db and type(db.characters) == "table" and db.characters[key] or nil
+        if type(char) ~= "table" then
+            return false
+        end
+        local text = state.notesInput and state.notesInput:GetText() or ""
+        text = tostring(text):gsub("^%s+", ""):gsub("%s+$", "")
+        char.notes = text ~= "" and text or nil
+        if state.notesInput then
+            state.notesInput:SetText(text)
+        end
+        return true
+    end
+
+    local function SplitTags(text)
+        local result, seen = {}, {}
+        for token in tostring(text or ""):gmatch("[^,，]+") do
+            token = token:gsub("^%s+", ""):gsub("%s+$", "")
+            if token ~= "" and not seen[token] then
+                seen[token] = true
+                result[#result + 1] = token
+            end
+        end
+        return result
+    end
+
+    local function SaveTags()
+        local key = state.selectedKey
+        local ctx = state.ctx
+        local db = key and GetDB(ctx or {}) or nil
+        local char = db and type(db.characters) == "table" and db.characters[key] or nil
+        if type(char) ~= "table" then
+            return false
+        end
+        local roster = ns.RosterService
+        if not roster then
+            local api = rawget(_G, "WarbandMateAPI")
+            if api and type(api.GetService) == "function" then
+                local ok, service = pcall(api.GetService, api, "roster")
+                roster = ok and service or nil
+            end
+        end
+        if type(roster) ~= "table" then
+            return false
+        end
+        local altText = state.altTagsInput and state.altTagsInput:GetText() or ""
+        local bankText = state.bankTagsInput and state.bankTagsInput:GetText() or ""
+        if type(roster.SetAltGroups) == "function" then
+            pcall(roster.SetAltGroups, roster, key, SplitTags(altText))
+        end
+        if type(roster.SetBankTypes) == "function" then
+            pcall(roster.SetBankTypes, roster, key, SplitTags(bankText))
+        end
+        return true
+    end
+
     local function UpdateDetail(entry)
         local UI = state.UI
         if not entry then
@@ -1270,8 +1881,43 @@ local function BuildCharactersView()
                     end
                 end
             end
-            if state.notesValue then
-                state.notesValue:SetText(ns.T("Select a character from the list.", "请从列表中选择一个角色。"))
+            if state.detailIcon then
+                state.detailIcon:SetIcon(nil)
+            end
+            if state.detailName then
+                state.detailName:SetText("--")
+                UI:SetTextColor(state.detailName, "muted")
+            end
+            if state.detailSubtitle then
+                state.detailSubtitle:SetText(ns.T("Select a character from the list.",
+                    "请从列表中选择一个角色。"))
+            end
+            if state.detailBadge then
+                state.detailBadge:SetText("--")
+            end
+            if state.notesInput then
+                state.notesInput:SetText("")
+                if state.notesInput.SetEnabled then
+                    state.notesInput:SetEnabled(false)
+                end
+            end
+            if state.notesSaveButton then
+                state.notesSaveButton:SetEnabled(false)
+            end
+            if state.altTagsInput then
+                state.altTagsInput:SetText("")
+                if state.altTagsInput.SetEnabled then
+                    state.altTagsInput:SetEnabled(false)
+                end
+            end
+            if state.bankTagsInput then
+                state.bankTagsInput:SetText("")
+                if state.bankTagsInput.SetEnabled then
+                    state.bankTagsInput:SetEnabled(false)
+                end
+            end
+            if state.tagsSaveButton then
+                state.tagsSaveButton:SetEnabled(false)
             end
             if state.favoriteButton then
                 state.favoriteButton:SetLabel(ns.T("Favorite", "收藏"))
@@ -1282,17 +1928,63 @@ local function BuildCharactersView()
             end
             return
         end
-        SetLabelText(state.detailValues.name, entry.name)
+        local classInfo = UI.Data.ClassInfo(entry.classFile or entry.classToken, entry.classID)
+        if state.detailIcon then
+            state.detailIcon:SetIcon(classInfo.icon)
+        end
+        if state.detailName then
+            state.detailName:SetText(tostring(entry.name or "--"))
+            UI:SetTextColor(state.detailName, classInfo.color)
+        end
+        if state.detailSubtitle then
+            local subtitleParts = {}
+            local raceLabel = RaceLabel(entry)
+            if raceLabel and raceLabel ~= "--" then
+                subtitleParts[#subtitleParts + 1] = raceLabel
+            end
+            if entry.faction ~= "" then
+                subtitleParts[#subtitleParts + 1] = FactionLabel(entry.faction)
+            end
+            if entry.class ~= "" then
+                subtitleParts[#subtitleParts + 1] = entry.class
+            else
+                subtitleParts[#subtitleParts + 1] = classInfo.name
+            end
+            state.detailSubtitle:SetText(table.concat(subtitleParts, "  ·  "))
+        end
+        if state.detailBadge then
+            state.detailBadge:SetText(string.format("%s %s", ns.T("Lv", "等级"), tostring(entry.level or 0)))
+        end
         SetLabelText(state.detailValues.realm, entry.realm ~= "" and entry.realm or "--")
-        SetLabelText(state.detailValues.class, entry.class ~= "" and entry.class or "--")
-        SetLabelText(state.detailValues.faction, entry.faction ~= "" and FactionLabel(entry.faction) or "--")
-        SetLabelText(state.detailValues.race, RaceLabel(entry))
         SetLabelText(state.detailValues.level, tostring(entry.level or 0))
         SetLabelText(state.detailValues.ilvl, FormatIlvl(entry.ilvl))
         SetMoneyValue(state.detailValues.gold, entry.gold, UI)
         SetLabelText(state.detailValues.zone, entry.zone ~= "" and entry.zone or "--")
         SetLabelText(state.detailValues.lastSeen, FormatTimestamp(entry.lastSeen, ns.T("Never", "从未")))
-        SetLabelText(state.notesValue, entry.notes ~= "" and entry.notes or ns.T("No notes.", "暂无备注。"))
+        if state.notesInput then
+            state.notesInput:SetText(entry.notes or "")
+            if state.notesInput.SetEnabled then
+                state.notesInput:SetEnabled(true)
+            end
+        end
+        if state.notesSaveButton then
+            state.notesSaveButton:SetEnabled(true)
+        end
+        if state.altTagsInput then
+            state.altTagsInput:SetText(table.concat(entry.altGroups or {}, ", "))
+            if state.altTagsInput.SetEnabled then
+                state.altTagsInput:SetEnabled(true)
+            end
+        end
+        if state.bankTagsInput then
+            state.bankTagsInput:SetText(table.concat(entry.bankTypes or {}, ", "))
+            if state.bankTagsInput.SetEnabled then
+                state.bankTagsInput:SetEnabled(true)
+            end
+        end
+        if state.tagsSaveButton then
+            state.tagsSaveButton:SetEnabled(true)
+        end
         if state.favoriteButton then
             state.favoriteButton:SetLabel(entry.favorite and ns.T("Unfavorite", "取消收藏") or ns.T("Favorite", "收藏"))
             state.favoriteButton:SetEnabled(true)
@@ -1305,10 +1997,10 @@ local function BuildCharactersView()
     local function FilterAndSort(entries)
         local filtered = {}
         for _, entry in ipairs(entries) do
-            local factionOK = state.faction == "All" or entry.faction == state.faction
+            local raceOK = not state.raceToken or entry.raceFile == state.raceToken
             local classOK = not state.classToken or entry.classToken == state.classToken
             local favOK = not state.onlyFavorites or entry.favorite
-            if factionOK and classOK and favOK then
+            if raceOK and classOK and favOK then
                 filtered[#filtered + 1] = entry
             end
         end
@@ -1372,29 +2064,31 @@ local function BuildCharactersView()
             state.detailValues = {}
             state.detailRegions = {}
 
-            local factionDropdown = UI:CreateDropdown(panel, {
+            local raceDropdown = UI:CreateDropdown(panel, {
                 width = 140,
                 x = 0,
                 y = -2,
                 items = function()
-                    local items = {}
-                    for _, key in ipairs({ "All", "Alliance", "Horde" }) do
+                    local items = { { value = "", text = ns.T("All", "全部"), selected = state.raceToken == nil } }
+                    local game = ns.GameData or {}
+                    for _, race in ipairs(game.races or {}) do
                         items[#items + 1] = {
-                            value = key,
-                            text = key == "All" and ns.T("All", "全部") or FactionLabel(key),
-                            selected = state.faction == key,
+                            value = race.token,
+                            text = ns.isZh and race.nameZh or race.nameEn,
+                            icon = RaceIconSpecForFilter(race.token),
+                            selected = state.raceToken == race.token,
                         }
                     end
                     return items
                 end,
                 onChange = function(value)
-                    state.faction = value or "All"
-                    factionDropdown:SetText(ns.T("Faction: ", "阵营：") ..
-                        (state.faction == "All" and ns.T("All", "全部") or FactionLabel(state.faction)))
+                    state.raceToken = (type(value) == "string" and value ~= "") and value or nil
+                    raceDropdown:SetText(ns.T("Race: ", "种族：") .. RaceFilterLabel(state.raceToken))
                     Update(panel, ctx)
                 end,
             })
-            factionDropdown:SetText(ns.T("Faction: ", "阵营：") .. ns.T("All", "全部"))
+            raceDropdown:SetText(ns.T("Race: ", "种族：") .. ns.T("All", "全部"))
+            state.raceDropdown = raceDropdown
 
             local classDropdown = UI:CreateDropdown(panel, {
                 width = 140,
@@ -1407,6 +2101,7 @@ local function BuildCharactersView()
                         items[#items + 1] = {
                             value = class.token,
                             text = ns.isZh and class.nameZh or class.nameEn,
+                            icon = ClassIconSpec(class.token, class.id),
                             selected = state.classToken == class.token,
                         }
                     end
@@ -1420,6 +2115,21 @@ local function BuildCharactersView()
                 end,
             })
             classDropdown:SetText(ns.T("Class: ", "职业：") .. ns.T("All", "全部"))
+            state.classDropdown = classDropdown
+
+            local function ApplyQuickFilter()
+                local quick = ns.RosterQuickFilter
+                if type(quick) ~= "table" then
+                    return
+                end
+                ns.RosterQuickFilter = nil
+                state.raceToken = quick.raceToken
+                state.raceDropdown:SetText(ns.T("Race: ", "种族：") .. RaceFilterLabel(state.raceToken))
+                state.classToken = quick.classToken
+                state.classDropdown:SetText(ns.T("Class: ", "职业：") .. (state.classToken and ClassLabel(state.classToken) or ns.T("All", "全部")))
+            end
+            state.applyQuickFilter = ApplyQuickFilter
+            ApplyQuickFilter()
 
             local sortDropdown = UI:CreateDropdown(panel, {
                 width = 150,
@@ -1494,8 +2204,8 @@ local function BuildCharactersView()
                             height = 32,
                             x = 0,
                             y = -2,
-                            nameWidth = 118,
-                            metaWidth = 150,
+                            nameWidth = 108,
+                            metaWidth = 174,
                             rightWidth = 118,
                             showLevel = true,
                             showRealm = false,
@@ -1512,9 +2222,7 @@ local function BuildCharactersView()
                     row.currentEntry = entry
                     if entry then
                         row.character:SetCharacter(BuildCharacterDisplay(entry))
-                        row.character.metaLabel:SetText(tostring(entry.class or "--")
-                            .. " · " .. ns.T("Lv ", "等级 ") .. tostring(entry.level or 0)
-                            .. " · " .. ns.T("iLvl ", "物品等级 ") .. FormatIlvl(entry.ilvl))
+                        row.character.metaLabel:SetText(CharacterRowMetaText(entry))
                         row.character.rightLabel:SetText(FormatMoneyText(UI, entry.gold))
                         row.character:SetSelected(entry.key == state.selectedKey)
                     end
@@ -1536,12 +2244,51 @@ local function BuildCharactersView()
                 y = -38,
                 width = 440,
             })
+            local heroHeight = 64
+            local detailHero = UI:CreatePanel(panel, {
+                width = 456,
+                height = heroHeight,
+                x = 492,
+                y = -60,
+                variant = "card",
+            })
+            state.detailHero = detailHero
+            state.detailIcon = UI:CreateIcon(detailHero, {
+                size = 36,
+                point = "TOPLEFT",
+                relativePoint = "TOPLEFT",
+                x = 12,
+                y = -14,
+            })
+            state.detailName = UI:CreateLabel(detailHero, {
+                kind = "bodyStrong",
+                text = "--",
+                x = 62,
+                y = -11,
+                width = 300,
+                wrap = false,
+            })
+            state.detailBadge = UI:CreateBadge(detailHero, {
+                width = 68,
+                height = 18,
+                point = "TOPRIGHT",
+                relativePoint = "TOPRIGHT",
+                x = -12,
+                y = -14,
+                color = "accent",
+            })
+            state.detailBadge:SetText("--")
+            state.detailSubtitle = UI:CreateLabel(detailHero, {
+                kind = "secondary",
+                color = "muted",
+                text = "",
+                x = 62,
+                y = -33,
+                width = 380,
+                wrap = false,
+            })
             local detailLabels = {
-                { key = "name", label = ns.T("Name", "名称") },
                 { key = "realm", label = ns.T("Realm", "服务器") },
-                { key = "class", label = ns.T("Class", "职业") },
-                { key = "faction", label = ns.T("Faction", "阵营") },
-                { key = "race", label = ns.T("Race", "种族") },
                 { key = "level", label = ns.T("Level", "等级") },
                 { key = "ilvl", label = ns.T("Item Level", "物品等级") },
                 { key = "gold", label = ns.T("Gold", "金币"), money = true },
@@ -1551,11 +2298,12 @@ local function BuildCharactersView()
             local detailPadding = 10
             local detailRowHeight = 22
             local detailHeight = detailPadding * 2 + #detailLabels * detailRowHeight
+            local detailY = -60 - heroHeight - 8
             local detailPanel = UI:CreatePanel(panel, {
                 width = 456,
                 height = detailHeight,
                 x = 492,
-                y = -60,
+                y = detailY,
                 variant = "inset",
             })
             for index, item in ipairs(detailLabels) do
@@ -1586,7 +2334,7 @@ local function BuildCharactersView()
                 end
             end
 
-            local notesY = -60 - detailHeight - 12
+            local notesY = detailY - detailHeight - 12
             UI:CreateLabel(panel, {
                 kind = "sectionTitle",
                 text = ns.T("Notes", "备注"),
@@ -1594,23 +2342,35 @@ local function BuildCharactersView()
                 y = notesY,
                 width = 440,
             })
-            local notesValue = UI:CreateLabel(panel, {
-                kind = "body",
-                color = "fieldValue",
-                text = "",
+            local notesInput
+            notesInput = UI:CreateInput(panel, {
+                width = 336,
+                height = 22,
                 x = 492,
-                y = notesY - 24,
-                width = 440,
-                wrap = true,
+                y = notesY - 28,
+                placeholder = ns.T("Add a note, press Enter to save", "输入备注，按回车或保存按钮保存"),
+                onEnter = function()
+                    SaveNotes()
+                end,
             })
-            state.notesValue = notesValue
+            state.notesInput = notesInput
+            state.notesSaveButton = UI:CreateButton(panel, {
+                text = ns.T("Save Note", "保存备注"),
+                width = 96,
+                height = 22,
+                x = 838,
+                y = notesY - 28,
+                onClick = function()
+                    SaveNotes()
+                end,
+            })
 
             state.favoriteButton = UI:CreateButton(panel, {
                 text = ns.T("Favorite", "收藏"),
                 width = 120,
                 height = 22,
                 x = 492,
-                y = notesY - 70,
+                y = notesY - 74,
                 onClick = function()
                     local key = state.selectedKey
                     local db = GetDB(ctx)
@@ -1628,7 +2388,7 @@ local function BuildCharactersView()
                 width = 120,
                 height = 22,
                 x = 620,
-                y = notesY - 70,
+                y = notesY - 74,
                 onClick = function()
                     local key = state.selectedKey
                     local db = GetDB(ctx)
@@ -1656,160 +2416,65 @@ local function BuildCharactersView()
                     })
                 end,
             })
+            state.altTagsInput = UI:CreateInput(panel, {
+                width = 336,
+                height = 22,
+                x = 492,
+                y = notesY - 108,
+                placeholder = ns.T("Alt groups (comma separated)", "小号分组（逗号分隔）"),
+                onEnter = function()
+                    if SaveTags() then
+                        Update(panel, ctx)
+                    end
+                end,
+            })
+            state.bankTagsInput = UI:CreateInput(panel, {
+                width = 336,
+                height = 22,
+                x = 492,
+                y = notesY - 136,
+                placeholder = ns.T("Bank markers (comma separated)", "银行标记（逗号分隔）"),
+                onEnter = function()
+                    if SaveTags() then
+                        Update(panel, ctx)
+                    end
+                end,
+            })
+            state.tagsSaveButton = UI:CreateButton(panel, {
+                text = ns.T("Save Tags", "保存标签"),
+                width = 96,
+                height = 22,
+                x = 838,
+                y = notesY - 108,
+                onClick = function()
+                    if SaveTags() then
+                        Update(panel, ctx)
+                    end
+                end,
+            })
             Update(panel, ctx)
         end,
         refresh = function(panel, ctx)
             state.panel = panel
             state.ctx = ctx
+            if state.applyQuickFilter then
+                state.applyQuickFilter()
+            end
             if state.listView then
                 Update(panel, ctx)
             end
         end,
     }
+    view._state = state
     return view
 end
 
 -- Name suggestions view -------------------------------------------------------
 
-local NAME_RACES = {
-    {
-        id = "ANY", label = ns.T("Any Race", "任意种族"),
-        starts = { "Ae", "Bran", "Cai", "Dor", "Ela", "Fen", "Gal", "Hal", "Iri", "Jor", "Kae", "Lor",
-            "Mae", "Ner", "Ori", "Pel", "Quin", "Rae", "Syl", "Tor", "Ul", "Val", "Wen", "Xan", "Yor", "Zel" },
-        ends = { "a", "an", "ar", "as", "el", "en", "ia", "in", "is", "on", "or", "ra", "ric", "riel", "rin",
-            "ros", "sha", "sil", "thas", "wen", "wyn", "yn", "ys", "dor", "mir" },
-    },
-    {
-        id = "HUMAN", label = ns.T("Human", "人类"),
-        starts = { "Al", "Ed", "Row", "Is", "Mar", "Wyl", "Ger", "Ced", "El", "Thom", "Bran", "Os" },
-        ends = { "ric", "win", "ard", "old", "mund", "bert", "on", "erick", "an", "rey", "ston", "ham" },
-    },
-    {
-        id = "DWARF", label = ns.T("Dwarf", "矮人"),
-        starts = { "Bryn", "Dur", "Thor", "Bal", "Gim", "Hilda", "Kaz", "Mor", "Bran", "Fen", "Thra", "Dag" },
-        ends = { "ja", "din", "grim", "dur", "li", "ra", "nar", "sten", "dra", "gar", "rum", "bek" },
-    },
-    {
-        id = "NIGHTELF", label = ns.T("Night Elf", "暗夜精灵"),
-        starts = { "Ae", "Ela", "Fae", "Ily", "Lun", "Mae", "Nym", "Syl", "Thal", "Vae", "Ara", "Iri" },
-        ends = { "lara", "riel", "ndra", "wyn", "thas", "mira", "sion", "drel", "nara", "sha", "lor", "dris" },
-    },
-    {
-        id = "GNOME", label = ns.T("Gnome", "侏儒"),
-        starts = { "Fizz", "Giz", "Mech", "Nim", "Pip", "Riz", "Spro", "Tin", "Wiz", "Zap", "Bix", "Tink" },
-        ends = { "wick", "bolt", "gear", "spark", "tink", "pop", "cog", "nob", "fizz", "bix", "spanner", "vox" },
-    },
-    {
-        id = "DRAENEI", label = ns.T("Draenei", "德莱尼"),
-        starts = { "Aka", "Der", "Ela", "Haa", "Jin", "Mar", "Nuu", "Sha", "Tuu", "Vee", "Ata", "Kha" },
-        ends = { "mos", "raan", "dori", "lun", "khan", "thar", "zaan", "ren", "sha", "dal", "men", "ruun" },
-    },
-    {
-        id = "WORGEN", label = ns.T("Worgen", "狼人"),
-        starts = { "Ald", "Bri", "Ced", "Fen", "Gil", "Lyc", "Mar", "Row", "Ul", "Wul", "Grey", "Howl" },
-        ends = { "ous", "ric", "win", "old", "fur", "ton", "ard", "howl", "fen", "fang", "moor", "claw" },
-    },
-    {
-        id = "ORC", label = ns.T("Orc", "兽人"),
-        starts = { "Drak", "Gor", "Kro", "Mor", "Nar", "Rok", "Thra", "Ulg", "Zug", "Grom", "Gar", "Korg" },
-        ends = { "thar", "nok", "grim", "zug", "gash", "mak", "rok", "dun", "gar", "khan", "ash", "gul" },
-    },
-    {
-        id = "UNDEAD", label = ns.T("Undead", "亡灵"),
-        starts = { "Mor", "Nec", "Syl", "Vex", "Lich", "Dus", "Gra", "Sep", "Vos", "Cry", "Nyx", "Bane" },
-        ends = { "tus", "ren", "van", "thas", "morne", "grave", "bile", "shade", "lich", "moor", "wail", "dusk" },
-    },
-    {
-        id = "TAUREN", label = ns.T("Tauren", "牛头人"),
-        starts = { "Ahu", "Bri", "Cai", "Hul", "Kur", "Ma", "Nah", "Tah", "Wan", "Yul", "Tao", "Kai" },
-        ends = { "hoof", "ne", "wani", "gar", "sta", "ka", "pe", "ta", "mane", "sha", "horn", "moo" },
-    },
-    {
-        id = "TROLL", label = ns.T("Troll", "巨魔"),
-        starts = { "Zul", "Jin", "Vok", "Ras", "Sen", "Tal", "Vol", "Xal", "Zala", "Zol", "Jala", "Kul" },
-        ends = { "jin", "zul", "kan", "ra", "ne", "thul", "gan", "zil", "mbe", "shi", "tal", "vek" },
-    },
-    {
-        id = "BLOODELF", label = ns.T("Blood Elf", "血精灵"),
-        starts = { "Ae", "Bel", "Ela", "Fae", "Hal", "Kae", "Lor", "Mel", "Syl", "Thal", "Lir", "Ara" },
-        ends = { "dris", "anna", "dor", "ion", "rin", "thas", "lien", "mira", "nor", "sara", "thiel", "vel" },
-    },
-    {
-        id = "GOBLIN", label = ns.T("Goblin", "地精"),
-        starts = { "Gaz", "Giz", "Kraz", "Nix", "Poz", "Raz", "Snik", "Vex", "Zig", "Wiz", "Rok", "Mob" },
-        ends = { "low", "bob", "gob", "snap", "dab", "zil", "boom", "nix", "tock", "fizz", "cash", "wrench" },
-    },
-    {
-        id = "PANDAREN", label = ns.T("Pandaren", "熊猫人"),
-        starts = { "Bao", "Chen", "Hua", "Jin", "Lai", "Mei", "Po", "Shi", "Wei", "Xiao", "Tao", "Yun" },
-        ends = { "bao", "chen", "feng", "he", "lin", "mei", "pao", "shan", "tai", "yu", "long", "zi" },
-    },
-}
-
-local NAME_CLASSES = {
-    { id = "ANY", label = ns.T("Any Class", "任意职业"), starts = {}, ends = {} },
-    { id = "WARRIOR", label = ns.T("Warrior", "战士"), starts = { "War", "Gar", "Grim", "Bran", "Thor", "Kaz" }, ends = { "or", "grim", "gar", "dun", "ak", "var" } },
-    { id = "PALADIN", label = ns.T("Paladin", "圣骑士"), starts = { "Lor", "Ael", "Dawn", "Cael", "Thal", "Val" }, ends = { "dan", "dris", "light", "mar", "iel", "or" } },
-    { id = "HUNTER", label = ns.T("Hunter", "猎人"), starts = { "Fen", "Ayl", "Kae", "Ryn", "Tael", "Wil" }, ends = { "hawk", "rin", "wood", "ell", "ar", "en" } },
-    { id = "ROGUE", label = ns.T("Rogue", "潜行者"), starts = { "Vex", "Sly", "Nyx", "Rav", "Kir", "Zan" }, ends = { "sil", "ven", "ix", "shade", "dris", "ra" } },
-    { id = "PRIEST", label = ns.T("Priest", "牧师"), starts = { "Ael", "Lys", "Ser", "Iri", "Mal", "Ced" }, ends = { "iel", "ara", "ion", "thas", "wen", "ra" } },
-    { id = "SHAMAN", label = ns.T("Shaman", "萨满祭司"), starts = { "Thra", "Kaz", "Nah", "Zul", "Hul", "Bri" }, ends = { "gul", "har", "ta", "zhal", "ka", "run" } },
-    { id = "MAGE", label = ns.T("Mage", "法师"), starts = { "Ael", "Zan", "Lun", "Mys", "Ela", "Cael" }, ends = { "dor", "ly", "thas", "wen", "oriel", "ara" } },
-    { id = "WARLOCK", label = ns.T("Warlock", "术士"), starts = { "Mor", "Vex", "Nyx", "Xal", "Dus", "Zul" }, ends = { "gath", "thul", "mor", "ren", "zil", "shade" } },
-    { id = "MONK", label = ns.T("Monk", "武僧"), starts = { "Bao", "Chen", "Hua", "Jin", "Mei", "Shi" }, ends = { "feng", "shan", "bao", "lin", "yu", "he" } },
-    { id = "DRUID", label = ns.T("Druid", "德鲁伊"), starts = { "Ae", "Fae", "Lun", "Nym", "Thal", "Ily" }, ends = { "lara", "riel", "thas", "mira", "wyn", "drel" } },
-    { id = "DEMONHUNTER", label = ns.T("Demon Hunter", "恶魔猎手"), starts = { "Il", "Kae", "Vae", "Dae", "Nyx", "Syl" }, ends = { "dris", "thas", "lana", "ris", "ven", "dor" } },
-    { id = "DEATHKNIGHT", label = ns.T("Death Knight", "死亡骑士"), starts = { "Mor", "Nec", "Dus", "Gra", "Sep", "Vor" }, ends = { "tus", "mor", "grave", "ren", "thul", "van" } },
-    { id = "EVOKER", label = ns.T("Evoker", "唤魔师"), starts = { "Ael", "Dae", "Nym", "Syl", "Vae", "Thal" }, ends = { "dran", "thas", "iel", "mira", "rix", "wen" } },
-}
-
-local NAME_RACE_BY_ID = {}
-for _, race in ipairs(NAME_RACES) do
-    NAME_RACE_BY_ID[race.id] = race
-end
-local NAME_CLASS_BY_ID = {}
-for _, class in ipairs(NAME_CLASSES) do
-    NAME_CLASS_BY_ID[class.id] = class
-end
-
-local function GenerateNameSuggestions(raceId, classId, count)
-    count = tonumber(count) or 24
-    local race = NAME_RACE_BY_ID[raceId] or NAME_RACES[1]
-    local class = NAME_CLASS_BY_ID[classId] or NAME_CLASSES[1]
-    local seen = {}
-    local out = {}
-    local attempts = 0
-    local maxAttempts = count * 20
-    while #out < count and attempts < maxAttempts do
-        attempts = attempts + 1
-        local first = race.starts[math.random(1, #race.starts)]
-        local second = race.ends[math.random(1, #race.ends)]
-        if class.id ~= "ANY" and #class.starts > 0 and #class.ends > 0 and math.random() < 0.4 then
-            if math.random() < 0.5 then
-                first = class.starts[math.random(1, #class.starts)]
-            else
-                second = class.ends[math.random(1, #class.ends)]
-            end
-        end
-        local name = tostring(first) .. tostring(second)
-        if not seen[name] then
-            seen[name] = true
-            out[#out + 1] = {
-                name = name,
-                raceId = race.id,
-                raceLabel = race.label,
-                classId = class.id,
-                classLabel = class.label,
-            }
-        end
-    end
-    return out
-end
-
 local function BuildNamesView()
     local catalog = ns.NameCatalog
     local state = {
-        faction = "All",
+        raceToken = nil,
         classToken = nil,
         selected = nil,
         entries = {},
@@ -1856,6 +2521,36 @@ local function BuildNamesView()
         end
         return token
     end
+    local function FactionIconSpec(value)
+        local UI = ns.UI
+        if UI and UI.Data and type(UI.Data.FactionIcon) == "function" then
+            local ok, spec = pcall(UI.Data.FactionIcon, value)
+            if ok then
+                return spec
+            end
+        end
+        return nil
+    end
+    local function ClassIconSpec(token)
+        local UI = ns.UI
+        if UI and UI.Data and type(UI.Data.ClassInfo) == "function" then
+            local ok, info = pcall(UI.Data.ClassInfo, token)
+            if ok and type(info) == "table" then
+                return info.icon
+            end
+        end
+        return nil
+    end
+    local function RaceIconSpec(token)
+        local UI = ns.UI
+        if UI and UI.Data and type(UI.Data.RaceIcon) == "function" then
+            local ok, spec = pcall(UI.Data.RaceIcon, token)
+            if ok then
+                return spec
+            end
+        end
+        return nil
+    end
     local function FormatClasses(entry)
         local parts = {}
         for _, token in ipairs(entry.classes or {}) do
@@ -1866,16 +2561,44 @@ local function BuildNamesView()
         end
         return table.concat(parts, " / ")
     end
+    local function FormatClassesWithMarkup(entry)
+        local UI = ns.UI
+        local parts = {}
+        for _, token in ipairs(entry.classes or {}) do
+            local label = ClassLabel(token)
+            local markup = UI and type(UI.IconMarkup) == "function"
+                and UI:IconMarkup(ClassIconSpec(token), 14) or ""
+            if markup ~= "" then
+                parts[#parts + 1] = markup .. " " .. label
+            else
+                parts[#parts + 1] = label
+            end
+        end
+        if #parts == 0 then
+            return ns.T("Any", "不限")
+        end
+        return table.concat(parts, " / ")
+    end
     local function FilterEntries()
         if not catalog or type(catalog.GetFiltered) ~= "function" then
             return {}
         end
-        return catalog:GetFiltered(state.faction, "All", state.classToken, "All")
+        local entries = catalog:GetFiltered("All", "All", state.classToken, "All")
+        if not state.raceToken then
+            return entries
+        end
+        local filtered = {}
+        for _, entry in ipairs(entries) do
+            if entry.race == state.raceToken then
+                filtered[#filtered + 1] = entry
+            end
+        end
+        return filtered
     end
 
     local view = {
         id = "names",
-        title = ns.T("Names", "名称"),
+        title = ns.T("Names", "起名"),
         create = function(panel, ctx)
             local UI = ns.UI
             local dimensionLabels = {
@@ -1888,6 +2611,7 @@ local function BuildNamesView()
             }
             local listView
             local detail = {}
+            state.detail = detail
             local function UpdateDetail(entry)
                 if not detail.title then
                     return
@@ -1895,8 +2619,11 @@ local function BuildNamesView()
                 if not entry then
                     detail.title:SetText(ns.T("Select a name to see why it fits.", "选择一个名字查看推荐理由。"))
                     detail.sub:SetText("")
-                    for _, value in ipairs(detail.values or {}) do
+                    for index, value in ipairs(detail.values or {}) do
                         value:SetText("")
+                        if detail.valueIcons and detail.valueIcons[index] then
+                            detail.valueIcons[index]:SetIcon(nil)
+                        end
                     end
                     detail.loreValue:SetText("")
                     detail.reasonValue:SetText("")
@@ -1910,12 +2637,20 @@ local function BuildNamesView()
                     { ns.T("Suggested race", "推荐种族"), RaceLabel(entry.race) },
                     { ns.T("Culture", "文化"), catalog:GetCultureName(entry.culture or "") },
                     { ns.T("Theme", "主题"), dimensionLabels[entry.dimension] or entry.dimension or "" },
-                    { ns.T("Suggested class", "推荐职业"), FormatClasses(entry) },
+                    { ns.T("Suggested class", "推荐职业"), FormatClassesWithMarkup(entry) },
                     { ns.T("Organization", "组织"), entry.organization or ns.T("None", "无") },
                 }
                 for index, value in ipairs(detail.values or {}) do
                     local field = fields[index]
                     value:SetText(field and tostring(field[2] or "") or "")
+                end
+                if detail.valueIcons then
+                    if detail.valueIcons[1] then
+                        detail.valueIcons[1]:SetIcon(FactionIconSpec(entry.faction))
+                    end
+                    if detail.valueIcons[2] then
+                        detail.valueIcons[2]:SetIcon(RaceIconSpec(entry.race))
+                    end
                 end
                 detail.loreValue:SetText(entry.lore or ns.T("None", "无"))
                 detail.reasonValue:SetText(entry.reason or "")
@@ -1944,29 +2679,41 @@ local function BuildNamesView()
                 end
             end
 
-            local factionDropdown = UI:CreateDropdown(panel, {
+            local raceDropdown = UI:CreateDropdown(panel, {
                 width = 150,
                 x = 0,
                 y = -2,
                 items = function()
-                    local items = {}
-                    for _, key in ipairs({ "All", "Alliance", "Horde" }) do
+                    local items = { { value = "", text = ns.T("All", "全部"), selected = state.raceToken == nil } }
+                    local seenRaces, ordered = {}, {}
+                    for _, entry in ipairs((catalog and catalog.entries) or {}) do
+                        local token = entry.race
+                        if type(token) == "string" and token ~= "" and not seenRaces[token] then
+                            seenRaces[token] = true
+                            ordered[#ordered + 1] = token
+                        end
+                    end
+                    table.sort(ordered, function(a, b)
+                        return string.lower(RaceLabel(a)) < string.lower(RaceLabel(b))
+                    end)
+                    for _, token in ipairs(ordered) do
                         items[#items + 1] = {
-                            value = key,
-                            text = key == "All" and ns.T("All", "全部") or FactionLabel(key),
-                            selected = state.faction == key,
+                            value = token,
+                            text = RaceLabel(token),
+                            icon = RaceIconSpec(token),
+                            selected = state.raceToken == token,
                         }
                     end
                     return items
                 end,
                 onChange = function(value)
-                    state.faction = value or "All"
-                    factionDropdown:SetText(ns.T("Faction: ", "阵营：") ..
-                        (state.faction == "All" and ns.T("All", "全部") or FactionLabel(state.faction)))
+                    state.raceToken = (type(value) == "string" and value ~= "") and value or nil
+                    raceDropdown:SetText(ns.T("Race: ", "种族：") ..
+                        (state.raceToken and RaceLabel(state.raceToken) or ns.T("All", "全部")))
                     Refresh()
                 end,
             })
-            factionDropdown:SetText(ns.T("Faction: ", "阵营：") .. ns.T("All", "全部"))
+            raceDropdown:SetText(ns.T("Race: ", "种族：") .. ns.T("All", "全部"))
 
             local classDropdown = UI:CreateDropdown(panel, {
                 width = 160,
@@ -1981,6 +2728,7 @@ local function BuildNamesView()
                         items[#items + 1] = {
                             value = token,
                             text = ClassLabel(token),
+                            icon = ClassIconSpec(token),
                             selected = state.classToken == token,
                         }
                     end
@@ -2110,6 +2858,7 @@ local function BuildNamesView()
                 wrap = true,
             })
             detail.values = {}
+            detail.valueIcons = {}
             local fieldDefs = {
                 { ns.T("Faction", "阵营"), -64 },
                 { ns.T("Suggested race", "推荐种族"), -86 },
@@ -2127,12 +2876,22 @@ local function BuildNamesView()
                     width = 100,
                     wrap = false,
                 })
+                local iconField = index == 1 or index == 2
+                if iconField then
+                    detail.valueIcons[index] = UI:CreateIcon(detail.panel, {
+                        size = 16,
+                        point = "TOPLEFT",
+                        relativePoint = "TOPLEFT",
+                        x = 122,
+                        y = def[2] - 1,
+                    })
+                end
                 detail.values[index] = UI:CreateLabel(detail.panel, {
                     kind = "value",
                     text = "",
-                    x = 122,
+                    x = iconField and 144 or 122,
                     y = def[2],
-                    width = 320,
+                    width = iconField and 298 or 320,
                     wrap = false,
                 })
             end
@@ -2189,183 +2948,7 @@ local function BuildNamesView()
             -- Filter state is local and refreshed on interaction.
         end,
     }
-    return view
-end
-
--- Weekly progress view --------------------------------------------------------
-local function BuildWeeklyView()
-    local state = { values = {}, listView = nil, listHolder = nil, empty = nil }
-
-    local function Update(panel, ctx)
-        local UI = ns.UI
-        local db = GetDB(ctx)
-        local entries = BuildWeeklyEntries(db)
-        local current = CurrentWeeklyDisplay(db, entries)
-
-        SetLabelText(state.values.tracked, tostring(#entries))
-        SetLabelText(state.values.current, current and current.name or "—")
-        SetLabelText(state.values.level, current and current.level > 0 and tostring(current.level) or "—")
-        SetLabelText(state.values.ilvl, current and FormatIlvl(current.ilvl) or "—")
-        SetLabelText(state.values.zone, current and (current.zone ~= "" and current.zone or "—") or "—")
-        SetLabelText(state.values.updated, current and FormatTimestamp(current.updated, "—") or "—")
-
-        if state.weeklyList then
-            state.weeklyList:SetData(entries)
-        end
-    end
-
-    local view = {
-        id = "weekly",
-        title = ns.T("Weekly", "每周"),
-        create = function(panel, ctx)
-            local UI = ns.UI
-            state.panel = panel
-            state.ctx = ctx
-            state.values = {}
-
-            local leftPanel = UI:CreatePanel(panel, {
-                width = 468,
-                anchor = {
-                    { "TOPLEFT", panel, "TOPLEFT", 0, 0 },
-                    { "BOTTOMLEFT", panel, "BOTTOMLEFT", 0, 0 },
-                },
-                variant = "transparent",
-            })
-            UI:CreateLabel(leftPanel, {
-                kind = "sectionTitle",
-                text = ns.T("Weekly Summary", "每周摘要"),
-                x = 0,
-                y = 0,
-                width = 460,
-            })
-            local _, values = CreateStatList(leftPanel, UI, {
-                width = 468,
-                x = 0,
-                y = -26,
-                rows = {
-                    { key = "tracked", label = ns.T("Characters Tracked", "已记录角色") },
-                    { key = "current", label = ns.T("Current Character", "当前角色") },
-                    { key = "level", label = ns.T("Current Level", "当前等级") },
-                    { key = "ilvl", label = ns.T("Current Item Level", "当前物品等级") },
-                    { key = "zone", label = ns.T("Current Zone", "当前区域") },
-                    { key = "updated", label = ns.T("Last Updated", "最近更新") },
-                },
-            })
-            state.values = values
-
-            UI:CreateButton(leftPanel, {
-                text = ns.T("Refresh Snapshot", "刷新快照"),
-                width = 128,
-                height = 22,
-                x = 0,
-                y = -202,
-                onClick = function()
-                    local recorded = RecordCharacterSnapshot({ source = "refresh" }, GetDB(ctx))
-                    Update(panel, ctx)
-                    if not recorded and ctx and ctx.Print then
-                        ctx:Print(ns.T("Unable to read current character data.", "无法读取当前角色数据。"))
-                    end
-                    if type(API.RequestRefresh) == "function" then
-                        API:RequestRefresh()
-                    end
-                end,
-            })
-
-            UI:CreateLabel(panel, {
-                kind = "sectionTitle",
-                text = ns.T("Character Progress", "角色进度"),
-                x = 492,
-                y = 0,
-                width = 456,
-            })
-            local tableHolder = UI:CreatePanel(panel, {
-                anchor = {
-                    { "TOPLEFT", panel, "TOPLEFT", 492, -28 },
-                    { "BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0 },
-                },
-                variant = "transparent",
-            })
-            state.listHolder = tableHolder
-
-            local weeklyList = UI:CreateList(tableHolder, {
-                rowHeight = 36,
-                rowWidth = 436,
-                rightInset = 20,
-                emptyText = ns.T("No weekly records yet. Click Refresh Snapshot to record the current character.",
-                    "尚无每周记录。请点击刷新快照以记录当前角色。"),
-                emptyX = 6,
-                emptyY = -10,
-                emptyWidth = 420,
-                onSelect = function(entry)
-                    if entry then
-                        OpenCharactersTab()
-                    end
-                end,
-                onBind = function(row, entry)
-                    if not row.character then
-                        row.character = UI:CreateCharacterRow(row, {
-                            width = 436,
-                            height = 32,
-                            x = 0,
-                            y = -2,
-                            showLevel = false,
-                            showRealm = false,
-                            showItemLevel = false,
-                            showGold = false,
-                            nameWidth = 110,
-                            rightWidth = 90,
-                        })
-                        UI:AttachTooltip(row.character, function()
-                            local current = row.character:GetCharacter()
-                            local weeklyEntry = current and current._weeklyEntry
-                            if not weeklyEntry then
-                                return nil
-                            end
-                            return {
-                                title = tostring(weeklyEntry.name or ""),
-                                fields = {
-                                    { label = ns.T("Class", "职业"), value = tostring(weeklyEntry.class or "--") },
-                                    { label = ns.T("Level", "等级"), value = tostring(weeklyEntry.level or 0) },
-                                    { label = ns.T("Item Level", "物品等级"), value = FormatIlvl(weeklyEntry.ilvl) },
-                                    { label = ns.T("Gold", "金币"), value = FormatMoneyText(UI, weeklyEntry.gold) },
-                                    { label = ns.T("Zone", "区域"), value = (weeklyEntry.zone ~= "" and weeklyEntry.zone or "--") },
-                                    { label = ns.T("Updated", "更新"), value = FormatTimestamp(weeklyEntry.updated, "--") },
-                                },
-                                width = 300,
-                            }
-                        end)
-                    end
-                    if entry then
-                        local meta = ns.T("Lv ", "等级 ") .. tostring(entry.level or 0)
-                            .. " · " .. ns.T("iLvl ", "物品等级 ") .. FormatIlvl(entry.ilvl)
-                            .. " · " .. FormatMoneyText(UI, entry.gold)
-                        row.character:SetCharacter({
-                            name = entry.name,
-                            classFile = entry.classFile,
-                            classToken = entry.classToken,
-                            classID = entry.classID,
-                            class = entry.class,
-                            meta = meta,
-                            rightText = FormatTimestamp(entry.updated, "--"),
-                            _weeklyEntry = entry,
-                        })
-                    else
-                        row.character:SetCharacter({ name = "", meta = "", rightText = "" })
-                    end
-                end,
-            })
-            state.weeklyList = weeklyList
-
-            Update(panel, ctx)
-        end,
-        refresh = function(panel, ctx)
-            state.panel = panel
-            state.ctx = ctx
-            if state.weeklyList then
-                Update(panel, ctx)
-            end
-        end,
-    }
+    view._state = state
     return view
 end
 
@@ -2493,7 +3076,7 @@ local function BuildGoldView()
 
     local view = {
         id = "gold",
-        title = ns.T("Gold", "金币"),
+        title = ns.T("Balance", "余额总览"),
         create = function(panel, ctx)
             local UI = ns.UI
             state.panel = panel
@@ -2638,23 +3221,64 @@ end
 local scannerTokens = {}
 local scannerRegistered = {}
 
+local function OnScannerEvent(event)
+    local now = Now()
+    local identity = GetPlayerIdentity()
+    local key = identity and identity.key or nil
+    local coalesce = event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD"
+        or event == "ZONE_CHANGED_NEW_AREA"
+    if coalesce and key and key == lastSnapshotKey and now > 0 and lastSnapshotAt > 0
+        and now - lastSnapshotAt >= 0 and now - lastSnapshotAt < 3 then
+        return
+    end
+    local recorded = RecordCharacterSnapshot({ source = "event" })
+    if recorded and type(API.RequestRefresh) == "function" then
+        pcall(API.RequestRefresh, API)
+    end
+end
+
 local function RegisterScannerEvents()
     if type(API.RegisterEvent) ~= "function" then
         return
     end
-    local events = { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP" }
+    local events = { "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "PLAYER_SPECIALIZATION_CHANGED" }
     for _, event in ipairs(events) do
         if not scannerRegistered[event] then
-            local ok, token = pcall(API.RegisterEvent, API, event, function()
-                RecordCharacterSnapshot({ source = "event" })
-                if type(API.RequestRefresh) == "function" then
-                    pcall(API.RequestRefresh, API)
-                end
-            end)
+            local ok, token = pcall(API.RegisterEvent, API, event, OnScannerEvent)
             if ok and token then
                 scannerRegistered[event] = token
                 scannerTokens[#scannerTokens + 1] = token
             end
+        end
+    end
+    if not scannerRegistered["QUEST_LOG_UPDATE"] then
+        local ok, token = pcall(API.RegisterEvent, API, "QUEST_LOG_UPDATE", function()
+            local db = EnsureDB(ns.db)
+            if not db then
+                return
+            end
+            local identity = GetPlayerIdentity()
+            if not identity then
+                return
+            end
+            local char = db.characters[identity.key]
+            if type(char) ~= "table" then
+                return
+            end
+            local info = {}
+            CollectCurrentQuestLog(info)
+            if type(info.questLog) ~= "table" then
+                return
+            end
+            MergeQuestTitles(db, info)
+            char.questLog = info.questLog
+            if type(API.RequestRefresh) == "function" then
+                pcall(API.RequestRefresh, API)
+            end
+        end)
+        if ok and token then
+            scannerRegistered["QUEST_LOG_UPDATE"] = token
+            scannerTokens[#scannerTokens + 1] = token
         end
     end
 end
@@ -2669,16 +3293,97 @@ local function UnregisterScannerEvents()
     scannerRegistered = {}
 end
 
+-- Shared roster snapshot service (consumed by Summary and other roster views).
+local RosterService = {
+    GetEntries = function(self)
+        local db = EnsureDB(ns.db)
+        if not db then
+            return {}
+        end
+        return ns.CopyTable(BuildCharacterEntries(db))
+    end,
+    GetCharacter = function(self, key)
+        local db = EnsureDB(ns.db)
+        local char = db and type(db.characters) == "table" and db.characters[key] or nil
+        return char and ns.CopyTable(char) or nil
+    end,
+    Refresh = function(self, opts)
+        return RecordCharacterSnapshot(type(opts) == "table" and opts or { source = "api" }, EnsureDB(ns.db))
+    end,
+    GetReputationFactions = function(self)
+        local db = EnsureDB(ns.db)
+        if db and type(db.reputationFactions) == "table" then
+            return ns.CopyTable(db.reputationFactions)
+        end
+        return {}
+    end,
+    GetAccountReputations = function(self)
+        local db = EnsureDB(ns.db)
+        if db and type(db.accountReputations) == "table" then
+            return ns.CopyTable(db.accountReputations)
+        end
+        return {}
+    end,
+    GetQuestTitles = function(self)
+        local db = EnsureDB(ns.db)
+        if db and type(db.questTitles) == "table" then
+            return ns.CopyTable(db.questTitles)
+        end
+        return {}
+    end,
+    GetRevision = function(self)
+        local db = EnsureDB(ns.db)
+        return db and tonumber(db.revision or db.rosterRevision) or 0
+    end,
+    GetAltGroups = function(self, key)
+        local db = EnsureDB(ns.db)
+        local char = db and type(db.characters) == "table" and db.characters[key] or nil
+        return CopyCharacterTags(char and char.altGroups)
+    end,
+    SetAltGroups = function(self, key, list)
+        local db = EnsureDB(ns.db)
+        local char = db and type(db.characters) == "table" and db.characters[key] or nil
+        if type(char) ~= "table" then
+            return false
+        end
+        local groups = NormalizeCharacterTags(list)
+        char.altGroups = #groups > 0 and groups or nil
+        char.tagsUpdatedAt = Now()
+        db.revision = (tonumber(db.revision) or 0) + 1
+        return true, CopyCharacterTags(char.altGroups)
+    end,
+    GetBankTypes = function(self, key)
+        local db = EnsureDB(ns.db)
+        local char = db and type(db.characters) == "table" and db.characters[key] or nil
+        return CopyCharacterTags(char and char.bankTypes)
+    end,
+    SetBankTypes = function(self, key, list)
+        local db = EnsureDB(ns.db)
+        local char = db and type(db.characters) == "table" and db.characters[key] or nil
+        if type(char) ~= "table" then
+            return false
+        end
+        local types = NormalizeCharacterTags(list)
+        char.bankTypes = #types > 0 and types or nil
+        char.tagsUpdatedAt = Now()
+        db.revision = (tonumber(db.revision) or 0) + 1
+        return true, CopyCharacterTags(char.bankTypes)
+    end,
+}
+API:RegisterService("roster", 1, RosterService)
+ns.RosterService = RosterService
+
 -- Module definitions ----------------------------------------------------------
 API:DefineModule({
     id = "overview",
     api = 1,
-    title = ns.T("Warband Overview", "战团总览"),
-    description = ns.T("Review your warband's character counts, max-level status, item level, gold and coverage at a glance, with quick switches for panels and components.",
-        "一眼查看战团角色数量、满级情况、物品等级、金币与覆盖率，并快捷开关常用面板与组件。"),
+    title = ns.T("Class Distribution", "职业分布"),
+    description = ns.T("Class and specialization distribution across the warband, with character counts on every class card and specialization chip.",
+        "展示战团的职业与专精分布，每张职业卡片和专精胶囊都显示角色数量。"),
     category = "character",
+    group = "warband",
     order = 10,
-    keywords = { "overview", "warband", "quick", "总览", "战团", "快捷" },
+    keywords = { "overview", "class", "distribution", "warband", "summary", "总览", "职业分布", "战团", "统计" },
     hasSettings = false,
     views = { BuildOverviewView() },
 })
@@ -2686,12 +3391,13 @@ API:DefineModule({
 API:DefineModule({
     id = "matrix",
     api = 1,
-    title = ns.T("Class Matrix", "职业矩阵"),
-    description = ns.T("Explore race and class combinations with colored cells showing character counts and coverage.",
-        "用颜色单元格查看各种族与职业组合的角色数量与覆盖情况。"),
+    title = ns.T("Race Distribution", "种族分布"),
+    description = ns.T("Explore race and class combinations and jump to every character of a combination; duplicates are counted.",
+        "以种族与职业组合表格展示分布，点击单元格查看该组合下的所有角色；重复角色同样完整计入。"),
     category = "character",
+    group = "warband",
     order = 15,
-    keywords = { "matrix", "class", "race", "coverage", "矩阵", "职业", "种族", "覆盖" },
+    keywords = { "matrix", "class", "race", "explore", "种族", "种族分布", "职业", "组合", "探索" },
     hasSettings = false,
     views = { BuildMatrixView() },
 })
@@ -2700,44 +3406,26 @@ API:DefineModule({
     id = "characters",
     api = 1,
     title = ns.T("Warband Characters", "战团角色"),
-    description = ns.T("Browse every character in your warband and inspect its stored details and notes.",
-        "浏览战团中的每个角色并查看已保存的详细信息与备注。"),
+    description = ns.T("Browse every character in your warband by race and class and inspect its stored details.",
+        "按种族与职业浏览战团中的每个角色并查看详细信息。"),
     category = "character",
-    order = 20,
+    order = 30,
     keywords = { "characters", "roster", "角色", "战团" },
     hasSettings = false,
     views = { BuildCharactersView() },
-})
-
-API:DefineModule({
-    id = "names",
-    api = 1,
-    title = ns.T("Name Suggestions", "命名建议"),
-    description = ns.T("Generate lore-flavored name ideas by race and class.",
-        "按种族与职业生成带有世界观风格的命名建议。"),
-    category = "character",
-    order = 30,
-    keywords = { "names", "name", "suggestions", "命名", "角色名" },
-    hasSettings = false,
-    views = { BuildNamesView() },
-})
-
-API:DefineModule({
-    id = "weekly",
-    api = 1,
-    title = ns.T("Weekly Progress", "每周进度"),
-    description = ns.T("Review weekly character snapshots and refresh the current character's progress.",
-        "查看各角色的每周进度快照并刷新当前角色的进度记录。"),
-    category = "character",
-    order = 40,
-    keywords = { "weekly", "progress", "每周", "进度" },
-    hasSettings = false,
-    views = { BuildWeeklyView() },
     OnEnable = function(module)
         RegisterScannerEvents()
-        local recorded = RecordCharacterSnapshot({ source = "login" })
-        if recorded and type(API.RequestRefresh) == "function" then
-            pcall(API.RequestRefresh, API)
+        local function scanLogin()
+            if module._enabled then
+                OnScannerEvent("PLAYER_LOGIN")
+            end
+        end
+        if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+            -- Defer the login snapshot out of the PLAYER_LOGIN frame; the
+            -- PLAYER_ENTERING_WORLD event coalesces with this scan if it wins.
+            C_Timer.After(1.0, scanLogin)
+        else
+            scanLogin()
         end
     end,
     OnDisable = function(module)
@@ -2746,17 +3434,28 @@ API:DefineModule({
 })
 
 API:DefineModule({
+    id = "names",
+    api = 1,
+    title = ns.T("Name Suggestions", "命名建议"),
+    description = ns.T("Browse lore-flavored name ideas by race and class.",
+        "按种族与职业浏览带有世界观风格的命名建议。"),
+    category = "character",
+    order = 50,
+    keywords = { "names", "name", "suggestions", "命名", "角色名" },
+    hasSettings = false,
+    views = { BuildNamesView() },
+})
+
+API:DefineModule({
     id = "gold",
     api = 1,
     title = ns.T("Gold", "金币"),
-    description = ns.T("Review warband gold totals and recent ledger entries.",
-        "查看战团金币总额与最近的金币记录。"),
-    category = "character",
+    description = ns.T("Review warband gold balances and refresh the current character's balance snapshot.",
+        "查看战团金币余额并刷新当前角色的余额快照。"),
+    category = "items",
+    group = "economy",
     order = 50,
-    keywords = { "gold", "money", "ledger", "金币", "记录" },
+    keywords = { "gold", "money", "balance", "金币", "余额" },
     hasSettings = false,
     views = { BuildGoldView() },
-    OnEnable = function(module)
-        RecordGoldSnapshot({ source = "login" })
-    end,
 })

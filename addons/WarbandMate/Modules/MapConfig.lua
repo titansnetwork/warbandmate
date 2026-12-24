@@ -308,8 +308,8 @@ WarbandMateAPI:DefineModule({
     id = "worldmap",
     api = 1,
     title = T("World Map", "世界地图"),
-    description = T("Player coordinates on the world map and removing the world map open fade.",
-        "在世界地图上显示玩家坐标，并去除世界地图打开时的淡入效果。"),
+    description = T("Player coordinates on the world map, removing the world map open fade and hiding unexplored map fog.",
+        "在世界地图上显示玩家坐标，去除世界地图打开时的淡入效果，并可一键隐藏未探索区域迷雾。"),
     category = "interface",
     group = "maps",
     order = 65,
@@ -419,6 +419,28 @@ WarbandMateAPI:DefineModule({
                     local target = GetGlobal("WorldMapFrame") or frame
                     if originalAlpha and IsFrameObject(target) and type(target.SetAlpha) == "function" then
                         pcall(target.SetAlpha, target, originalAlpha)
+                    end
+                end)
+            end,
+        },
+        {
+            id = "worldmap.clearFog",
+            name = T("Clear world map fog", "一键去迷雾"),
+            description = T("Visually hides unexplored map fog on the world map without changing exploration state, achievements or server data. Restores the fog when disabled.",
+                "仅视觉隐藏世界地图上的未探索区域迷雾，不改变真实探索状态、成就或服务器数据；关闭后恢复地图迷雾。"),
+            group = T("Display", "显示"),
+            order = 30,
+            default = false,
+            keywords = { "fog", "fog of war", "clear fog", "exploration", "map", "迷雾", "去迷雾", "探索", "世界地图" },
+            activate = function(ctx)
+                local mapPins = ns.MapPins
+                if mapPins and type(mapPins.SetFogRemoval) == "function" then
+                    mapPins:SetFogRemoval(true)
+                end
+                ctx:AddCleanup(function()
+                    local pins = ns.MapPins
+                    if pins and type(pins.SetFogRemoval) == "function" then
+                        pins:SetFogRemoval(false)
                     end
                 end)
             end,

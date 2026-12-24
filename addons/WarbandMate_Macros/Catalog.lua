@@ -110,6 +110,9 @@ local SPELL_IDS = {
     ["Power Infusion"] = 10060,
     ["Ascendance"] = 114050,
     ["Single-Button Assistant"] = 1229376,
+    ["Arcane Surge"] = 365350,
+    ["Dragonrage"] = 375087,
+    ["Incarnation: Tree of Life"] = 33891,
 }
 
 local sortedSpellNames = nil
@@ -1539,6 +1542,145 @@ function Macros:GetMacroName(entry)
     return entry.macroName or ("WM " .. entry.name)
 end
 
+local DEFAULT_MACRO_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+local CATEGORY_FALLBACK_ICONS = {
+    cancel = "Interface\\Icons\\INV_Misc_Note_01",
+    focus = "Interface\\Icons\\INV_Misc_Map_01",
+    burst = "Interface\\Icons\\INV_Misc_Gem_01",
+    interrupt = "Interface\\Icons\\INV_Misc_Note_01",
+    defensive = "Interface\\Icons\\INV_Misc_Note_01",
+    heal = "Interface\\Icons\\INV_Misc_Note_01",
+    utility = "Interface\\Icons\\INV_Misc_Note_01",
+    assist = "Interface\\Icons\\INV_Misc_Book_09",
+    dungeon = "Interface\\Icons\\INV_Misc_Map_01",
+    group = "Interface\\Icons\\INV_Misc_Map_01",
+    race = "Interface\\Icons\\INV_Misc_Note_01",
+}
+local ENTRY_FALLBACK_ICONS = {
+    randommount = "Interface\\Icons\\Ability_Mount_RidingHorse",
+    dismount = "Interface\\Icons\\Ability_Mount_RidingHorse",
+    hearthstone = "Interface\\Icons\\Spell_Arcane_TeleportStormwind",
+    leavevehicle = "Interface\\Icons\\INV_Misc_Map_01",
+    release = "Interface\\Icons\\INV_Misc_Map_01",
+    trinkets = "Interface\\Icons\\INV_Misc_Gem_01",
+    racialburst = "Interface\\Icons\\INV_Misc_Gem_01",
+}
+local macroIconCache = {}
+
+local function ValidIconSpec(icon)
+    if type(icon) == "number" then
+        return icon > 0
+    end
+    return type(icon) == "string" and icon ~= ""
+end
+
+local function ResolveSpellTexture(spellID, spellName)
+    local ui = WarbandMateAPI and type(WarbandMateAPI.GetUI) == "function"
+        and WarbandMateAPI:GetUI() or ns.UI
+    local data = ui and type(ui.Data) == "table" and ui.Data or nil
+    local spellNs = rawget(_G, "C_Spell")
+    local getTexture = rawget(_G, "GetSpellTexture")
+    if spellID then
+        if type(spellNs) == "table" and type(spellNs.GetSpellTexture) == "function" then
+            local ok, texture = pcall(spellNs.GetSpellTexture, spellID)
+            if ok and ValidIconSpec(texture) then
+                return texture
+            end
+        end
+        if type(getTexture) == "function" then
+            local ok, texture = pcall(getTexture, spellID)
+            if ok and ValidIconSpec(texture) then
+                return texture
+            end
+        end
+        if data and type(data.Spell) == "function" then
+            local ok, spell = pcall(data.Spell, spellID)
+            if ok and type(spell) == "table" and ValidIconSpec(spell.icon) then
+                return spell.icon
+            end
+        end
+    end
+    if type(spellName) == "string" and spellName ~= "" then
+        if type(spellNs) == "table" and type(spellNs.GetSpellTexture) == "function" then
+            local ok, texture = pcall(spellNs.GetSpellTexture, spellName)
+            if ok and ValidIconSpec(texture) then
+                return texture
+            end
+        end
+        if type(getTexture) == "function" then
+            local ok, texture = pcall(getTexture, spellName)
+            if ok and ValidIconSpec(texture) then
+                return texture
+            end
+        end
+    end
+    return nil
+end
+
+local function ExtractMacroSpellName(body)
+    if type(body) ~= "string" or body == "" then
+        return nil
+    end
+    local lines = {}
+    for line in body:gmatch("[^\r\n]+") do
+        lines[#lines + 1] = line:gsub("^%s+", ""):gsub("%s+$", "")
+    end
+    for _, line in ipairs(lines) do
+        local tip = line:match("^#showtooltip%s+(.+)$")
+        if tip and tip ~= "" then
+            tip = tip:gsub("%[.-%]", "")
+            tip = tip:match("^%s*(.-)%s*$") or ""
+            if tip ~= "" then
+                return tip
+            end
+        end
+    end
+    for _, line in ipairs(lines) do
+        local rest = line:match("^/cast%s+(.+)$")
+            or line:match("^/use%s+(.+)$")
+            or line:match("^/cancelaura%s+(.+)$")
+        if rest and rest ~= "" then
+            rest = rest:gsub("%[.-%]", "")
+            rest = rest:match("^%s*(.-)%s*$") or ""
+            if rest ~= "" and not rest:match("^%d") and not rest:find("^item:") then
+                return rest
+            end
+        end
+    end
+    return nil
+end
+
+function Macros:GetEntryIcon(entry)
+    if type(entry) ~= "table" then
+        return DEFAULT_MACRO_ICON
+    end
+    if ValidIconSpec(entry.icon) then
+        return entry.icon
+    end
+    if type(entry.id) == "string" and macroIconCache[entry.id] then
+        return macroIconCache[entry.id]
+    end
+    local spellName = ExtractMacroSpellName(entry.body)
+    local spellID = spellName and SPELL_IDS[spellName] or nil
+    local localizedName = nil
+    if spellName and spellID then
+        localizedName = LocalizedSpellName(spellName)
+    end
+    local icon = ResolveSpellTexture(spellID, localizedName or spellName)
+    if not icon and spellName and localizedName == nil then
+        icon = ResolveSpellTexture(nil, spellName)
+    end
+    if not icon then
+        icon = ENTRY_FALLBACK_ICONS[entry.id]
+            or CATEGORY_FALLBACK_ICONS[entry.category]
+            or DEFAULT_MACRO_ICON
+    end
+    if type(entry.id) == "string" then
+        macroIconCache[entry.id] = icon
+    end
+    return icon
+end
+
 function Macros:FindExisting(entry)
     local name = self:GetMacroName(entry)
     if type(GetMacroIndexByName) == "function" then
@@ -1568,7 +1710,7 @@ function Macros:Create(entry, overwrite)
     if #body > 255 then
         return false, T("Macro body exceeds 255 characters.", "宏内容超过 255 个字符。")
     end
-    local icon = entry.icon or "INV_Misc_QuestionMark"
+    local icon = self:GetEntryIcon(entry)
     local existing = self:FindExisting(entry)
     if existing then
         if not overwrite then

@@ -19,13 +19,24 @@ local function IsSecretValue(value)
 end
 
 local function SafeString(value)
-    if type(value) ~= "string" or value == "" then
+    if type(value) ~= "string" then
         return nil
     end
     if IsSecretValue(value) then
         return nil
     end
+    if value == "" then
+        return nil
+    end
     return value
+end
+
+local function SafeBoolCall(fn, ...)
+    if type(fn) ~= "function" then
+        return false
+    end
+    local ok, value = pcall(fn, ...)
+    return ok and value == true
 end
 
 local function Now()
@@ -95,18 +106,33 @@ local function SetTimestampsValue(value)
     SetCVarSafe("showTimestamps", value)
 end
 
+-- showTimestamps is a strftime format string or "none"; legacy all/current
+-- values are not valid CVar values and render literally as a prefix.
+local TIMESTAMP_FORMATS = {
+    ["%H:%M"] = true,
+    ["%I:%M %p"] = true,
+    ["%H:%M:%S"] = true,
+}
+
+local function NormalizeTimestampFormat(value)
+    if type(value) == "string" and TIMESTAMP_FORMATS[value] then
+        return value
+    end
+    return "%H:%M"
+end
+
+local function NormalizePreviousTimestamp(value)
+    if type(value) ~= "string" or value == "" then
+        return "none"
+    end
+    if value == "all" or value == "current" or value == "default" then
+        return "none"
+    end
+    return value
+end
+
 local function ApplyTimestampsOptions(ctx)
-    local format = ctx:GetOption("format") or "default"
-    if format ~= "default" and format ~= "" then
-        SetTimestampsValue(format)
-        return
-    end
-    local mode = ctx:GetOption("mode") or "all"
-    if mode == "current" then
-        SetTimestampsValue("current")
-    else
-        SetTimestampsValue("all")
-    end
+    SetTimestampsValue(NormalizeTimestampFormat(ctx:GetOption("format")))
 end
 
 local CHAT_EVENTS = {
@@ -265,16 +291,6 @@ local function CopyChatLog()
     ns.API:CopyText(text)
 end
 
-local function CopyChatHistory()
-    local text = BuildChatText("history", 100, true)
-    if not text then
-        ns:Print(ns.T("No chat history saved yet. Enable Save Chat History first.",
-            "暂无已保存的聊天记录，请先开启“保存聊天记录”功能。"))
-        return
-    end
-    ns.API:CopyText(text)
-end
-
 -- Chat edit box command history ------------------------------------------------
 local commandHistoryState = {
     ctx = nil,
@@ -350,6 +366,9 @@ local function EnsureCommandHistoryHooks()
         if not state.ctx or not state.ctx:IsActive() or not state.lines then
             return
         end
+        if IsInChatLockdown() then
+            return
+        end
         local raw = SafeString(text)
         if not raw then
             return
@@ -391,6 +410,10 @@ local function EnsureCommandHistoryHooks()
             return
         end
         if IsInChatLockdown() then
+            return
+        end
+        if SafeBoolCall(IsAltKeyDown) or SafeBoolCall(IsControlKeyDown)
+            or SafeBoolCall(IsShiftKeyDown) then
             return
         end
         local lines = state.lines
@@ -509,162 +532,6 @@ local function HookMethod(ctx, target, name, callback)
             pcall(callback, ...)
         end
     end)
-end
-
--- Shorten channel prefixes -----------------------------------------------------
-local SHORT_TAGS = {
-    GUILD = ns.T("G", "会"),
-    OFFICER = ns.T("O", "官"),
-    PARTY = ns.T("P", "队"),
-    RAID = ns.T("R", "团"),
-    INSTANCE_CHAT = ns.T("I", "副"),
-    CHANNEL = {
-        [1] = ns.T("W", "世"),
-        [2] = ns.T("T", "贸"),
-        [22] = ns.T("LD", "防"),
-        [23] = ns.T("WD", "防世"),
-        [26] = ns.T("LFG", "组"),
-        [32] = ns.T("NC", "新"),
-        [42] = ns.T("S", "服"),
-    },
-}
-
-local function ShortenChannelsTransform(text)
-    text = text:gsub("(|Hchannel:channel:(%d+)|h)[^|]*(|h)", function(prefix, id, tail)
-        local tag = SHORT_TAGS.CHANNEL[tonumber(id)] or tostring(id)
-        return prefix .. "[" .. tag .. "]" .. tail
-    end)
-    local channelTags = {
-        GUILD = SHORT_TAGS.GUILD,
-        OFFICER = SHORT_TAGS.OFFICER,
-        PARTY = SHORT_TAGS.PARTY,
-        RAID = SHORT_TAGS.RAID,
-        INSTANCE_CHAT = SHORT_TAGS.INSTANCE_CHAT,
-    }
-    for channelType, tag in pairs(channelTags) do
-        local prefixPattern = "(|Hchannel:" .. channelType .. "|h)[^|]*(|h)"
-        text = text:gsub(prefixPattern, function(prefix, tail)
-            return prefix .. "[" .. tag .. "]" .. tail
-        end)
-    end
-    return text
-end
-
--- Compact system messages ------------------------------------------------------
-local function CompileChatFormat(fmt)
-    if type(fmt) ~= "string" or fmt == "" then
-        return nil
-    end
-    local out = { "^" }
-    local index = 1
-    while index <= #fmt do
-        local c = fmt:sub(index, index)
-        if c == "%" then
-            local nextChar = fmt:sub(index + 1, index + 1)
-            if nextChar == "s" then
-                out[#out + 1] = "(.-)"
-            elseif nextChar == "d" then
-                out[#out + 1] = "(%d+)"
-            elseif nextChar == "%" then
-                out[#out + 1] = "%%"
-            else
-                out[#out + 1] = "%" .. nextChar
-            end
-            index = index + 2
-        else
-            if c:match("[%^%$%(%)%.%[%]%*%+%-%?]") then
-                out[#out + 1] = "%" .. c
-            else
-                out[#out + 1] = c
-            end
-            index = index + 1
-        end
-    end
-    return table.concat(out)
-end
-
-local function FormatCompactTemplate(template, ...)
-    local args = { ... }
-    local count = select("#", ...)
-    local ok, result = pcall(function()
-        return (template:gsub("%%(%d)", function(indexText)
-            local index = tonumber(indexText)
-            if index and index >= 1 and index <= count then
-                return tostring(args[index] or "")
-            end
-            return ""
-        end))
-    end)
-    if ok and type(result) == "string" then
-        return result
-    end
-    return template
-end
-
-local function BuildCompactRules()
-    local rulesByEvent = {}
-    local function AddRule(event, globalKey, templateEn, templateZh, option)
-        local fmt = _G[globalKey]
-        local pattern = CompileChatFormat(fmt)
-        if not pattern then
-            return
-        end
-        rulesByEvent[event] = rulesByEvent[event] or {}
-        rulesByEvent[event][#rulesByEvent[event] + 1] = {
-            pattern = pattern,
-            template = ns.T(templateEn, templateZh),
-            option = option,
-        }
-    end
-
-    AddRule("CHAT_MSG_LOOT", "LOOT_ITEM_PUSHED_SELF", "Loot: %1", "拾取：%1", "loot")
-    AddRule("CHAT_MSG_LOOT", "LOOT_ITEM_SELF", "Loot: %1", "拾取：%1", "loot")
-    AddRule("CHAT_MSG_LOOT", "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "Loot: %1x%2", "拾取：%1x%2", "loot")
-    AddRule("CHAT_MSG_LOOT", "LOOT_ITEM_SELF_MULTIPLE", "Loot: %1x%2", "拾取：%1x%2", "loot")
-    AddRule("CHAT_MSG_LOOT", "CHANGED_OWN_ITEM", "Changed: %1 -> %2", "变更：%1 → %2", "loot")
-    AddRule("CHAT_MSG_LOOT", "LOOT_ITEM", "%1 looted: %2", "%1 拾取了：%2", "loot")
-    AddRule("CHAT_MSG_LOOT", "LOOT_ITEM_MULTIPLE", "%1 looted: %2x%3", "%1 拾取了：%2x%3", "loot")
-    AddRule("CHAT_MSG_MONEY", "YOU_LOOT_MONEY", "Loot: %1", "拾取：%1", "currency")
-    AddRule("CHAT_MSG_CURRENCY", "CURRENCY_GAINED", "Loot: %1", "拾取：%1", "currency")
-    AddRule("CHAT_MSG_CURRENCY", "CURRENCY_GAINED_MULTIPLE", "Loot: %1x%2", "拾取：%1x%2", "currency")
-    AddRule("CHAT_MSG_COMBAT_XP_GAIN", "COMBATLOG_XPGAIN_FIRSTPERSON_UNNAMED", "XP: %1", "经验：%1", "xp")
-    AddRule("CHAT_MSG_COMBAT_XP_GAIN", "COMBATLOG_XPGAIN_FIRSTPERSON", "XP: %2 from %1", "经验：%2（来自 %1）", "xp")
-    AddRule("CHAT_MSG_COMBAT_XP_GAIN", "COMBATLOG_XPGAIN_EXHAUSTION1", "XP: %2 (%3), from %1",
-        "经验：%2（%3，来自 %1）", "xp")
-    AddRule("CHAT_MSG_COMBAT_XP_GAIN", "COMBATLOG_XPGAIN_QUEST", "XP: %1%2 (%3)", "经验：%1%2（%3）", "xp")
-    AddRule("CHAT_MSG_SYSTEM", "ERR_QUEST_REWARD_EXP_I", "XP: %1", "经验：%1", "xp")
-    AddRule("CHAT_MSG_SYSTEM", "ERR_QUEST_REWARD_MONEY_S", "Loot: %1", "拾取：%1", "currency")
-    AddRule("CHAT_MSG_ACHIEVEMENT", "ACHIEVEMENT_BROADCAST", "%1 earned %2", "%1 获得了成就：%2", "achievement")
-    AddRule("CHAT_MSG_GUILD_ACHIEVEMENT", "ACHIEVEMENT_BROADCAST", "%1 earned %2", "%1 获得了成就：%2", "achievement")
-    AddRule("CHAT_MSG_WHISPER_INFORM", "CHAT_WHISPER_INFORM_GET", "To %1: ", "对 %1：", "whisper")
-    AddRule("CHAT_MSG_BN_WHISPER_INFORM", "CHAT_BN_WHISPER_INFORM_GET", "To %1: ", "对 %1：", "whisper")
-    return rulesByEvent
-end
-
-local function CreateCompactTransform(ctx)
-    local rulesByEvent = BuildCompactRules()
-    return function(text, event)
-        local rules = rulesByEvent[event]
-        if not rules then
-            return text
-        end
-        for _, rule in ipairs(rules) do
-            if ctx:GetOption(rule.option) ~= false then
-                local captures = { string.match(text, rule.pattern) }
-                if captures[1] ~= nil then
-                    local replacement = FormatCompactTemplate(rule.template, unpack(captures))
-                    local count
-                    text, count = text:gsub(rule.pattern, function()
-                        return replacement
-                    end, 1)
-                    if count and count > 0 then
-                        return text
-                    end
-                end
-            end
-        end
-        return text
-    end
 end
 
 -- Class-colored player names ---------------------------------------------------
@@ -826,248 +693,242 @@ local function URLsTransform(text)
     return text
 end
 
-local function RegisterChatBlockFilter(ctx, events, predicate)
-    local add, remove = GetFilterAPI()
-    if type(add) ~= "function" then
-        return false
-    end
-    local filter = function(frame, event, ...)
-        if not ctx:IsActive() then
-            return false
-        end
-        local text = ...
-        if type(text) ~= "string" or IsSecretValue(text) then
-            return false
-        end
-        local ok, block = pcall(predicate, text, event, frame)
-        if ok and block then
-            return true
-        end
-        return false, ...
-    end
-    local registered = {}
-    for _, event in ipairs(events) do
-        local ok = pcall(add, event, filter)
+-- Quick chat channel switching -----------------------------------------------
+
+local QUICK_CHAT_ORDER = {
+    "SAY", "PARTY", "RAID", "INSTANCE_CHAT", "GUILD", "OFFICER", "YELL", "WHISPER",
+}
+
+local quickModeState = {
+    ctx = nil,
+    hooked = setmetatable({}, { __mode = "k" }),
+}
+
+local function GetGuildOfficer()
+    if C_GuildInfo and type(C_GuildInfo.IsGuildOfficer) == "function" then
+        local ok, isOfficer = pcall(C_GuildInfo.IsGuildOfficer)
         if ok then
-            registered[#registered + 1] = event
+            return isOfficer == true
         end
     end
-    ctx:AddCleanup(function()
-        if type(remove) ~= "function" then
-            return
-        end
-        for _, event in ipairs(registered) do
-            pcall(remove, event, filter)
-        end
-    end)
-    return #registered > 0
+    return true
 end
 
-local function EscapePattern(text)
-    return (tostring(text or ""):gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"))
+local function GetWhisperTargetName()
+    if type(UnitExists) ~= "function" or type(UnitName) ~= "function" then
+        return nil
+    end
+    if not SafeBoolCall(UnitExists, "target") then
+        return nil
+    end
+    if type(UnitIsPlayer) == "function" and not SafeBoolCall(UnitIsPlayer, "target") then
+        return nil
+    end
+    local ok, name = pcall(UnitName, "target")
+    if not ok then
+        return nil
+    end
+    name = SafeString(name)
+    if not name or name == "" then
+        return nil
+    end
+    return name
 end
 
-local function MatchesDuelTemplate(message, template, firstPattern, secondPattern)
-    local pattern = template:gsub("%%1%$s", function() return firstPattern end)
-    pattern = pattern:gsub("%%2%$s", function() return secondPattern end)
-    local ok, matched = pcall(string.match, message, pattern)
-    return ok and matched ~= nil
-end
-
-local function DuelMessageAboutPlayer(message, template, charName, fullName)
-    for _, value in ipairs({ charName, fullName }) do
-        if type(value) == "string" and value ~= "" then
-            local escaped = EscapePattern(value)
-            if MatchesDuelTemplate(message, template, escaped, ".+")
-                or MatchesDuelTemplate(message, template, ".+", escaped) then
-                return true
-            end
+local function IsQuickModeAvailable(mode)
+    if mode == "SAY" or mode == "YELL" then
+        return true
+    elseif mode == "PARTY" then
+        local home = rawget(_G, "LE_PARTY_CATEGORY_HOME")
+        if home ~= nil then
+            return SafeBoolCall(IsInGroup, home) and not SafeBoolCall(IsInRaid, home)
         end
+        return SafeBoolCall(IsInGroup) and not SafeBoolCall(IsInRaid)
+    elseif mode == "RAID" then
+        if type(IsInRaid) ~= "function" then
+            return false
+        end
+        local home = rawget(_G, "LE_PARTY_CATEGORY_HOME")
+        if home ~= nil then
+            return SafeBoolCall(IsInRaid, home)
+        end
+        return SafeBoolCall(IsInRaid)
+    elseif mode == "INSTANCE_CHAT" then
+        local instanceCategory = rawget(_G, "LE_PARTY_CATEGORY_INSTANCE")
+        if instanceCategory ~= nil then
+            return SafeBoolCall(IsInGroup, instanceCategory)
+        end
+        return false
+    elseif mode == "GUILD" then
+        return SafeBoolCall(IsInGuild)
+    elseif mode == "OFFICER" then
+        return SafeBoolCall(IsInGuild) and GetGuildOfficer()
+    elseif mode == "WHISPER" then
+        return GetWhisperTargetName() ~= nil
     end
     return false
 end
 
-local function CreateSocialShieldHandlers(ctx)
-    local function Hidden(which)
-        if type(StaticPopup_Hide) == "function" then
-            pcall(StaticPopup_Hide, which)
+local function GetAvailableQuickModes()
+    local modes = {}
+    for _, mode in ipairs(QUICK_CHAT_ORDER) do
+        if IsQuickModeAvailable(mode) then
+            modes[#modes + 1] = mode
         end
     end
-    local function OnDuelRequested()
-        if not ctx:GetOption("blockDuels") then
-            return
-        end
-        if type(CancelDuel) == "function" then
-            pcall(CancelDuel)
-        end
-        Hidden("DUEL_REQUESTED")
-    end
-    local function OnPetDuelRequested()
-        if not ctx:GetOption("blockPetDuels") then
-            return
-        end
-        if C_PetBattles and type(C_PetBattles.CancelPVPDuel) == "function" then
-            pcall(C_PetBattles.CancelPVPDuel)
-        end
-        Hidden("PET_BATTLE_PVP_DUEL_REQUESTED")
-    end
-    local function OnPartyInviteRequested()
-        if not ctx:GetOption("blockPartyInvites") then
-            return
-        end
-        if type(DeclineGroup) == "function" then
-            pcall(DeclineGroup)
-        elseif C_PartyInfo and type(C_PartyInfo.DeclineInvite) == "function" then
-            pcall(C_PartyInfo.DeclineInvite)
-        end
-        Hidden("PARTY_INVITE")
-        Hidden("PARTY_INVITE_XREALM")
-        if _G.LFGInvitePopup and type(StaticPopupSpecial_Hide) == "function" then
-            pcall(StaticPopupSpecial_Hide, _G.LFGInvitePopup)
-        end
-    end
-    local function OnGroupInviteConfirmation()
-        if not ctx:GetOption("blockRequestedInvites") then
-            return
-        end
-        if not (type(StaticPopup_FindVisible) == "function" and type(RespondToInviteConfirmation) == "function") then
-            return
-        end
-        local popup = StaticPopup_FindVisible("GROUP_INVITE_CONFIRMATION")
-        if not (popup and popup.data) then
-            return
-        end
-        if canaccessvalue and not canaccessvalue(popup.data) then
-            return
-        end
-        pcall(RespondToInviteConfirmation, popup.data, false)
-        Hidden("GROUP_INVITE_CONFIRMATION")
-    end
-    local function DeclineFriendRequests()
-        if not ctx:GetOption("blockFriendRequests") then
-            return
-        end
-        if not (type(BNGetNumFriendInvites) == "function" and C_BattleNet
-            and type(C_BattleNet.GetFriendInviteInfo) == "function"
-            and type(BNDeclineFriendInvite) == "function") then
-            return
-        end
-        local okCount, count = pcall(BNGetNumFriendInvites)
-        if not okCount or type(count) ~= "number" then
-            return
-        end
-        for index = count, 1, -1 do
-            local okInfo, info = pcall(C_BattleNet.GetFriendInviteInfo, index)
-            if okInfo and type(info) == "table" and info.inviteID then
-                pcall(BNDeclineFriendInvite, info.inviteID)
-            end
-        end
-    end
-    local function OnSharedQuest()
-        if not ctx:GetOption("blockSharedQuests") then
-            return
-        end
-        if not (type(DeclineQuest) == "function" and type(UnitName) == "function"
-            and type(UnitIsPlayer) == "function") then
-            return
-        end
-        local okName, npcName, npcRealm = pcall(UnitName, "questnpc")
-        if not okName or type(npcName) ~= "string" or npcName == "" or IsSecretValue(npcName) then
-            return
-        end
-        if npcRealm ~= nil and (type(npcRealm) ~= "string" or IsSecretValue(npcRealm)) then
-            return
-        end
-        local fullName = (type(npcRealm) == "string" and npcRealm ~= "") and (npcName .. "-" .. npcRealm) or npcName
-        local okPlayer, isPlayer = pcall(UnitIsPlayer, fullName)
-        if not okPlayer or not isPlayer then
-            return
-        end
-        pcall(DeclineQuest)
-    end
-    return OnDuelRequested, OnPetDuelRequested, OnPartyInviteRequested,
-        OnGroupInviteConfirmation, DeclineFriendRequests, OnSharedQuest
+    return modes
 end
 
-local SPAM_FILTER_EVENTS = {
-    "CHAT_MSG_SAY",
-    "CHAT_MSG_PARTY",
-    "CHAT_MSG_PARTY_LEADER",
-    "CHAT_MSG_RAID",
-    "CHAT_MSG_RAID_LEADER",
-    "CHAT_MSG_INSTANCE_CHAT",
-    "CHAT_MSG_INSTANCE_CHAT_LEADER",
-    "CHAT_MSG_EMOTE",
-    "CHAT_MSG_YELL",
-    "CHAT_MSG_SYSTEM",
-}
+local function GetEditChatType(editBox)
+    if not editBox then
+        return "SAY"
+    end
+    if type(editBox.GetChatType) == "function" then
+        local ok, mode = pcall(editBox.GetChatType, editBox)
+        if ok and type(mode) == "string" and mode ~= "" and not IsSecretValue(mode) then
+            return mode
+        end
+    end
+    if type(editBox.GetAttribute) == "function" then
+        local ok, mode = pcall(editBox.GetAttribute, editBox, "chatType")
+        if ok and type(mode) == "string" and mode ~= "" and not IsSecretValue(mode) then
+            return mode
+        end
+    end
+    return "SAY"
+end
 
-local function CreateSpamPredicate(ctx)
-    return function(message, event)
-        if event == "CHAT_MSG_SYSTEM" then
-            if ctx:GetOption("blockDuelSpam") then
-                local charName = (type(UnitName) == "function" and UnitName("player")) or ""
-                local realm = (type(GetNormalizedRealmName) == "function" and GetNormalizedRealmName()) or ""
-                local fullName = (charName ~= "" and realm ~= "") and (charName .. "-" .. realm) or charName
-                for _, template in ipairs({
-                    _G.DUEL_WINNER_KNOCKOUT or "",
-                    _G.DUEL_WINNER_RETREAT or "",
-                }) do
-                    if type(template) == "string" and template ~= "" then
-                        local generic = template:gsub("%%1%$s", function() return ".+" end)
-                        generic = generic:gsub("%%2%$s", function() return ".+" end)
-                        local ok, matched = pcall(string.match, message, generic)
-                        if ok and matched ~= nil then
-                            if not DuelMessageAboutPlayer(message, template, charName, fullName) then
-                                return true
-                            end
-                        end
-                    end
-                end
-            end
-            if ctx:GetOption("blockDrunkenSpam") then
-                for index = 1, 4 do
-                    for _, prefix in ipairs({ "DRUNK_MESSAGE_ITEM_OTHER", "DRUNK_MESSAGE_OTHER" }) do
-                        local template = _G[prefix .. index]
-                        if type(template) == "string" and template ~= "" then
-                            local pattern = template:gsub("%%s", function() return ".+" end)
-                            local ok, matched = pcall(string.match, message, pattern)
-                            if ok and matched ~= nil then
-                                return true
-                            end
-                        end
-                    end
-                end
-            end
+local function ApplyQuickMode(editBox, mode, whisperTarget)
+    if mode == "WHISPER" then
+        whisperTarget = whisperTarget or GetWhisperTargetName()
+        if not whisperTarget then
             return false
         end
-        if ctx:GetOption("blockSpellLinks") and type(UnitAffectingCombat) == "function" then
-            local ok, inCombat = pcall(UnitAffectingCombat, "player")
-            if ok and inCombat and message:find("|Hspell", 1, true) then
-                return true
-            end
-        end
-        return false
+    else
+        whisperTarget = nil
     end
+    if type(editBox.SetTellTarget) == "function" then
+        pcall(editBox.SetTellTarget, editBox, whisperTarget)
+    elseif type(editBox.SetAttribute) == "function" then
+        pcall(editBox.SetAttribute, editBox, "tellTarget", whisperTarget)
+    end
+    if type(editBox.SetChatType) == "function" then
+        pcall(editBox.SetChatType, editBox, mode)
+    elseif type(editBox.SetAttribute) == "function" then
+        pcall(editBox.SetAttribute, editBox, "chatType", mode)
+    end
+    if type(editBox.SetStickyType) == "function" then
+        pcall(editBox.SetStickyType, editBox, mode)
+    elseif type(editBox.SetAttribute) == "function" then
+        pcall(editBox.SetAttribute, editBox, "stickyType", mode)
+    end
+    if type(editBox.UpdateHeader) == "function" then
+        pcall(editBox.UpdateHeader, editBox)
+    elseif type(ChatEdit_UpdateHeader) == "function" then
+        pcall(ChatEdit_UpdateHeader, editBox)
+    end
+    return true
 end
 
-WarbandMateAPI:DefineModule({
+local function CycleQuickMode(editBox, delta)
+    local modes = GetAvailableQuickModes()
+    if #modes == 0 then
+        return false
+    end
+    local current = GetEditChatType(editBox)
+    local index
+    for position, mode in ipairs(modes) do
+        if mode == current then
+            index = position
+            break
+        end
+    end
+    if not index then
+        index = delta > 0 and 0 or (#modes + 1)
+    end
+    local nextIndex = ((index - 1 + delta) % #modes) + 1
+    return ApplyQuickMode(editBox, modes[nextIndex])
+end
+
+local function IsQuickModeModifierDown(modifier)
+    if modifier == "ctrl" then
+        return SafeBoolCall(IsControlKeyDown) or SafeBoolCall(IsRightControlKeyDown)
+    elseif modifier == "shift" then
+        return SafeBoolCall(IsShiftKeyDown) or SafeBoolCall(IsRightShiftKeyDown)
+    end
+    return SafeBoolCall(IsAltKeyDown) or SafeBoolCall(IsRightAltKeyDown)
+end
+
+local function EnsureQuickModeHooks(ctx)
+    quickModeState.ctx = ctx
+    local hooked = quickModeState.hooked
+    local function HookEditBox(editBox)
+        if not editBox or hooked[editBox] or type(editBox.HookScript) ~= "function" then
+            return
+        end
+        hooked[editBox] = true
+        editBox:HookScript("OnKeyDown", function(self, key)
+            local state = quickModeState
+            if not state.ctx or not state.ctx:IsActive() then
+                return
+            end
+            if key ~= "UP" and key ~= "DOWN" then
+                return
+            end
+            if IsInChatLockdown() then
+                return
+            end
+            local modifier = state.ctx:GetOption("modifier") or "alt"
+            if not IsQuickModeModifierDown(modifier) then
+                return
+            end
+            CycleQuickMode(self, key == "UP" and 1 or -1)
+        end)
+    end
+
+    for index = 1, 50 do
+        HookEditBox(_G["ChatFrame" .. index .. "EditBox"])
+    end
+    if type(ctx.HookGlobal) == "function" then
+        ctx:HookGlobal("FCF_OpenTemporaryWindow", function()
+            if not ctx:IsActive() then
+                return
+            end
+            local frame = type(FCF_GetCurrentChatFrame) == "function"
+                and FCF_GetCurrentChatFrame() or nil
+            local name = frame and type(frame.GetName) == "function" and frame:GetName() or nil
+            HookEditBox(name and _G[name .. "EditBox"] or nil)
+        end)
+    end
+    ctx:AddCleanup(function()
+        if quickModeState.ctx == ctx then
+            quickModeState.ctx = nil
+        end
+    end)
+end
+
+local GROUP_DISPLAY = ns.T("Display", "显示")
+local GROUP_MESSAGES = ns.T("Message Enhancements", "消息增强")
+local GROUP_INPUT = ns.T("Input & Quick Mode", "输入与快速频道")
+
+local ok, err = WarbandMateAPI:DefineModule({
     id = "chat",
     api = 1,
-    title = ns.T("Chat & Social", "聊天与社交"),
-    description = ns.T("Chat timestamps, chat history, input history and message formatting tools.",
-        "聊天时间戳、聊天记录、输入历史与消息美化工具。"),
-    category = "social",
+    title = ns.T("Chat", "聊天"),
+    description = ns.T("Quick channel switching, timestamps, chat log copy, input history and message enhancements.",
+        "聊天频道快速切换、时间戳、聊天记录复制、输入历史与消息增强。"),
+    category = "interface",
+    group = "chat",
     order = 10,
     keywords = {
-        "chat", "social", "timestamp", "history", "copy", "command", "url", "icon",
-        "聊天", "社交", "时间戳", "记录", "复制", "历史", "频道", "美化",
+        "chat", "timestamp", "history", "copy", "quick", "channel", "input", "url", "icon",
+        "聊天", "时间戳", "记录", "复制", "历史", "频道", "快速", "输入", "美化", "防护",
     },
     owns = {},
     features = {
         {
             id = "chat.timestamps",
-            group = ns.T("Chat", "聊天"),
+            group = GROUP_DISPLAY,
             order = 10,
             name = ns.T("Chat Timestamps", "聊天时间戳"),
             description = ns.T("Show timestamps in chat and restore the previous game setting when disabled.",
@@ -1076,25 +937,13 @@ WarbandMateAPI:DefineModule({
             keywords = { "chat", "timestamp", "time", "聊天", "时间戳" },
             options = {
                 {
-                    key = "mode",
-                    type = "select",
-                    default = "all",
-                    name = ns.T("Display Scope", "显示范围"),
-                    description = ns.T("Choose which chat windows show timestamps.", "选择为全部聊天窗口或当前聊天窗口显示时间戳。"),
-                    choices = {
-                        { value = "all", label = ns.T("All chat windows", "全部聊天窗口") },
-                        { value = "current", label = ns.T("Current chat window", "当前聊天窗口") },
-                    },
-                },
-                {
                     key = "format",
                     type = "select",
-                    default = "default",
+                    default = "%H:%M",
                     name = ns.T("Timestamp Format", "时间戳格式"),
-                    description = ns.T("Choose the timestamp format. Game default follows the display scope setting.",
-                        "选择时间戳格式；“游戏默认”使用时遵循显示范围设置。"),
+                    description = ns.T("Choose the timestamp format shown before chat messages.",
+                        "选择聊天消息前显示的时间戳格式。"),
                     choices = {
-                        { value = "default", label = ns.T("Game default", "游戏默认") },
                         { value = "%H:%M", label = ns.T("24-hour (%H:%M)", "24 小时制（%H:%M）") },
                         { value = "%I:%M %p", label = ns.T("12-hour (%I:%M %p)", "12 小时制（%I:%M %p）") },
                         { value = "%H:%M:%S", label = ns.T("With seconds (%H:%M:%S)", "带秒（%H:%M:%S）") },
@@ -1109,66 +958,87 @@ WarbandMateAPI:DefineModule({
                 ApplyTimestampsOptions(ctx)
             end,
             deactivate = function(ctx)
-                local previous = ctx._previousShowTimestamps
-                if type(previous) ~= "string" or previous == "" then
-                    previous = "none"
-                end
-                SetTimestampsValue(previous)
+                SetTimestampsValue(NormalizePreviousTimestamp(ctx._previousShowTimestamps))
                 ctx._previousShowTimestamps = nil
             end,
         },
         {
-            id = "chat.copy",
-            group = ns.T("Chat", "聊天"),
+            id = "chat.classColors",
+            group = GROUP_MESSAGES,
             order = 20,
-            name = ns.T("Copy Recent Chat", "复制最近聊天"),
-            description = ns.T("Record recent chat messages. Use /wm chatcopy to open a copy window.",
-                "记录最近的聊天消息，可通过 /wm chatcopy 打开复制窗口。"),
+            name = ns.T("Class-Color Player Names", "玩家名职业着色"),
+            description = ns.T("Color player name links with their class color for known players and group members.",
+                "为已知玩家与队伍成员的玩家名链接按职业颜色着色。"),
             default = false,
-            keywords = { "chat", "copy", "log", "聊天", "复制", "记录" },
-            options = {
-                {
-                    key = "count",
-                    type = "slider",
-                    default = 50,
-                    min = 20,
-                    max = 200,
-                    step = 10,
-                    name = ns.T("Messages to Copy", "复制消息条数"),
-                    description = ns.T("Number of recent messages included in the copy window.", "复制窗口中包含的最近消息条数。"),
-                    formatter = function(value)
-                        return string.format(ns.T("%d messages", "%d 条"), math.floor(tonumber(value) or 50))
-                    end,
-                },
-                {
-                    key = "timestamps",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Include Timestamps", "包含时间戳"),
-                    description = ns.T("Add message times to copied chat text.", "在复制的聊天文本中包含消息时间。"),
-                },
-            },
+            keywords = { "chat", "class", "color", "player", "聊天", "职业", "着色" },
             activate = function(ctx)
-                RegisterChatRecorder(ctx, "chatLog", 200)
+                RegisterChatFilter(ctx, ALL_CHAT_FILTER_EVENTS, CreateClassColorTransform(ctx))
             end,
         },
         {
-            id = "chat.restore",
-            group = ns.T("Chat", "聊天"),
+            id = "chat.itemIcons",
+            group = GROUP_MESSAGES,
             order = 30,
-            name = ns.T("Save Chat History", "保存聊天记录"),
-            description = ns.T("Keep the last 100 chat messages in saved variables. Use /wm chathistory to view and copy them after a reload.",
-                "在存档中保留最近 100 条聊天消息，重载后可通过 /wm chathistory 查看并复制。"),
+            name = ns.T("Item Icons in Chat", "消息物品图标"),
+            description = ns.T("Show a small inline item icon before item links in chat messages.",
+                "在聊天消息中的物品链接前显示一个小图标。"),
             default = false,
-            keywords = { "chat", "history", "restore", "聊天", "记录", "恢复" },
+            keywords = { "chat", "item", "icon", "link", "聊天", "物品", "图标" },
             activate = function(ctx)
-                RegisterChatRecorder(ctx, "history", 100)
+                RegisterChatFilter(ctx, ALL_CHAT_FILTER_EVENTS, ItemIconsTransform)
+            end,
+        },
+        {
+            id = "chat.linkUrls",
+            group = GROUP_MESSAGES,
+            order = 40,
+            name = ns.T("Clickable URLs", "可点击网址"),
+            description = ns.T("Turn web addresses in chat into links that open a copy dialog when clicked.",
+                "将聊天中的网址转换为可点击链接，点击后打开复制窗口。"),
+            default = false,
+            keywords = { "chat", "url", "link", "copy", "聊天", "网址", "链接", "复制" },
+            activate = function(ctx)
+                RegisterChatFilter(ctx, ALL_CHAT_FILTER_EVENTS, URLsTransform)
+                ctx:HookGlobal("SetItemRef", function(link)
+                    local url = type(link) == "string" and link:match("^addon:warbandmateurl:(.+)$") or nil
+                    if url and ns.UI and ns.UI.ShowCopyDialog then
+                        ns.UI:ShowCopyDialog(url)
+                    end
+                end)
+            end,
+        },
+        {
+            id = "chat.quickMode",
+            group = GROUP_INPUT,
+            order = 50,
+            name = ns.T("Quick Chat Mode", "快速切换聊天频道"),
+            description = ns.T("In the chat edit box, press the modifier with Up/Down to cycle available channels: Say, Party, Raid, Instance, Guild, Officer, Yell and Whisper.",
+                "在聊天输入框中按住修饰键并按上/下方向键，在说、队、团、副、会、官、喊、密等可用频道之间切换。"),
+            default = false,
+            keywords = { "chat", "channel", "quick", "switch", "party", "raid", "instance", "guild", "whisper", "聊天", "频道", "快速", "切换", "队伍", "团队", "副本", "密语" },
+            options = {
+                {
+                    key = "modifier",
+                    type = "select",
+                    default = "alt",
+                    name = ns.T("Shortcut Modifier", "快捷键修饰键"),
+                    description = ns.T("Hold this modifier with Up/Down in the chat edit box to switch channel.",
+                        "在聊天输入框中按住此修饰键加上下方向键切换频道。"),
+                    choices = {
+                        { value = "alt", label = ns.T("Alt + Up/Down", "Alt + 上/下") },
+                        { value = "ctrl", label = ns.T("Ctrl + Up/Down", "Ctrl + 上/下") },
+                        { value = "shift", label = ns.T("Shift + Up/Down", "Shift + 上/下") },
+                    },
+                },
+            },
+            activate = function(ctx)
+                EnsureQuickModeHooks(ctx)
             end,
         },
         {
             id = "chat.commandHistory",
-            group = ns.T("Chat", "聊天"),
-            order = 40,
+            group = GROUP_INPUT,
+            order = 60,
             name = ns.T("Chat Input History", "聊天输入历史"),
             description = ns.T("Browse previously sent chat messages with the Up and Down arrow keys in the chat edit box.",
                 "在聊天输入框中按上下方向键浏览之前发送的聊天内容。"),
@@ -1183,7 +1053,8 @@ WarbandMateAPI:DefineModule({
                     max = 300,
                     step = 10,
                     name = ns.T("History Limit", "历史条数上限"),
-                    description = ns.T("Maximum number of chat inputs remembered per character.", "每个角色最多记住的聊天输入条数。"),
+                    description = ns.T("Maximum number of chat inputs remembered per character.",
+                        "每个角色最多记住的聊天输入条数。"),
                     formatter = function(value)
                         return string.format(ns.T("%d entries", "%d 条"), math.floor(tonumber(value) or 200))
                     end,
@@ -1227,8 +1098,8 @@ WarbandMateAPI:DefineModule({
         },
         {
             id = "chat.keepEditBox",
-            group = ns.T("Chat", "聊天"),
-            order = 50,
+            group = GROUP_INPUT,
+            order = 70,
             name = ns.T("Keep Edit Box Visible", "保持编辑框显示"),
             description = ns.T("Keep the chat input box visible after sending a message or closing it.",
                 "发送消息或关闭聊天输入框后仍保持其显示。"),
@@ -1268,340 +1139,80 @@ WarbandMateAPI:DefineModule({
             end,
         },
         {
-            id = "chat.shortChannels",
-            group = ns.T("Messages", "消息"),
-            order = 60,
-            name = ns.T("Short Channel Tags", "精简频道前缀"),
-            description = ns.T("Replace long channel prefixes with compact tags such as [G] or [P].",
-                "把冗长的频道前缀替换为 [会]、[队] 等简短标记。"),
-            default = false,
-            keywords = { "chat", "channel", "short", "tag", "频道", "简称", "前缀" },
-            activate = function(ctx)
-                RegisterChatFilter(ctx, ALL_CHAT_FILTER_EVENTS, ShortenChannelsTransform)
-            end,
-        },
-        {
-            id = "chat.compactText",
-            group = ns.T("Messages", "消息"),
-            order = 70,
-            name = ns.T("Compact System Messages", "精简提示文本"),
-            description = ns.T("Shorten long loot, experience, achievement and whisper messages.",
-                "将冗长的拾取、经验、成就与密语提示压缩为短句。"),
-            default = false,
-            keywords = { "chat", "compact", "loot", "xp", "whisper", "精简", "提示", "拾取", "经验" },
-            options = {
-                {
-                    key = "loot",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Loot messages", "拾取消息"),
-                    description = ns.T("Shorten loot messages.", "精简拾取提示。"),
-                },
-                {
-                    key = "currency",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Currency messages", "货币消息"),
-                    description = ns.T("Shorten money and currency messages.", "精简金币与货币提示。"),
-                },
-                {
-                    key = "xp",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Experience messages", "经验消息"),
-                    description = ns.T("Shorten experience gain messages.", "精简经验获取提示。"),
-                },
-                {
-                    key = "whisper",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Whisper messages", "密语消息"),
-                    description = ns.T("Shorten outgoing whisper prefixes.", "精简发送密语的前缀。"),
-                },
-                {
-                    key = "achievement",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Achievement messages", "成就消息"),
-                    description = ns.T("Shorten achievement broadcast messages.", "精简成就广播提示。"),
-                },
-            },
-            activate = function(ctx)
-                RegisterChatFilter(ctx, ALL_CHAT_FILTER_EVENTS, CreateCompactTransform(ctx))
-            end,
-        },
-        {
-            id = "chat.classColors",
-            group = ns.T("Messages", "消息"),
+            id = "chat.copy",
+            group = GROUP_INPUT,
             order = 80,
-            name = ns.T("Class-Color Player Names", "玩家名职业着色"),
-            description = ns.T("Color player name links with their class color for known players and group members.",
-                "为已知玩家与队伍成员的玩家名链接按职业颜色着色。"),
+            name = ns.T("Chat Log & Copy", "聊天记录与复制"),
+            description = ns.T("Record recent chat messages for /wm chat copy. Recorded messages stay in saved variables while enabled and survive /reload.",
+                "记录最近聊天消息，可通过 /wm chat copy 复制；开启期间记录保存在存档中，重载后仍可查看。"),
             default = false,
-            keywords = { "chat", "class", "color", "player", "聊天", "职业", "着色" },
-            activate = function(ctx)
-                RegisterChatFilter(ctx, ALL_CHAT_FILTER_EVENTS, CreateClassColorTransform(ctx))
-            end,
-        },
-        {
-            id = "chat.itemIcons",
-            group = ns.T("Messages", "消息"),
-            order = 90,
-            name = ns.T("Item Icons in Chat", "消息物品图标"),
-            description = ns.T("Show a small inline item icon before item links in chat messages.",
-                "在聊天消息中的物品链接前显示一个小图标。"),
-            default = false,
-            keywords = { "chat", "item", "icon", "link", "聊天", "物品", "图标" },
-            activate = function(ctx)
-                RegisterChatFilter(ctx, ALL_CHAT_FILTER_EVENTS, ItemIconsTransform)
-            end,
-        },
-        {
-            id = "chat.linkUrls",
-            group = ns.T("Messages", "消息"),
-            order = 100,
-            name = ns.T("Clickable URLs", "可点击网址"),
-            description = ns.T("Turn web addresses in chat into links that open a copy dialog when clicked.",
-                "将聊天中的网址转换为可点击链接，点击后打开复制窗口。"),
-            default = false,
-            keywords = { "chat", "url", "link", "copy", "聊天", "网址", "链接", "复制" },
-            activate = function(ctx)
-                RegisterChatFilter(ctx, ALL_CHAT_FILTER_EVENTS, URLsTransform)
-                ctx:HookGlobal("SetItemRef", function(link)
-                    local url = type(link) == "string" and link:match("^addon:warbandmateurl:(.+)$") or nil
-                    if url and ns.UI and ns.UI.ShowCopyDialog then
-                        ns.UI:ShowCopyDialog(url)
-                    end
-                end)
-            end,
-        },
-        {
-            id = "chat.whisper",
-            group = ns.T("Chat", "聊天"),
-            order = 110,
-            name = ns.T("Whisper Alert", "密语提示音"),
-            description = ns.T("Play the whisper sound when a whisper arrives.", "收到密语时播放提示音。"),
-            default = false,
-            keywords = { "chat", "whisper", "sound", "聊天", "密语", "提示音" },
-            activate = function(ctx)
-                local function OnWhisper()
-                    if not ctx:IsActive() then
-                        return
-                    end
-                    local sound = (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081
-                    if type(PlaySound) == "function" then
-                        pcall(PlaySound, sound)
-                    end
-                end
-                ctx:RegisterEvent("CHAT_MSG_WHISPER", OnWhisper)
-                ctx:RegisterEvent("CHAT_MSG_BN_WHISPER", OnWhisper)
-            end,
-        },
-        {
-            id = "chat.socialShield",
-            group = ns.T("Filters", "过滤"),
-            order = 120,
-            name = ns.T("Block Unwanted Invitations", "拦截多余邀请"),
-            description = ns.T("Automatically decline selected social requests such as duels, party invites and shared quests.", "自动拒绝所选的社交请求，例如决斗、队伍邀请与共享任务。"),
-            default = false,
-            keywords = { "chat", "social", "duel", "invite", "quest", "社交", "决斗", "邀请", "拒绝" },
+            keywords = { "chat", "copy", "log", "history", "record", "聊天", "复制", "记录", "历史" },
             options = {
                 {
-                    key = "blockDuels",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Block Duels", "拦截决斗邀请"),
-                    description = ns.T("Automatically decline incoming duel challenges.", "自动拒绝收到的决斗挑战。"),
+                    key = "count",
+                    type = "slider",
+                    default = 50,
+                    min = 20,
+                    max = 200,
+                    step = 10,
+                    name = ns.T("Messages to Copy", "复制消息条数"),
+                    description = ns.T("Number of recent messages included in the copy window.",
+                        "复制窗口中包含的最近消息条数。"),
+                    formatter = function(value)
+                        return string.format(ns.T("%d messages", "%d 条"), math.floor(tonumber(value) or 50))
+                    end,
                 },
                 {
-                    key = "blockPetDuels",
+                    key = "timestamps",
                     type = "boolean",
                     default = true,
-                    name = ns.T("Block Pet Battle Duels", "拦截宠物对战邀请"),
-                    description = ns.T("Automatically decline incoming pet battle duel requests.", "自动拒绝收到的宠物对战决斗请求。"),
-                },
-                {
-                    key = "blockPartyInvites",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Block Party Invites", "拦截队伍邀请"),
-                    description = ns.T("Automatically decline party invitations.", "自动拒绝队伍邀请。"),
-                },
-                {
-                    key = "blockRequestedInvites",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Block Invite Confirmations", "拦截确认式邀请"),
-                    description = ns.T("Automatically decline group invite confirmation prompts.", "自动拒绝需要确认的队伍邀请提示。"),
-                },
-                {
-                    key = "blockFriendRequests",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Decline Friend Requests", "自动拒绝好友请求"),
-                    description = ns.T("Automatically decline Battle.net friend requests.", "自动拒绝战网好友请求。"),
-                },
-                {
-                    key = "blockSharedQuests",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Block Shared Quests", "拦截共享任务"),
-                    description = ns.T("Automatically decline quests shared by other players.", "自动拒绝其他玩家共享的任务。"),
+                    name = ns.T("Include Timestamps", "包含时间戳"),
+                    description = ns.T("Add message times to copied chat text.",
+                        "在复制的聊天文本中包含消息时间。"),
                 },
             },
             activate = function(ctx)
-                local OnDuelRequested, OnPetDuelRequested, OnPartyInviteRequested,
-                    OnGroupInviteConfirmation, DeclineFriendRequests, OnSharedQuest =
-                    CreateSocialShieldHandlers(ctx)
-                ctx:RegisterEvent("DUEL_REQUESTED", OnDuelRequested)
-                ctx:RegisterEvent("PET_BATTLE_PVP_DUEL_REQUESTED", OnPetDuelRequested)
-                ctx:RegisterEvent("PARTY_INVITE_REQUEST", OnPartyInviteRequested)
-                ctx:RegisterEvent("GROUP_INVITE_CONFIRMATION", OnGroupInviteConfirmation)
-                ctx:RegisterEvent("BN_FRIEND_INVITE_ADDED", DeclineFriendRequests)
-                ctx:RegisterEvent("QUEST_DETAIL", OnSharedQuest)
-                DeclineFriendRequests()
-            end,
-        },
-        {
-            id = "chat.spamFilter",
-            group = ns.T("Filters", "过滤"),
-            order = 130,
-            name = ns.T("Chat Spam Filter", "聊天垃圾消息过滤"),
-            description = ns.T("Filter noisy chat messages such as combat spell links, drunken text and duel results.", "过滤战斗中的法术链接、醉酒刷屏与决斗结果等杂项聊天消息。"),
-            default = false,
-            keywords = { "chat", "spam", "filter", "duel", "drunk", "过滤", "垃圾", "刷屏", "决斗" },
-            options = {
-                {
-                    key = "blockSpellLinks",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Block Spell Links in Combat", "战斗中屏蔽法术链接"),
-                    description = ns.T("Hide channel messages containing spell links while you are in combat.", "战斗中屏蔽包含法术链接的频道消息。"),
-                },
-                {
-                    key = "blockDrunkenSpam",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Block Drunken Spam", "屏蔽醉酒刷屏"),
-                    description = ns.T("Hide system messages about other characters being drunk.", "屏蔽其他角色醉酒相关的系统消息。"),
-                },
-                {
-                    key = "blockDuelSpam",
-                    type = "boolean",
-                    default = true,
-                    name = ns.T("Block Duel Spam", "屏蔽决斗刷屏"),
-                    description = ns.T("Hide duel victory and retreat messages that do not involve your character.", "屏蔽与本角色无关的决斗胜利/撤退消息。"),
-                },
-            },
-            activate = function(ctx)
-                RegisterChatBlockFilter(ctx, SPAM_FILTER_EVENTS, CreateSpamPredicate(ctx))
-            end,
-        },
-        {
-            id = "chat.noFade",
-            group = ns.T("Chat", "聊天"),
-            order = 140,
-            name = ns.T("Keep Chat Visible", "保持聊天可见"),
-            description = ns.T("Disable chat fading so older messages stay fully visible.", "关闭聊天淡出，让较早的消息保持完全可见。"),
-            default = false,
-            keywords = { "chat", "fade", "visible", "聊天", "淡出", "可见" },
-            activate = function(ctx)
-                local previous = {}
-                local function Apply()
-                    for index = 1, 50 do
-                        local frame = _G["ChatFrame" .. index]
-                        if frame and type(frame.SetFading) == "function" then
-                            if previous[frame] == nil then
-                                local ok, value = pcall(frame.GetFading, frame)
-                                if ok and type(value) == "boolean" then
-                                    previous[frame] = value
-                                end
-                            end
-                            pcall(frame.SetFading, frame, false)
-                        end
-                    end
-                end
-                Apply()
-                ctx:HookGlobal("FCF_OpenTemporaryWindow", function()
-                    if not ctx:IsActive() then
-                        return
-                    end
-                    local frame = type(FCF_GetCurrentChatFrame) == "function" and FCF_GetCurrentChatFrame() or nil
-                    if frame and type(frame.SetFading) == "function" then
-                        pcall(frame.SetFading, frame, false)
-                    end
-                end)
-                ctx:AddCleanup(function()
-                    for frame, value in pairs(previous) do
-                        if type(frame.SetFading) == "function" then
-                            pcall(frame.SetFading, frame, value)
-                        end
-                    end
-                end)
-            end,
-        },
-        {
-            id = "chat.arrowKeys",
-            group = ns.T("Chat", "聊天"),
-            order = 150,
-            name = ns.T("Arrow Keys in Chat", "聊天方向键移动光标"),
-            description = ns.T("Use the arrow keys to move the text cursor in chat without holding Alt.", "在聊天输入框中使用方向键移动光标，无需按住 Alt。"),
-            default = false,
-            keywords = { "chat", "arrow", "cursor", "input", "聊天", "方向键", "光标" },
-            activate = function(ctx)
-                local previous = {}
-                local function ApplyToEdit(edit)
-                    if edit and type(edit.SetAltArrowKeyMode) == "function" then
-                        if previous[edit] == nil then
-                            local ok, value = pcall(edit.GetAltArrowKeyMode, edit)
-                            if ok and type(value) == "boolean" then
-                                previous[edit] = value
-                            end
-                        end
-                        pcall(edit.SetAltArrowKeyMode, edit, false)
-                    end
-                end
-                local function Apply()
-                    for index = 1, 50 do
-                        ApplyToEdit(_G["ChatFrame" .. index .. "EditBox"])
-                    end
-                end
-                Apply()
-                ctx:HookGlobal("FCF_OpenTemporaryWindow", function()
-                    if not ctx:IsActive() then
-                        return
-                    end
-                    local frame = type(FCF_GetCurrentChatFrame) == "function" and FCF_GetCurrentChatFrame() or nil
-                    local name = frame and type(frame.GetName) == "function" and frame:GetName() or nil
-                    local edit = name and _G[name .. "EditBox"] or nil
-                    ApplyToEdit(edit)
-                end)
-                ctx:AddCleanup(function()
-                    for edit, value in pairs(previous) do
-                        if type(edit.SetAltArrowKeyMode) == "function" then
-                            pcall(edit.SetAltArrowKeyMode, edit, value)
-                        end
-                    end
-                end)
+                RegisterChatRecorder(ctx, "chatLog", 200)
             end,
         },
     },
     commands = {
         {
+            id = "chat",
+            usage = "/wm chat [copy]",
+            help = ns.T("Open chat settings, or use copy to open the recent chat copy window.",
+                "打开聊天设置，或使用 copy 打开最近聊天记录复制窗口。"),
+            run = function(rest)
+                local sub = tostring(rest or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
+                if sub == "copy" then
+                    CopyChatLog()
+                    return true
+                end
+                if sub ~= "" then
+                    if ns.Print then
+                        ns:Print(ns.T("Usage: /wm chat [copy]", "用法：/wm chat [copy]"))
+                    end
+                    return false
+                end
+                if ns.UI and type(ns.UI.OpenTab) == "function" then
+                    ns.UI:OpenTab("chat")
+                    return true
+                end
+                return false
+            end,
+        },
+        {
             id = "chatcopy",
             usage = "/wm chatcopy",
-            help = ns.T("Open a copy window with recent recorded chat messages.", "打开最近聊天记录的复制窗口。"),
+            help = ns.T("Open a copy window with recent recorded chat messages.",
+                "打开最近聊天记录的复制窗口。"),
+            hidden = true,
             run = function()
                 CopyChatLog()
             end,
         },
-        {
-            id = "chathistory",
-            usage = "/wm chathistory",
-            help = ns.T("Open a copy window with saved chat history.", "打开已保存聊天记录的复制窗口。"),
-            run = function()
-                CopyChatHistory()
-            end,
-        },
     },
 })
+if not ok and ns.Print and err then
+    ns:Print(ns.T("WarbandMate chat module failed: ", "WarbandMate 聊天模块加载失败：") .. tostring(err))
+end

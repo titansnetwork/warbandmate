@@ -1,6 +1,6 @@
 # WarbandMate v2 workspace
 
-World of Warcraft retail addon suite (host `WarbandMate` + 8 companion addons) rewritten
+World of Warcraft retail addon suite (host `WarbandMate` + 10 companion addons) rewritten
 with a single Module Manifest registry, declarative settings registry/search, unified
 lifecycle and native-focused UI components.
 
@@ -58,6 +58,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy.ps1
 `deploy.ps1` mirrors `addons/WarbandMate*` to `Interface/AddOns`, writes a backup zip into
 `backups/`, and removes stale/legacy `WarbandMate*` folders before copying.
 
+## Engineering consistency rules
+
+Full rules live in `docs/v2/ENGINEERING_RULES.md`. Before adding/changing code:
+
+- Item metadata only via `UI.Data.ItemProfile` / `Data.Item`; expansion names via
+  `UI.Data.ExpansionName`; money only via `UI:FormatMoney` (`GetMoneyString` is
+  allowed only in `UI/Data.lua`).
+- Item usefulness only via `UI.CollectionStatus` + `UI.ItemUtility`
+  (`ShouldDim` = owned appearance/collectible duplicate only).
+- Persisted state lives in `db`/services; service getters return snapshots
+  (`ns.CopyTable` or companion-local deep copy), writers update revision.
+- Overlay families share one debounce controller and one settings-sync path;
+  feature `applyOption` must not duplicate `Sync*`.
+- Persisted migrations only through `ns.Migrations:Run(db, key, ...)`; never
+  write `settings.migrations.*`.
+- Non-component dimming only via `UI.VisualState`; specialized raw textures only
+  via `UI:CreateTextureRegion`; never call `.SetDesaturated` or
+  `:CreateTexture(` directly outside host `UI/`.
+- Terminology/copy: `出售价格`, `账号`, `黑市拍卖行`, `藏品`, `账号共享`;
+  outcome-driven short descriptions. `scripts/check_v2.py` enforces the
+  machine-checkable subset.
+
 ## Architecture rules
 
 - Every addon registers itself exactly once via `WarbandMateAPI:DefineModule(manifest)`
@@ -112,5 +134,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\deploy.ps1
 
 ## Versioning
 
-- Current version: 2.0.0 (`WarbandMate.toc` + `addons/WarbandMate/Core/Init.lua`, companions
-  share `2.0.0`). Bump relevant `.toc` (and host `ns.version`/CHANGELOG) for releases.
+- Current version: 2.1.0 (`WarbandMate.toc` + `addons/WarbandMate/Core/Init.lua`, companions
+  share `2.1.0`). Bump relevant `.toc` (and host `ns.version`/CHANGELOG) for releases.

@@ -318,7 +318,7 @@ function UI:EnsureFrame()
     if frame.SetTitle then
         pcall(frame.SetTitle, frame, "WarbandMate")
     end
-    local portraitAsset = "Interface\\AddOns\\WarbandMate\\media\\icon_portrait.tga"
+    local portraitAsset = UI:GetStyleTexture("brand.portrait")
     if frame.SetPortraitToAsset then
         pcall(frame.SetPortraitToAsset, frame, portraitAsset)
     elseif frame.Portrait and frame.Portrait.SetTexture then
@@ -394,7 +394,7 @@ function UI:EnsureFrame()
     -- opens the host confirmation dialog before reloading.
     local reloadButton = self:CreateIconButton(frame, {
         name = "WarbandMateReloadButton",
-        icon = "Interface\\Buttons\\UI-RefreshButton",
+        icon = UI:GetStyleTexture("official.refreshButton"),
         size = 24,
         iconSize = 16,
         point = close and "RIGHT" or "TOPRIGHT",
@@ -918,6 +918,61 @@ local function CreateHeaderActionButtons(panel, actionsOwner, globalReset)
     return toolbarControls, resetButton, reloadButton
 end
 
+local function BuildSubtabEntry(module, entry)
+    if not entry or entry._built then
+        return entry ~= nil
+    end
+    entry._built = true
+    local page = entry.frame
+    if not page then
+        return false
+    end
+    if entry.kind == "settings" then
+        local groupHost = entry._groupHost
+        local settingsModules = entry._settingsModules
+        local ok, err
+        if groupHost and settingsModules and #settingsModules > 0 then
+            ok, err = pcall(function()
+                local controller = ns.Settings:RenderModules(page, settingsModules, groupHost)
+                groupHost._settingsHost = page
+                groupHost._settingsController = controller
+                for _, member in ipairs(entry._groupMembers or settingsModules) do
+                    member._settingsHost = page
+                    member._settingsController = controller
+                end
+            end)
+        else
+            local owner = entry.ownerModule or module
+            ok, err = pcall(function()
+                owner._settingsHost = page
+                owner._settingsController = ns.Settings:RenderModule(page, owner)
+            end)
+        end
+        if not ok then
+            UI:CreateLabel(page, {
+                kind = "bad",
+                text = ns.T("Failed to build settings: ", "构建设置失败：") .. tostring(err),
+                x = 0,
+                y = -4,
+            })
+        end
+    else
+        local view = entry.view
+        local owner = entry.ownerModule or module
+        local ctx = owner._viewContext or module._viewContext
+        local ok, err = pcall(view.create, page, ctx)
+        if not ok then
+            UI:CreateLabel(page, {
+                kind = "bad",
+                text = ns.T("Failed to build page: ", "构建页面失败：") .. tostring(err),
+                x = 0,
+                y = -4,
+            })
+        end
+    end
+    return true
+end
+
 function UI:BuildGroupPanel(group)
     if self.tabPanels[group.key] then
         return self.tabPanels[group.key], self.tabPanels[group.key]._groupHost
@@ -964,13 +1019,15 @@ function UI:BuildGroupPanel(group)
     for _, member in ipairs(modules) do
         member._viewContext = member._viewContext or CreateViewContext(member)
         for index, view in ipairs(member.views or {}) do
-            subEntries[#subEntries + 1] = {
-                key = view.id or (member.id .. ".view" .. index),
-                label = view.title or view.id or member.title,
-                kind = "view",
-                view = view,
-                ownerModule = member,
-            }
+            if not view.hidden then
+                subEntries[#subEntries + 1] = {
+                    key = view.id or (member.id .. ".view" .. index),
+                    label = view.title or view.id or member.title,
+                    kind = "view",
+                    view = view,
+                    ownerModule = member,
+                }
+            end
         end
     end
     if #settingsModules > 0 then
@@ -1034,34 +1091,13 @@ function UI:BuildGroupPanel(group)
         page:SetAllPoints(host)
         page:Hide()
         sharedFrames[entry.key] = page
+        entry.frame = page
+        entry._built = false
         if entry.kind == "settings" then
             settingsHost = page
-            local ok, controller = pcall(function()
-                return ns.Settings:RenderModules(page, settingsModules, groupHost)
-            end)
-            if ok then
-                settingsController = controller
-            else
-                UI:CreateLabel(page, {
-                    kind = "bad",
-                    text = ns.T("Failed to build settings: ", "构建设置失败：") .. tostring(controller),
-                    x = 0,
-                    y = -4,
-                })
-            end
-        else
-            local view = entry.view
-            local owner = entry.ownerModule or modules[1]
-            entry.frame = page
-            local ok, err = pcall(view.create, page, owner._viewContext)
-            if not ok then
-                UI:CreateLabel(page, {
-                    kind = "bad",
-                    text = ns.T("Failed to build page: ", "构建页面失败：") .. tostring(err),
-                    x = 0,
-                    y = -4,
-                })
-            end
+            entry._groupHost = groupHost
+            entry._settingsModules = settingsModules
+            entry._groupMembers = modules
         end
     end
     groupHost._settingsHost = settingsHost
@@ -1136,8 +1172,14 @@ function UI:BuildModulePanel(module)
 
     local views = module.views or {}
     local subEntries = {}
-    if #views > 0 then
-        for _, view in ipairs(views) do
+    local activeViews = {}
+    for _, view in ipairs(views) do
+        if not view.hidden then
+            activeViews[#activeViews + 1] = view
+        end
+    end
+    if #activeViews > 0 then
+        for _, view in ipairs(activeViews) do
             subEntries[#subEntries + 1] = {
                 key = view.id or ("view" .. (#subEntries + 1)),
                 label = view.title or view.id or module.title,
@@ -1194,32 +1236,10 @@ function UI:BuildModulePanel(module)
         page:Hide()
         module._subtabFrames[entry.key] = page
         module._subtabKeys[#module._subtabKeys + 1] = entry.key
+        entry.frame = page
+        entry._built = false
         if entry.kind == "settings" then
             module._settingsHost = page
-            local ok, err = pcall(function()
-                module._settingsController = ns.Settings:RenderModule(page, module)
-            end)
-            if not ok then
-                UI:CreateLabel(page, {
-                    kind = "bad",
-                    text = ns.T("Failed to build settings: ", "构建设置失败：") .. tostring(err),
-                    x = 0,
-                    y = -4,
-                })
-            end
-        else
-            local view = entry.view
-            entry.frame = page
-            entry.key = entry.key
-            local ok, err = pcall(view.create, page, module._viewContext)
-            if not ok then
-                UI:CreateLabel(page, {
-                    kind = "bad",
-                    text = ns.T("Failed to build page: ", "构建页面失败：") .. tostring(err),
-                    x = 0,
-                    y = -4,
-                })
-            end
         end
     end
     module._lastSubtab = module._lastSubtab or module._subtabKeys[1]
@@ -1264,6 +1284,18 @@ function UI:ShowModuleSubtab(module, key)
         EnsureCombatDefer()
         return
     end
+    UI:CloseActivePopup()
+    UI:ClearFocus()
+    local selectedEntry
+    for _, item in ipairs(module._subtabEntries or {}) do
+        if item.key == key then
+            selectedEntry = item
+            break
+        end
+    end
+    if selectedEntry then
+        BuildSubtabEntry(module, selectedEntry)
+    end
     for id, page in pairs(module._subtabFrames) do
         if id == key then
             page:Show()
@@ -1292,6 +1324,7 @@ function UI:RefreshModuleSubtab(module, key)
     if not entry then
         return
     end
+    BuildSubtabEntry(module, entry)
     if entry.kind == "settings" then
         if module._settingsController and module._settingsController.Sync then
             module._settingsController:Sync()
@@ -1312,6 +1345,8 @@ function UI:RefreshModuleSubtab(module, key)
 end
 
 function UI:SelectCategory(category)
+    category = ns.Registry.NormalizeCategory
+        and ns.Registry:NormalizeCategory(category) or category
     local groups = ns.Registry:GetCategoryGroups(category)
     if #groups == 0 then
         return
@@ -1581,7 +1616,13 @@ function UI:EnsureSearchFrame()
         rightInset = 24,
         onSelect = function(entry)
             frame:Hide()
-            if entry.controlId then
+            if entry.viewId then
+                UI:OpenTab(entry.tabId or entry.moduleId)
+                local module = ns.Registry:GetModule(entry.moduleId)
+                if module then
+                    UI:ShowModuleSubtab(module, entry.viewId)
+                end
+            elseif entry.controlId then
                 UI:OpenSetting(entry.controlId)
             elseif entry.openSettings then
                 UI:OpenSettings(entry.moduleId)

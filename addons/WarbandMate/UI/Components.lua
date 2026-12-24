@@ -1448,7 +1448,11 @@ end
 -- Layout primitives ------------------------------------------------------------
 function UI:CreatePanel(parent, opts)
     opts = opts or {}
-    local frame = CreateFrame("Frame", opts.name, parent or UIParent, "BackdropTemplate")
+    local template = "BackdropTemplate"
+    if opts.plain then
+        template = nil
+    end
+    local frame = CreateFrame("Frame", opts.name, parent or UIParent, template)
     if frame.SetSize then
         frame:SetSize(opts.width or 100, opts.height or 100)
     elseif frame.SetWidth then
@@ -1464,6 +1468,10 @@ function UI:CreatePanel(parent, opts)
         end
     end
     local variant = opts.variant or "panel"
+    if opts.plain then
+        frame.variant = variant
+        return frame
+    end
     if variant == "panel" then
         self:ApplySurface(frame, {
             radius = self.Style.radii.lg or 6,
@@ -1672,6 +1680,11 @@ function UI:CreateLabel(parent, opts)
     local kind = opts.kind or "body"
     local fontString = (parent or UIParent):CreateFontString(opts.name, opts.layer or "ARTWORK",
         self.Style.fonts[kind] or self.Style.fonts.body)
+    if opts.bare then
+        -- Low-level row cells (e.g. DataTable) paint point/width/style/text
+        -- themselves and cache each property, so avoid redundant setup calls.
+        return fontString
+    end
     fontString:SetPoint(opts.point or "TOPLEFT", opts.relativeTo or parent or UIParent,
         opts.relativePoint or (opts.point or "TOPLEFT"), opts.x or 0, opts.y or 0)
     if opts.width then
@@ -1709,12 +1722,12 @@ function UI:CreateWorldMarker(parent, opts)
     opts = opts or {}
     parent = parent or UIParent
     local WAYPOINT_SIZE = 46
-    local WHITE = "Interface\\Buttons\\WHITE8X8"
-    local BEAM_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_beam.tga"
-    local BEAM_CORE_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_core.tga"
-    local FLARE_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_flare.tga"
-    local PLATE_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_plate.tga"
-    local DEFAULT_CONTEXT_TEXTURE = "Interface\\AddOns\\WarbandMate\\media\\waypoint_marker.tga"
+    local WHITE = self:GetStyleTexture("official.white")
+    local BEAM_TEXTURE = self:GetStyleTexture("marker.waypointBeam")
+    local BEAM_CORE_TEXTURE = self:GetStyleTexture("marker.waypointCore")
+    local FLARE_TEXTURE = self:GetStyleTexture("marker.waypointFlare")
+    local PLATE_TEXTURE = self:GetStyleTexture("marker.waypointPlate")
+    local DEFAULT_CONTEXT_TEXTURE = self:GetStyleTexture("marker.waypointMarker")
     local DEFAULT_ICON_SIZE = 20
     local color = self:GetColor("waypoint")
     local surface = self:GetColor("surfacePanel")
@@ -2447,11 +2460,18 @@ function UI:CreateColorCell(parent, opts)
     opts = opts or {}
     local width = opts.width or 24
     local height = opts.height or 20
-    local cell = CreateFrame("Frame", opts.name, parent)
+    local cell = CreateFrame(opts.onClick and "Button" or "Frame", opts.name, parent)
     cell:SetSize(width, height)
     if opts.x or opts.y then
         cell:SetPoint(opts.point or "TOPLEFT", opts.relativeTo or parent,
             opts.relativePoint or (opts.point or "TOPLEFT"), opts.x or 0, opts.y or 0)
+    end
+    if opts.onClick then
+        if cell.RegisterForClicks then cell:RegisterForClicks("LeftButtonUp") end
+        cell:SetScript("OnClick", function(self) opts.onClick(self) end)
+    end
+    if opts.tooltip then
+        self:AttachTooltip(cell, opts.tooltip)
     end
     local fill = cell:CreateTexture(nil, "BACKGROUND")
     fill:SetPoint("TOPLEFT", 0, 0)
@@ -2589,10 +2609,29 @@ local function ApplyButtonVisual(button)
             colorKey = "value"
         end
     end
-    UI:SetBackdropColors(button, bgKey, borderKey)
-    UI:SetSurfaceSheen(button, "highlight", sheenStrength)
-    if button.label and button.label.SetTextColor then
-        UI:SetTextColor(button.label, colorKey)
+    local statusTint = button._statusTint
+    local tint = statusTint and UI:GetColor(statusTint) or nil
+    if tint and not disabled then
+        local tintBg = button._pressed and "buttonPressed"
+            or (button._selected and "buttonSelected"
+                or (button._hovered and "buttonHover" or "surfaceInset"))
+        UI:SetBackdropColors(button, tintBg, false)
+        if type(button.SetBackdropBorderColor) == "function" then
+            pcall(button.SetBackdropBorderColor, button,
+                tint[1], tint[2], tint[3],
+                button._selected and 0.95 or (button._hovered and 0.9 or 0.74))
+        end
+        UI:SetSurfaceSheen(button, "highlight",
+            button._selected and 1.9 or (button._hovered and 2.4 or 0.9))
+        if button.label and button.label.SetTextColor then
+            UI:SetTextColor(button.label, statusTint)
+        end
+    else
+        UI:SetBackdropColors(button, bgKey, borderKey)
+        UI:SetSurfaceSheen(button, "highlight", sheenStrength)
+        if button.label and button.label.SetTextColor then
+            UI:SetTextColor(button.label, colorKey)
+        end
     end
     if button._Layout then
         button:_Layout()
@@ -2631,6 +2670,12 @@ function UI:CreateButton(parent, opts)
 
     button.label = button:CreateFontString(nil, "OVERLAY", self.Style.fonts.button)
     button.label:SetJustifyH("CENTER")
+    if type(button.label.SetWordWrap) == "function" then
+        pcall(button.label.SetWordWrap, button.label, false)
+    end
+    if type(button.label.SetNonSpaceWrap) == "function" then
+        pcall(button.label.SetNonSpaceWrap, button.label, false)
+    end
     button.label:SetText("")
     button.label:Show()
 
@@ -2703,6 +2748,10 @@ function UI:CreateButton(parent, opts)
         self._selected = selected and true or false
         ApplyButtonVisual(self)
     end
+    function button:SetStatusTint(colorKey)
+        self._statusTint = colorKey
+        ApplyButtonVisual(self)
+    end
     function button:GetLabel()
         return self._text or ""
     end
@@ -2756,7 +2805,7 @@ function UI:CreateIconButton(parent, opts)
         width = size,
         height = size,
         variant = "ghost",
-        icon = opts.icon or "Interface\\Icons\\INV_Misc_QuestionMark",
+        icon = opts.icon or self:GetStyleTexture("official.defaultItemIcon"),
         iconSize = opts.iconSize or self.Style.sizes.iconSm,
         tooltip = opts.tooltip,
         onClick = opts.onClick,
@@ -2803,7 +2852,7 @@ function UI:CreateMinimapButton(parent, opts)
     -- Standard minimap-button stacking: 24px circular disc behind an 18px
     -- circularly masked icon, with the 50px tracking border overlay.
     local bg = button:CreateTexture(nil, "BACKGROUND")
-    bg:SetTexture(opts.background or "Interface\\Minimap\\UI-Minimap-Background")
+    bg:SetTexture(opts.background or self:GetStyleTexture("official.minimapBackground"))
     bg:SetSize(opts.backgroundSize or 24, opts.backgroundSize or 24)
     bg:SetPoint("CENTER", button, "CENTER", 0, 0)
     button.bg = bg
@@ -2820,8 +2869,8 @@ function UI:CreateMinimapButton(parent, opts)
     else
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
-    icon:SetTexture(opts.icon or "Interface\\AddOns\\WarbandMate\\media\\icon.tga")
-    local maskPath = opts.mask or "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+    icon:SetTexture(opts.icon or self:GetStyleTexture("brand.app"))
+    local maskPath = opts.mask or (self.Style.artwork and self.Style.artwork.circleMask)
     local masked = false
     if type(icon.SetMask) == "function" then
         local ok = pcall(icon.SetMask, icon, maskPath)
@@ -2851,12 +2900,12 @@ function UI:CreateMinimapButton(parent, opts)
     local border = button:CreateTexture(nil, "OVERLAY")
     border:SetSize(opts.borderSize or 50, opts.borderSize or 50)
     border:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
-    border:SetTexture(opts.borderTexture or "Interface\\Minimap\\MiniMap-TrackingBorder")
+    border:SetTexture(opts.borderTexture or self:GetStyleTexture("official.minimapBorder"))
     button.border = border
 
     if button.SetHighlightTexture then
         pcall(button.SetHighlightTexture, button,
-            opts.highlight or "Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+            opts.highlight or self:GetStyleTexture("official.minimapHighlight"))
     end
     if opts.onClick then
         button:SetScript("OnClick", function(self, mouseButton, ...)
@@ -3938,7 +3987,7 @@ function UI:CreateSlider(parent, opts)
     holder.fill = fill
     local thumb
     if slider.SetThumbTexture then
-        pcall(slider.SetThumbTexture, slider, "Interface\\AddOns\\WarbandMate\\media\\ui_round_3.tga")
+        pcall(slider.SetThumbTexture, slider, self.Style.surfaceAssets.round3)
         local ok, result = pcall(function()
             return slider.GetThumbTexture and slider:GetThumbTexture()
         end)
@@ -4022,7 +4071,7 @@ function UI:CreateSlider(parent, opts)
         end,
     })
     holder.decrementArrow = AddStepArrow(decrementButton,
-        "Interface\\AddOns\\WarbandMate\\media\\ui_arrow_left.tga")
+        self:GetStyleTexture("glyph.arrowLeft"))
     local incrementButton = self:CreateButton(holder, {
         text = "",
         width = buttonSize,
@@ -4038,7 +4087,7 @@ function UI:CreateSlider(parent, opts)
         end,
     })
     holder.incrementArrow = AddStepArrow(incrementButton,
-        "Interface\\AddOns\\WarbandMate\\media\\ui_arrow_right.tga")
+        self:GetStyleTexture("glyph.arrowRight"))
     holder.decrementButton = decrementButton
     holder.incrementButton = incrementButton
 
@@ -4222,6 +4271,524 @@ function UI:CreateSlider(parent, opts)
     return holder
 end
 
+-- Entity icon helpers -----------------------------------------------------------
+-- `icon` specs may be a texture path/fileID, an atlas name, or a table such as
+-- { atlas = "..." } / { texture = "..." } / { kind, path }. Atlas specs are
+-- validated through C_Texture.GetAtlasInfo and never rendered when missing.
+local textureMasks = setmetatable({}, { __mode = "k" })
+local MASK_WRAP = "CLAMPTOBLACKADDITIVE"
+
+local function RememberTextureMask(texture, mask)
+    if not texture or not mask then
+        return
+    end
+    local list = textureMasks[texture]
+    if not list then
+        list = {}
+        textureMasks[texture] = list
+    end
+    for index = 1, #list do
+        if list[index] == mask then
+            return
+        end
+    end
+    list[#list + 1] = mask
+end
+
+function UI:ReapplyTextureMasks(texture)
+    if not texture or type(texture.AddMaskTexture) ~= "function" then
+        return
+    end
+    local list = textureMasks[texture]
+    if not list then
+        return
+    end
+    for index = 1, #list do
+        local mask = list[index]
+        if type(texture.RemoveMaskTexture) == "function" then
+            pcall(texture.RemoveMaskTexture, texture, mask)
+        end
+        pcall(texture.AddMaskTexture, texture, mask)
+    end
+end
+
+function UI:ApplyTextureMask(ownerFrame, texture, maskPath, opts)
+    if not ownerFrame or not texture or type(maskPath) ~= "string" or maskPath == "" then
+        return nil
+    end
+    if type(opts) == "table" and opts.sharedMask ~= nil
+        and (type(opts.sharedMask) == "table" or type(opts.sharedMask) == "userdata")
+        and type(texture.AddMaskTexture) == "function" then
+        local shared = opts.sharedMask
+        if pcall(texture.AddMaskTexture, texture, shared) then
+            RememberTextureMask(texture, shared)
+            return shared
+        end
+    end
+    if type(ownerFrame.CreateMaskTexture) == "function"
+        and type(texture.AddMaskTexture) == "function" then
+        local ok, mask = pcall(ownerFrame.CreateMaskTexture, ownerFrame, nil, "ARTWORK")
+        if ok and mask then
+            if type(mask.SetTexture) == "function" then
+                pcall(mask.SetTexture, mask, maskPath, MASK_WRAP, MASK_WRAP)
+            end
+            if type(mask.SetPoint) == "function" then
+                pcall(mask.SetPoint, mask, "TOPLEFT", texture, "TOPLEFT", 0, 0)
+                pcall(mask.SetPoint, mask, "BOTTOMRIGHT", texture, "BOTTOMRIGHT", 0, 0)
+            elseif type(mask.SetAllPoints) == "function" then
+                pcall(mask.SetAllPoints, mask, texture)
+            end
+            if pcall(texture.AddMaskTexture, texture, mask) then
+                RememberTextureMask(texture, mask)
+                return mask
+            end
+        end
+    end
+    if type(texture.SetMaskTexture) == "function" then
+        if pcall(texture.SetMaskTexture, texture, maskPath) then
+            return maskPath
+        end
+    end
+    if type(texture.SetMask) == "function" then
+        if pcall(texture.SetMask, texture, maskPath) then
+            return maskPath
+        end
+    end
+    return nil
+end
+
+-- Circular badge: masked outer ring + inner dark plate + centered label.
+-- Used for numbered boss/target map pins so the badge itself is a true
+-- circle (the rounded 9-slice assets stop at a 5 px corner radius and cannot
+-- turn an 18 px square into a circle).
+function UI:CreateCircleBadge(parent, opts)
+    opts = type(opts) == "table" and opts or {}
+    parent = parent or UIParent
+    local ui = self
+    local size = math.max(12, math.floor(tonumber(opts.size) or 18))
+    local badge = ui:CreatePanel(parent, {
+        variant = "transparent",
+        plain = true,
+        width = size,
+        height = size,
+        point = opts.point,
+        relativeTo = opts.relativeTo or parent,
+        relativePoint = opts.relativePoint,
+        x = opts.x,
+        y = opts.y,
+    })
+    if not badge then
+        return nil
+    end
+    if type(badge.SetSize) == "function" then
+        pcall(badge.SetSize, badge, size, size)
+    end
+    if type(badge.EnableMouse) == "function" then
+        pcall(badge.EnableMouse, badge, false)
+    end
+    local white = ui:GetStyleTexture("official.white") or "Interface\\Buttons\\WHITE8X8"
+    local mask = ui.Style and ui.Style.artwork and ui.Style.artwork.circleMask
+        or "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+    local borderWidth = math.max(1, math.floor(tonumber(opts.borderWidth) or 2))
+    local ring = ui:CreateTextureRegion(badge, nil, "BACKGROUND", nil, 1)
+    if ring then
+        if type(ring.SetTexture) == "function" then
+            pcall(ring.SetTexture, ring, white)
+        end
+        if type(ring.SetSize) == "function" then
+            pcall(ring.SetSize, ring, size, size)
+        end
+        if type(ring.SetPoint) == "function" then
+            pcall(ring.SetPoint, ring, "CENTER", badge, "CENTER", 0, 0)
+        end
+        ui:ApplyTextureMask(badge, ring, mask)
+        if type(ring.Show) == "function" then
+            pcall(ring.Show, ring)
+        end
+    end
+    local fill = ui:CreateTextureRegion(badge, nil, "BACKGROUND", nil, 2)
+    if fill then
+        local inner = math.max(4, size - borderWidth * 2)
+        if type(fill.SetTexture) == "function" then
+            pcall(fill.SetTexture, fill, white)
+        end
+        if type(fill.SetSize) == "function" then
+            pcall(fill.SetSize, fill, inner, inner)
+        end
+        if type(fill.SetPoint) == "function" then
+            pcall(fill.SetPoint, fill, "CENTER", badge, "CENTER", 0, 0)
+        end
+        ui:ApplyTextureMask(badge, fill, mask)
+        if type(fill.Show) == "function" then
+            pcall(fill.Show, fill)
+        end
+    end
+    local label = ui:CreateLabel(badge, {
+        kind = opts.labelKind or "value",
+        point = "CENTER",
+        relativePoint = "CENTER",
+        x = 0,
+        y = 0,
+        width = size,
+        align = "center",
+        wrap = false,
+    })
+    if label then
+        if type(label.SetShadowColor) == "function" then
+            pcall(label.SetShadowColor, label, 0, 0, 0, 0.9)
+        end
+        if type(label.SetShadowOffset) == "function" then
+            pcall(label.SetShadowOffset, label, 1, -1)
+        end
+    end
+    badge.ring = ring
+    badge.fill = fill
+    badge.borderTexture = ring
+    badge.backgroundTexture = fill
+    badge.label = label
+    badge.size = size
+    badge.borderColor = opts.borderColor or "borderFocus"
+    badge.backgroundColor = opts.bgColor or "surfacePanel"
+    function badge:SetBadgeColors(borderColor, backgroundColor)
+        if ring then
+            ui:SetTextureColor(ring, borderColor or self.borderColor)
+        end
+        if fill then
+            ui:SetTextureColor(fill, backgroundColor or self.backgroundColor)
+        end
+    end
+    function badge:SetText(text)
+        if self.label and type(self.label.SetText) == "function" then
+            pcall(self.label.SetText, self.label, tostring(text or ""))
+        end
+    end
+    badge:SetBadgeColors(badge.borderColor, badge.backgroundColor)
+    return badge
+end
+
+-- Apply non-icon artwork as an aspect-preserving "cover" background. The
+-- source aspect comes from opts.sourceAspect or the client atlas metadata
+-- (C_Texture.GetAtlasInfo); the source is center-cropped (or aligned with
+-- opts.alignX/alignY) with SetTexCoord so it is never stretched. Use this
+-- instead of UI:SetIconTexture for banners, scene photos and key art.
+function UI:SetArtworkTexture(region, spec, opts)
+    if not region then
+        return false
+    end
+    opts = opts or {}
+    local data = self.Data
+    local normalized = data and type(data.NormalizeIcon) == "function"
+        and data.NormalizeIcon(spec) or nil
+    if not normalized and (type(spec) == "string" or type(spec) == "number") then
+        normalized = { kind = "texture", path = spec }
+    end
+    if not normalized then
+        if type(region.SetTexture) == "function" then
+            pcall(region.SetTexture, region, nil)
+        end
+        if type(region.Hide) == "function" then
+            pcall(region.Hide, region)
+        end
+        return false
+    end
+    local base = opts.baseTexCoord or { 0, 1, 0, 1 }
+    local u0 = tonumber(base[1]) or 0
+    local u1 = tonumber(base[2]) or 1
+    local v0 = tonumber(base[3]) or 0
+    local v1 = tonumber(base[4]) or 1
+    local sourceAspect = tonumber(opts.sourceAspect)
+    local applied = false
+    local skipTexCoord = false
+    if normalized.kind == "atlas" then
+        local ctex = rawget(_G, "C_Texture")
+        local info
+        if type(ctex) == "table" and type(ctex.GetAtlasInfo) == "function" then
+            local ok, value = pcall(ctex.GetAtlasInfo, normalized.path)
+            if ok and type(value) == "table" then
+                info = value
+            end
+        end
+        if data and type(data.IsAtlasAvailable) == "function"
+            and not data.IsAtlasAvailable(normalized.path) then
+            info = nil
+        end
+        if type(info) == "table" and tonumber(info.file) and tonumber(info.file) > 0
+            and tonumber(info.width) and tonumber(info.width) > 0
+            and tonumber(info.height) and tonumber(info.height) > 0 then
+            if type(region.SetTexture) == "function" then
+                applied = pcall(region.SetTexture, region, info.file)
+            end
+            if applied then
+                if type(info.leftTexCoord) == "number" and type(info.rightTexCoord) == "number"
+                    and type(info.topTexCoord) == "number" and type(info.bottomTexCoord) == "number" then
+                    u0, u1 = info.leftTexCoord, info.rightTexCoord
+                    v0, v1 = info.topTexCoord, info.bottomTexCoord
+                end
+                sourceAspect = sourceAspect or (tonumber(info.width) / tonumber(info.height))
+            end
+        end
+        if not applied and type(region.SetAtlas) == "function" then
+            applied = pcall(region.SetAtlas, region, normalized.path, false) and true or false
+            skipTexCoord = applied
+        end
+    elseif type(region.SetTexture) == "function" then
+        applied = pcall(region.SetTexture, region, normalized.path) and true or false
+    end
+    if not applied then
+        if type(region.SetTexture) == "function" then
+            pcall(region.SetTexture, region, nil)
+        end
+        if type(region.Hide) == "function" then
+            pcall(region.Hide, region)
+        end
+        return false
+    end
+    if not skipTexCoord and type(region.SetTexCoord) == "function" then
+        local targetWidth = tonumber(opts.targetWidth)
+        local targetHeight = tonumber(opts.targetHeight)
+        if not targetWidth and type(region.GetWidth) == "function" then
+            targetWidth = region:GetWidth()
+        end
+        if not targetHeight and type(region.GetHeight) == "function" then
+            targetHeight = region:GetHeight()
+        end
+        local targetAspect = (targetWidth and targetHeight and targetWidth > 0 and targetHeight > 0)
+            and (targetWidth / targetHeight) or nil
+        if sourceAspect and targetAspect and sourceAspect > 0 and targetAspect > 0 then
+            local uSpan = u1 - u0
+            local vSpan = v1 - v0
+            if sourceAspect > targetAspect + 0.0001 then
+                local visible = targetAspect / sourceAspect
+                local newSpan = uSpan * visible
+                local align = opts.alignX or "center"
+                if align == "left" then
+                    u1 = u0 + newSpan
+                elseif align == "right" then
+                    u0 = u1 - newSpan
+                else
+                    local mid = (u0 + u1) * 0.5
+                    u0, u1 = mid - newSpan * 0.5, mid + newSpan * 0.5
+                end
+            elseif sourceAspect < targetAspect - 0.0001 then
+                local visible = sourceAspect / targetAspect
+                local newSpan = vSpan * visible
+                local align = opts.alignY or "center"
+                if align == "top" then
+                    v1 = v0 + newSpan
+                elseif align == "bottom" then
+                    v0 = v1 - newSpan
+                else
+                    local mid = (v0 + v1) * 0.5
+                    v0, v1 = mid - newSpan * 0.5, mid + newSpan * 0.5
+                end
+            end
+        end
+        pcall(region.SetTexCoord, region, u0, u1, v0, v1)
+    end
+    self:ReapplyTextureMasks(region)
+    if type(region.Show) == "function" then
+        pcall(region.Show, region)
+    end
+    return true, normalized
+end
+
+function UI:SetIconTexture(region, spec, opts)
+    if not region then
+        return false
+    end
+    opts = opts or {}
+    local data = self.Data
+    local normalized = data and type(data.NormalizeIcon) == "function"
+        and data.NormalizeIcon(spec) or nil
+    if not normalized and (type(spec) == "string" or type(spec) == "number") then
+        normalized = { kind = "texture", path = spec }
+    end
+    local applied = false
+    if normalized then
+        if normalized.kind == "atlas" then
+            if data and type(data.IsAtlasAvailable) == "function"
+                and not data.IsAtlasAvailable(normalized.path) then
+                normalized = nil
+            end
+        end
+    end
+    if normalized and normalized.kind == "atlas" then
+        if region.SetAtlas then
+            local ok = pcall(region.SetAtlas, region, normalized.path, false)
+            applied = ok
+        end
+    elseif normalized and normalized.kind == "texture" then
+        if region.SetTexture then
+            local ok = pcall(region.SetTexture, region, normalized.path)
+            applied = ok
+        end
+        if applied and region.SetTexCoord then
+            if opts.crop == false then
+                pcall(region.SetTexCoord, region, 0, 1, 0, 1)
+            else
+                pcall(region.SetTexCoord, region, 0.08, 0.92, 0.08, 0.92)
+            end
+        end
+    end
+    if applied then
+        if opts.recolor and region.SetDesaturated then
+            pcall(region.SetDesaturated, region, false)
+        end
+        self:ReapplyTextureMasks(region)
+        if region.Show and opts.show ~= false then
+            region:Show()
+        end
+        return true, normalized
+    end
+    if opts.clear == false then
+        return false
+    end
+    if region.SetTexture then
+        pcall(region.SetTexture, region, nil)
+    end
+    if opts.hide then
+        if region.SetShown then
+            region:SetShown(false)
+        elseif region.Hide then
+            region:Hide()
+        end
+    end
+    return false
+end
+
+function UI:CreateDressUpModel(parent, opts)
+    opts = opts or {}
+    local ok, model = pcall(CreateFrame, "DressUpModel", opts.name, parent or UIParent)
+    if not ok or not model then
+        return nil
+    end
+    local width = tonumber(opts.width or opts.size) or 160
+    local height = tonumber(opts.height or opts.size) or 160
+    if model.SetSize then
+        pcall(model.SetSize, model, width, height)
+    end
+    if opts.point and model.SetPoint then
+        pcall(model.SetPoint, model, opts.point, opts.relativeTo or parent or UIParent,
+            opts.relativePoint or opts.point, opts.x or 0, opts.y or 0)
+    end
+    if model.EnableMouse then
+        pcall(model.EnableMouse, model, opts.mouse == true)
+    end
+    return model
+end
+
+function UI:CreateIcon(parent, opts)
+    opts = opts or {}
+    local size = tonumber(opts.size) or self.Style.sizes.iconSm or 16
+    local holder = CreateFrame("Frame", opts.name, parent)
+    holder:SetSize(size, size)
+    if holder.EnableMouse then
+        holder:EnableMouse(false)
+    end
+    holder:SetPoint(opts.point or "TOPLEFT", opts.relativeTo or parent,
+        opts.relativePoint or (opts.point or "TOPLEFT"), opts.x or 0, opts.y or 0)
+    local texture = holder:CreateTexture(nil, opts.layer or "ARTWORK")
+    texture:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+    texture:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 0, 0)
+    holder.texture = texture
+    holder._size = size
+    function holder:SetIcon(spec, iconOpts)
+        local applied, normalized = UI:SetIconTexture(self.texture, spec,
+            iconOpts or { hide = false })
+        if applied then
+            self._iconSpec = normalized
+            if self.Show then
+                self:Show()
+            end
+        else
+            self._iconSpec = nil
+            if self.Hide then
+                self:Hide()
+            end
+        end
+        return applied
+    end
+    function holder:SetDesaturated(value)
+        if self.texture and self.texture.SetDesaturated then
+            pcall(self.texture.SetDesaturated, self.texture, value and true or false)
+        end
+        return self
+    end
+    function holder:GetIconSpec()
+        return self._iconSpec
+    end
+    function holder:SetItemQuality(quality, qualityOpts)
+        return UI:ApplyItemQualityBorder(self, quality, qualityOpts)
+    end
+    holder.SetQuality = holder.SetItemQuality
+    if opts.icon ~= nil then
+        local iconOpts = opts.iconOpts
+        if iconOpts == nil and opts.crop == false then
+            iconOpts = { hide = false, crop = false }
+        end
+        holder:SetIcon(opts.icon, iconOpts)
+    else
+        if holder.Hide then
+            holder:Hide()
+        end
+    end
+    if type(opts.mask) == "string" and opts.mask ~= "" then
+        local mask = self:ApplyTextureMask(holder, texture, opts.mask)
+        if mask ~= nil then
+            holder.maskTexture = mask
+        end
+    end
+    if opts.quality ~= nil or opts.itemQuality ~= nil or opts.qualityColor ~= nil then
+        holder:SetItemQuality(opts.quality or opts.itemQuality, {
+            color = opts.qualityColor,
+            radius = opts.qualityRadius or opts.radius,
+            alpha = opts.qualityAlpha,
+        })
+    end
+    return holder
+end
+
+-- Mandatory item icon factory (UI_STANDARD): item icons must always render a
+-- quality-colored border. When no quality/color is supplied, default to common
+-- white until the caller binds the real item quality with SetItemQuality().
+function UI:CreateItemIcon(parent, opts)
+    opts = opts or {}
+    local holder = self:CreateIcon(parent, opts)
+    if opts.quality == nil and opts.itemQuality == nil and opts.qualityColor == nil then
+        holder:SetItemQuality(1)
+    end
+    return holder
+end
+
+function UI:IconMarkup(spec, size)
+    local data = self.Data
+    local normalized = data and type(data.NormalizeIcon) == "function"
+        and data.NormalizeIcon(spec) or nil
+    if not normalized and (type(spec) == "string" or type(spec) == "number") then
+        normalized = { kind = "texture", path = spec }
+    end
+    if not normalized then
+        return ""
+    end
+    size = math.max(6, math.floor(tonumber(size) or 14))
+    if normalized.kind == "atlas" then
+        if data and type(data.IsAtlasAvailable) == "function"
+            and not data.IsAtlasAvailable(normalized.path) then
+            return ""
+        end
+        return "|A:" .. normalized.path .. ":" .. size .. ":" .. size .. "|a"
+    end
+    if normalized.kind == "texture" then
+        if type(normalized.path) == "string" and normalized.path ~= "" then
+            return "|T" .. normalized.path .. ":" .. size .. ":" .. size .. ":0:0|t"
+        end
+        if type(normalized.path) == "number" and normalized.path > 0 then
+            return "|T" .. tostring(normalized.path) .. ":" .. size .. ":" .. size .. ":0:0|t"
+        end
+    end
+    return ""
+end
+
 local dropdownCounter = 0
 function UI:CreateDropdown(parent, opts)
     if opts == nil then opts = {} end
@@ -4261,7 +4828,7 @@ function UI:CreateDropdown(parent, opts)
     local arrowWidth = self.Style.sizes.dropdownArrowWidth or 10
     local arrowHeight = self.Style.sizes.dropdownArrowHeight or 7
     local arrow = dropdown:CreateTexture(nil, "ARTWORK")
-    arrow:SetTexture("Interface\\AddOns\\WarbandMate\\media\\ui_dropdown_arrow.tga")
+    arrow:SetTexture(self:GetStyleTexture("glyph.dropdown"))
     arrow:SetSize(arrowWidth, arrowHeight)
     arrow:SetPoint("RIGHT", dropdown, "RIGHT", -9, 0)
     if arrow.SetTexCoord then
@@ -4269,6 +4836,30 @@ function UI:CreateDropdown(parent, opts)
     end
     UI:SetTextureColor(arrow, "muted")
     dropdown.arrow = arrow
+    dropdown.icon = self:CreateIcon(dropdown, {
+        size = self.Style.sizes.iconSm or 16,
+        point = "LEFT",
+        relativePoint = "LEFT",
+        x = 8,
+        y = 0,
+    })
+    dropdown._iconShown = false
+    local function layoutDropdownLabel(hasIcon)
+        hasIcon = hasIcon and true or false
+        dropdown._iconShown = hasIcon
+        if dropdown.label then
+            if dropdown.label.ClearAllPoints then
+                dropdown.label:ClearAllPoints()
+            end
+            if hasIcon then
+                dropdown.label:SetPoint("LEFT", dropdown, "LEFT", 28, 0)
+                dropdown.label:SetWidth(math.max(20, width - 28 - 24))
+            else
+                dropdown.label:SetPoint("LEFT", dropdown, "LEFT", 10, 0)
+                dropdown.label:SetWidth(math.max(20, width - 32))
+            end
+        end
+    end
 
     local function refreshDropdownChrome()
         local open = dropdown._open and true or false
@@ -4300,6 +4891,22 @@ function UI:CreateDropdown(parent, opts)
     end
 
     local itemsSource = opts.items or function() return {} end
+    local function ResolveItemIcon(item)
+        if type(item) ~= "table" then
+            return nil
+        end
+        if item.icon ~= nil then
+            return item.icon
+        end
+        local atlas = item.atlas or item.iconAtlas
+        if atlas ~= nil then
+            if type(atlas) == "table" then
+                return atlas
+            end
+            return { kind = "atlas", path = atlas }
+        end
+        return nil
+    end
     local function close(self)
         if self._blocker then self._blocker:Hide() end
         if self._menu then self._menu:Hide() end
@@ -4415,6 +5022,13 @@ function UI:CreateDropdown(parent, opts)
                 row.label:SetPoint("LEFT", 10, 0)
                 row.label:SetPoint("RIGHT", -10, 0)
                 row.label:SetJustifyH("LEFT")
+                row.icon = UI:CreateIcon(row, {
+                    size = UI.Style.sizes.iconSm or 16,
+                    point = "LEFT",
+                    relativePoint = "LEFT",
+                    x = 10,
+                    y = 0,
+                })
                 row:HookScript("OnEnter", function(clicked)
                     clicked._hovered = true
                     if clicked._disabled then
@@ -4457,6 +5071,7 @@ function UI:CreateDropdown(parent, opts)
                 row._onSelect = function()
                     self._value = itemCopy.value
                     self:SetText(itemCopy.text or tostring(itemCopy.value or ""))
+                    self:SetIcon(ResolveItemIcon(itemCopy) or false)
                     close(self)
                     if opts.onChange then
                         opts.onChange(itemCopy.value, itemCopy)
@@ -4466,6 +5081,18 @@ function UI:CreateDropdown(parent, opts)
             local selected = self._value ~= nil and self._value == itemCopy.value
             row._selected = selected
             row._entry = itemCopy
+            local rowIconSpec = ResolveItemIcon(itemCopy)
+            local hasRowIcon = row.icon and row.icon:SetIcon(rowIconSpec) or false
+            if row.icon then
+                if row.icon.SetAlpha then
+                    row.icon:SetAlpha(isDisabled and (UI.Style.disabledAlpha or 0.45) or 1)
+                end
+            end
+            if row.label.ClearAllPoints then
+                row.label:ClearAllPoints()
+            end
+            row.label:SetPoint("LEFT", row, "LEFT", hasRowIcon and 32 or 10, 0)
+            row.label:SetPoint("RIGHT", row, "RIGHT", -10, 0)
             row.label:SetText(itemCopy.text or tostring(itemCopy.value or ""))
             local colorKey = isDisabled and "muted" or (selected and "accent" or "text")
             UI:SetTextColor(row.label, colorKey)
@@ -4488,6 +5115,9 @@ function UI:CreateDropdown(parent, opts)
             row._selected = false
             row._disabled = false
             row._hovered = false
+            if row.icon then
+                row.icon:SetIcon(nil)
+            end
         end
         menu:SetHeight(visibleHeight)
         SafeSetVerticalScroll(scroll, 0)
@@ -4537,6 +5167,21 @@ function UI:CreateDropdown(parent, opts)
         end
     end)
 
+    function dropdown:SetIcon(spec)
+        local shown = false
+        if spec ~= nil and spec ~= false then
+            shown = self.icon and self.icon:SetIcon(spec) or false
+        elseif self.icon then
+            self.icon:SetIcon(nil)
+        end
+        if shown ~= self._iconShown then
+            layoutDropdownLabel(shown)
+        end
+        return self
+    end
+    function dropdown:GetIconSpec()
+        return self.icon and self.icon:GetIconSpec() or nil
+    end
     function dropdown:SetText(text)
         self._displayText = tostring(text or "")
         if self.label then
@@ -4549,9 +5194,24 @@ function UI:CreateDropdown(parent, opts)
     function dropdown:GetValue()
         return self._value
     end
-    function dropdown:SetValue(value, displayText)
+    function dropdown:SetValue(value, displayText, icon)
         self._value = value
         self:SetText(displayText or tostring(value or ""))
+        if icon ~= nil then
+            self:SetIcon(icon)
+        else
+            local items = type(itemsSource) == "function" and itemsSource() or itemsSource
+            local matched
+            if type(items) == "table" then
+                for index = 1, #items do
+                    if items[index].value == value then
+                        matched = items[index]
+                        break
+                    end
+                end
+            end
+            self:SetIcon(matched and ResolveItemIcon(matched) or false)
+        end
     end
     function dropdown:SetEnabled(enabled)
         enabled = enabled and true or false
@@ -4657,9 +5317,20 @@ function UI:CreateList(parent, opts)
         index = index or row.index or 0
         local selected = list.selectedIndex == index
         local hovered = row._hovered
-        local color = selected and self.Style.colors.rowSelected
-            or hovered and self.Style.colors.rowHover
-            or (index % 2 == 0 and self.Style.colors.rowEven or self.Style.colors.rowOdd)
+        local stateKey, color
+        if selected then
+            stateKey, color = 1, self.Style.colors.rowSelected
+        elseif hovered then
+            stateKey, color = 2, self.Style.colors.rowHover
+        elseif index % 2 == 0 then
+            stateKey, color = 3, self.Style.colors.rowEven
+        else
+            stateKey, color = 4, self.Style.colors.rowOdd
+        end
+        if row._bgState == stateKey then
+            return
+        end
+        row._bgState = stateKey
         row.background:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
     end
     local function ensureRow(poolIndex)
@@ -4674,9 +5345,13 @@ function UI:CreateList(parent, opts)
         if row.RegisterForClicks then
             row:RegisterForClicks("LeftButtonUp")
         end
-        row.background = row:CreateTexture(nil, "BACKGROUND")
-        row.background:SetPoint("TOPLEFT", 0, -1)
-        row.background:SetPoint("BOTTOMRIGHT", 0, 1)
+        if opts.rowBackground == false then
+            row.background = nil
+        else
+            row.background = row:CreateTexture(nil, "BACKGROUND")
+            row.background:SetPoint("TOPLEFT", 0, -1)
+            row.background:SetPoint("BOTTOMRIGHT", 0, 1)
+        end
         row.index = poolIndex
         list.rows[poolIndex] = row
         row:SetScript("OnEnter", function(clicked)
@@ -4763,12 +5438,13 @@ function UI:CreateList(parent, opts)
             local row = self.rows[poolIndex]
             local entryIndex = firstIndex + poolIndex - 1
             if entryIndex <= required then
-                row:ClearAllPoints()
-                row:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -((entryIndex - 1) * rowHeight))
+                if row._virtualEntryIndex ~= entryIndex then
+                    row:ClearAllPoints()
+                    row:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -((entryIndex - 1) * rowHeight))
+                    row._virtualEntryIndex = entryIndex
+                end
                 bindRow(row, entryIndex)
             else
-                row:ClearAllPoints()
-                row:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -((entryIndex - 1) * rowHeight))
                 hideRow(row)
             end
         end
@@ -4929,7 +5605,7 @@ local function CreateGroupedActionButton(grid, parent)
     icon:SetSize(iconSize, iconSize)
     icon:SetPoint("LEFT", 8, 0)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+    icon:SetTexture(UI:GetStyleTexture("official.defaultItemIcon"))
     button.icon = icon
     local label = UI:CreateLabel(button, {
         kind = "body",
@@ -4970,7 +5646,7 @@ local function CreateGroupedActionButton(grid, parent)
     end)
     function button:SetDisplay(text, texture)
         self.label:SetText(tostring(text or ""))
-        self.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
+        self.icon:SetTexture(texture or UI:GetStyleTexture("official.defaultItemIcon"))
     end
     function button:SetFavorite(isFavorite)
         if isFavorite then
@@ -5067,7 +5743,7 @@ local function CreateCardActionButton(grid, parent)
     icon:SetPoint("TOPLEFT", iconFrame, "TOPLEFT", 2, -2)
     icon:SetPoint("BOTTOMRIGHT", iconFrame, "BOTTOMRIGHT", -2, 2)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+    icon:SetTexture(UI:GetStyleTexture("official.defaultItemIcon"))
     card.iconFrame = iconFrame
     card.icon = icon
 
@@ -5161,7 +5837,7 @@ local function CreateCardActionButton(grid, parent)
 
     function card:SetDisplay(text, texture)
         self.label:SetText(tostring(text or ""))
-        self.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
+        self.icon:SetTexture(texture or UI:GetStyleTexture("official.defaultItemIcon"))
     end
 
     function card:SetSubtitle(text, kind)
@@ -5296,6 +5972,10 @@ function UI:CreateGroupedActionGrid(parent, opts)
         onRightClick = opts.onRightClick,
         onUnavailableClick = opts.onUnavailableClick,
         headers = {},
+        headerIcons = {},
+        headerArts = {},
+        headerArtMasks = {},
+        headerMetas = {},
         buttons = {},
         sections = {},
         totalEntries = 0,
@@ -5337,8 +6017,83 @@ function UI:CreateGroupedActionGrid(parent, opts)
                     })
                     self.headers[headerCount] = header
                 end
+                local headerIcon = self.headerIcons[headerCount]
+                if not headerIcon then
+                    headerIcon = UI:CreateIcon(self.content, {
+                        size = 16,
+                        point = "TOPLEFT",
+                        relativePoint = "TOPLEFT",
+                        x = self.leftPadding,
+                        y = 0,
+                    })
+                    self.headerIcons[headerCount] = headerIcon
+                end
+                local hasHeaderIcon = headerIcon:SetIcon(section.icon) and true or false
+                headerIcon:ClearAllPoints()
+                headerIcon:SetPoint("TOPLEFT", self.content, "TOPLEFT", self.leftPadding, y - 1)
+                -- Optional faded artwork strip behind a section header (non-icon
+                -- key art stays a background; title remains on the left and a
+                -- compact dimension code sits on the right edge).
+                local headerArt = self.headerArts[headerCount]
+                if not headerArt then
+                    headerArt = self.content:CreateTexture(nil, "BORDER", nil, 1)
+                    self.headerArts[headerCount] = headerArt
+                    local media = UI.Style.artwork or {}
+                    self.headerArtMasks[headerCount] = UI:ApplyTextureMask(self.content,
+                        headerArt, media.fadeEdges or media.fadeRight)
+                end
+                local hasHeaderArt = false
+                if section.art ~= nil and not hasHeaderIcon then
+                    local artWidth = math.min(self.width - self.leftPadding - self.rightPadding,
+                        tonumber(self.artWidth) or 160)
+                    local artHeight = math.max(12, self.headerHeight - 4)
+                    headerArt:ClearAllPoints()
+                    headerArt:SetSize(artWidth, artHeight)
+                    headerArt:SetPoint("TOPLEFT", self.content, "TOPLEFT",
+                        self.leftPadding + self.width - self.rightPadding - artWidth, y - 2)
+                    hasHeaderArt = UI:SetArtworkTexture(headerArt, section.art, {
+                        targetWidth = artWidth,
+                        targetHeight = artHeight,
+                    }) and true or false
+                    if hasHeaderArt then
+                        headerArt:Show()
+                    else
+                        headerArt:Hide()
+                    end
+                else
+                    UI:SetIconTexture(headerArt, nil, { clear = true })
+                    headerArt:Hide()
+                end
+                local headerMeta = self.headerMetas[headerCount]
+                if not headerMeta then
+                    headerMeta = UI:CreateLabel(self.content, {
+                        kind = "value",
+                        color = "section",
+                        text = "",
+                        point = "TOPRIGHT",
+                        relativePoint = "TOPRIGHT",
+                        x = -self.rightPadding - 8,
+                        y = y - 1,
+                        width = 64,
+                        align = "right",
+                        wrap = false,
+                    })
+                    self.headerMetas[headerCount] = headerMeta
+                end
+                local hasHeaderMeta = section.meta ~= nil and section.meta ~= ""
+                if hasHeaderMeta then
+                    headerMeta:ClearAllPoints()
+                    headerMeta:SetPoint("TOPRIGHT", self.content, "TOPRIGHT",
+                        -self.rightPadding - 8, y - 1)
+                    headerMeta:SetText(tostring(section.meta))
+                    headerMeta:Show()
+                else
+                    headerMeta:SetText("")
+                    headerMeta:Hide()
+                end
                 header:ClearAllPoints()
-                header:SetPoint("TOPLEFT", self.content, "TOPLEFT", self.leftPadding, y)
+                header:SetPoint("TOPLEFT", self.content, "TOPLEFT",
+                    self.leftPadding + (hasHeaderIcon and 22 or 0), y)
                 header:SetText(section.title or "")
                 header:Show()
                 y = y - self.headerHeight
@@ -5383,6 +6138,16 @@ function UI:CreateGroupedActionGrid(parent, opts)
         end
         for index = headerCount + 1, #self.headers do
             self.headers[index]:Hide()
+        end
+        for index = headerCount + 1, #self.headerIcons do
+            self.headerIcons[index]:Hide()
+        end
+        for index = headerCount + 1, #self.headerArts do
+            self.headerArts[index]:Hide()
+        end
+        for index = headerCount + 1, #self.headerMetas do
+            self.headerMetas[index]:SetText("")
+            self.headerMetas[index]:Hide()
         end
         for index = buttonCount + 1, #self.buttons do
             local button = self.buttons[index]
@@ -5490,6 +6255,7 @@ function UI:CreateTable(parent, opts)
     local x = 0
     for _, column in ipairs(columns) do
         column._x = x + (column.padding or 8)
+        x = x + (column.width or 120)
     end
     local sortRows = table.sort
     local table = {
@@ -5574,6 +6340,685 @@ function UI:CreateTable(parent, opts)
     end
     table:RebuildHeader()
     return table
+end
+
+function UI:CreateMatrixGrid(parent, opts)
+    opts = opts or {}
+    local width = tonumber(opts.width) or 948
+    local rowWidth = tonumber(opts.rowWidth) or 928
+    local rowHeaderWidth = tonumber(opts.rowHeaderWidth) or 160
+    local columnWidth = tonumber(opts.columnWidth) or 40
+    local rowHeight = tonumber(opts.rowHeight) or 28
+    local headerHeight = tonumber(opts.headerHeight) or 24
+    local iconSize = tonumber(opts.iconSize) or 22
+    local topOffset = tonumber(opts.topOffset) or 0
+    local bottomOffset = tonumber(opts.bottomOffset) or 0
+    local rowLabelX = opts.rowIcon and 30 or 8
+    local rowLabelWidth = math.max(16, rowHeaderWidth - rowLabelX - 8)
+    local sortUpIconPath = opts.sortUpIcon or self:GetStyleTexture("glyph.sortUp")
+    local sortDownIconPath = opts.sortDownIcon or self:GetStyleTexture("glyph.sortDown")
+
+    local header = self:CreatePanel(parent, {
+        variant = "transparent",
+        width = rowWidth,
+        height = headerHeight,
+        point = "TOPLEFT",
+        relativePoint = "TOPLEFT",
+        x = 0,
+        y = topOffset,
+    })
+    local rowHeaderUpIcon, rowHeaderDownIcon
+    if opts.rowHeaderTitle then
+        if type(opts.rowHeaderOnClick) == "function" then
+            local titleButton = self:CreateButton(header, {
+                variant = "link",
+                width = rowHeaderWidth,
+                height = headerHeight,
+                point = "LEFT",
+                relativePoint = "LEFT",
+                x = 0,
+                y = 0,
+                text = "",
+                onClick = function()
+                    opts.rowHeaderOnClick()
+                end,
+            })
+            if titleButton.label and titleButton.label.Hide then
+                titleButton.label:Hide()
+            end
+            local labelWidth = math.max(16, rowLabelWidth - 9)
+            header.rowLabel = self:CreateLabel(titleButton, {
+                kind = "columnHeader",
+                text = opts.rowHeaderTitle,
+                point = "LEFT",
+                relativePoint = "LEFT",
+                x = rowLabelX,
+                y = 0,
+                width = labelWidth,
+                wrap = false,
+                color = "muted",
+            })
+            local arrowHolder = self:CreatePanel(titleButton, {
+                variant = "transparent",
+                width = 7,
+                height = 12,
+                point = "LEFT",
+                relativePoint = "LEFT",
+                x = 0,
+                y = 0,
+            })
+            rowHeaderUpIcon = self:CreateIcon(arrowHolder, {
+                size = 7,
+                point = "TOPLEFT",
+                relativePoint = "TOPLEFT",
+                x = 0,
+                y = 0,
+                icon = sortUpIconPath,
+                crop = false,
+            })
+            rowHeaderDownIcon = self:CreateIcon(arrowHolder, {
+                size = 7,
+                point = "TOPLEFT",
+                relativePoint = "TOPLEFT",
+                x = 0,
+                y = -7,
+                icon = sortDownIconPath,
+                crop = false,
+            })
+            if rowHeaderUpIcon.SetSize then
+                pcall(rowHeaderUpIcon.SetSize, rowHeaderUpIcon, 7, 5)
+            end
+            if rowHeaderDownIcon.SetSize then
+                pcall(rowHeaderDownIcon.SetSize, rowHeaderDownIcon, 7, 5)
+            end
+            local measured = 0
+            if type(self.MeasureText) == "function" then
+                local ok, value = pcall(self.MeasureText, self,
+                    tostring(opts.rowHeaderTitle), "columnHeader")
+                measured = ok and tonumber(value) or 0
+            end
+            local arrowX = rowLabelX + math.min(measured, labelWidth) + 2
+            arrowX = math.max(rowLabelX, math.min(arrowX,
+                rowHeaderWidth - 8 - 7))
+            arrowHolder:ClearAllPoints()
+            arrowHolder:SetPoint("LEFT", titleButton, "LEFT",
+                math.floor(arrowX + 0.5), 0)
+            header.rowButton = titleButton
+            header.rowHeaderArrowHolder = arrowHolder
+            header.rowHeaderUpIcon = rowHeaderUpIcon
+            header.rowHeaderDownIcon = rowHeaderDownIcon
+        else
+            header.rowLabel = self:CreateLabel(header, {
+                kind = "columnHeader",
+                text = opts.rowHeaderTitle,
+                point = "LEFT",
+                relativePoint = "LEFT",
+                x = rowLabelX,
+                y = 0,
+                width = rowLabelWidth,
+                wrap = false,
+                color = "muted",
+            })
+        end
+    end
+    local columnSlots = {}
+    header.columnLabels = {}
+
+    local holder = self:CreatePanel(parent, {
+        variant = "transparent",
+        width = width,
+        anchor = {
+            { "TOPLEFT", parent, "TOPLEFT", 0, topOffset - headerHeight - 4 },
+            { "BOTTOMLEFT", parent, "BOTTOMLEFT", 0, bottomOffset },
+        },
+    })
+    local grid
+    local list = self:CreateList(holder, {
+        name = opts.name,
+        virtual = true,
+        overscan = opts.overscan or 2,
+        rowHeight = rowHeight,
+        rowWidth = rowWidth,
+        rightInset = 20,
+        emptyText = opts.emptyText or "",
+        emptyX = 6,
+        emptyY = -8,
+        emptyWidth = rowWidth - 24,
+        onBind = function(row, entry, index)
+            row._matrixEntry = entry
+            row._matrixIndex = index
+            local cells = row._matrixCells
+            if not cells then
+                cells = {}
+                row._matrixCells = cells
+            end
+            local rowLabel = row._matrixRowLabel
+            if not rowLabel then
+                rowLabel = self:CreateLabel(row, {
+                    kind = "body",
+                    text = "",
+                    point = "LEFT",
+                    relativePoint = "LEFT",
+                    x = rowLabelX,
+                    y = 0,
+                    width = rowLabelWidth,
+                    wrap = false,
+                })
+                row._matrixRowLabel = rowLabel
+                if opts.rowIcon then
+                    row._matrixRowIcon = self:CreateIcon(row, {
+                        size = 16,
+                        point = "LEFT",
+                        relativePoint = "LEFT",
+                        x = 8,
+                        y = 0,
+                    })
+                end
+            end
+            local rowText, rowColor, rowIconSpec
+            if opts.rowLabel then
+                local ok, text, color, iconSpec = pcall(opts.rowLabel, entry, index)
+                if ok then
+                    rowText = text
+                    rowColor = color
+                    rowIconSpec = iconSpec
+                end
+            end
+            if rowText == nil then
+                rowText = entry and (entry.label or entry.name or entry.key) or ""
+            end
+            rowLabel:SetText(tostring(rowText))
+            self:StyleText(rowLabel, "body")
+            self:SetTextColor(rowLabel, rowColor or opts.rowColor or "text")
+            if row._matrixRowIcon then
+                if rowIconSpec ~= nil and row._matrixRowIcon:SetIcon(rowIconSpec) then
+                    row._matrixRowIcon:Show()
+                else
+                    row._matrixRowIcon:SetIcon(nil)
+                    row._matrixRowIcon:Hide()
+                end
+            end
+            if opts.rowTooltip and not row._matrixRowTooltipBound then
+                row._matrixRowTooltipBound = true
+                self:AttachTooltip(row, function()
+                    local source = opts.rowTooltip
+                    if type(source) == "function" then
+                        local ok, spec = pcall(source, row._matrixEntry, row._matrixIndex)
+                        return ok and spec or nil
+                    end
+                    return source
+                end)
+            end
+
+            local visible = grid.visibleColumns or {}
+            for slotIndex, column in ipairs(visible) do
+                local colWidth = column._gridWidth or columnWidth
+                local colPadding = column._gridPadding or 4
+                local colAlign = column._gridAlign or "center"
+                local colIconSize = column._gridIconSize or iconSize
+                local cell = cells[slotIndex]
+                if not cell then
+                    local cellHolder = self:CreatePanel(row, {
+                        variant = "transparent",
+                        width = colWidth,
+                        height = rowHeight,
+                        point = "LEFT",
+                        relativePoint = "LEFT",
+                        x = column._gridX,
+                        y = 0,
+                    })
+                    local label = self:CreateLabel(cellHolder, {
+                        kind = "value",
+                        text = "",
+                        point = "CENTER",
+                        relativePoint = "CENTER",
+                        x = 0,
+                        y = 0,
+                        width = math.max(8, colWidth - colPadding * 2),
+                        align = colAlign,
+                        wrap = false,
+                    })
+                    local icon = self:CreateItemIcon(cellHolder, {
+                        size = iconSize,
+                        point = "CENTER",
+                        relativePoint = "CENTER",
+                        x = 0,
+                        y = 0,
+                        icon = nil,
+                    })
+                    icon:Hide()
+                    cell = {
+                        holder = cellHolder,
+                        label = label,
+                        icon = icon,
+                        column = column,
+                    }
+                    if opts.cellTooltip and icon.EnableMouse then
+                        icon:EnableMouse(true)
+                        self:AttachTooltip(icon, function()
+                            local source = opts.cellTooltip
+                            if type(source) == "function" then
+                                local ok, spec = pcall(source, cell.entry, cell.column,
+                                    cell.index, cell.row)
+                                return ok and spec or nil
+                            end
+                            return source
+                        end)
+                    end
+                    cells[slotIndex] = cell
+                end
+                cell.entry, cell.column, cell.index, cell.row = entry, column, slotIndex, row
+                cell.holder:ClearAllPoints()
+                cell.holder:SetPoint("LEFT", row, "LEFT", column._gridX, 0)
+                cell.holder:SetWidth(colWidth)
+                cell.holder:SetHeight(rowHeight)
+                cell.holder:Show()
+                cell.label:SetWidth(math.max(8, colWidth - colPadding * 2))
+                cell.label:SetJustifyH(colAlign == "right" and "RIGHT"
+                    or (colAlign == "left" and "LEFT" or "CENTER"))
+                if cell.icon.SetSize then
+                    cell.icon:SetSize(colIconSize, colIconSize)
+                end
+
+                local spec
+                if opts.bindCell then
+                    local ok, value = pcall(opts.bindCell, entry, column, slotIndex, row)
+                    if ok then
+                        spec = value
+                    end
+                end
+                if type(spec) ~= "table" then
+                    spec = { text = spec }
+                end
+                local hasIcon = spec.icon ~= nil
+                if hasIcon then
+                    cell.icon:SetItemQuality(tonumber(spec.quality) or 1)
+                    local applied = cell.icon:SetIcon(spec.icon)
+                    if applied then
+                        cell.icon:Show()
+                        cell.label:Hide()
+                    else
+                        hasIcon = false
+                    end
+                end
+                if not hasIcon then
+                    cell.icon:Hide()
+                    cell.label:Show()
+                    cell.label:SetText(spec.text ~= nil and tostring(spec.text) or "")
+                    self:StyleText(cell.label, "value")
+                    self:SetTextColor(cell.label, spec.color or "value")
+                end
+            end
+            for slotIndex = #visible + 1, #cells do
+                cells[slotIndex].holder:Hide()
+            end
+
+            if opts.onBind then
+                opts.onBind(row, entry, index)
+            end
+            if opts.onRowClick then
+                row.onClick = function(clicked, boundEntry, boundIndex)
+                    opts.onRowClick(boundEntry, clicked, boundIndex)
+                end
+            else
+                row.onClick = nil
+            end
+        end,
+    })
+    grid = {
+        header = header,
+        holder = holder,
+        list = list,
+        scroll = list.scroll,
+        columns = {},
+        rows = {},
+        visibleColumns = {},
+        page = 1,
+        pageSize = 0,
+        pageCount = 1,
+        rowHeaderSortDir = opts.rowHeaderSortDir,
+        opts = opts,
+    }
+
+    local function UpdateRowHeaderSort()
+        if not rowHeaderUpIcon or not rowHeaderDownIcon then
+            return
+        end
+        local dir = grid.rowHeaderSortDir
+        local upKey = dir == "asc" and "accent" or "muted"
+        local downKey = dir == "desc" and "accent" or "muted"
+        if type(self.SetTextureColor) == "function" then
+            if rowHeaderUpIcon.texture then
+                self:SetTextureColor(rowHeaderUpIcon.texture, upKey)
+            end
+            if rowHeaderDownIcon.texture then
+                self:SetTextureColor(rowHeaderDownIcon.texture, downKey)
+            end
+        end
+    end
+    UpdateRowHeaderSort()
+
+    local function ComputePaging(columns)
+        local total = #columns
+        local pageSize = tonumber(opts.pageSize) or total
+        if pageSize < 1 then
+            pageSize = 1
+        end
+        grid.pageSize = pageSize
+        grid.pageCount = math.max(1, math.ceil(total / pageSize))
+        if grid.page < 1 then
+            grid.page = 1
+        elseif grid.page > grid.pageCount then
+            grid.page = grid.pageCount
+        end
+    end
+
+    local function ConfigureSlot(slotIndex, column, x)
+        local slot = columnSlots[slotIndex]
+        if not slot then
+            local button = self:CreateButton(header, {
+                variant = "link",
+                width = columnWidth,
+                height = headerHeight,
+                point = "LEFT",
+                relativePoint = "LEFT",
+                x = x,
+                y = 0,
+                text = "",
+                onClick = function()
+                    local current = slot.column
+                    if current and type(current.onClick) == "function" then
+                        pcall(current.onClick, current)
+                    end
+                end,
+            })
+            if button.label and button.label.Hide then
+                button.label:Hide()
+            end
+            local label = self:CreateLabel(button, {
+                kind = "columnHeader",
+                text = "",
+                point = "LEFT",
+                relativePoint = "LEFT",
+                x = 0,
+                y = 0,
+                width = columnWidth,
+                align = "center",
+                wrap = false,
+                color = "muted",
+            })
+            slot = { holder = button, label = label, column = column }
+            self:AttachTooltip(button, function()
+                local current = slot.column
+                if not current or not current.tooltip then
+                    return nil
+                end
+                if type(current.tooltip) == "function" then
+                    local ok, spec = pcall(current.tooltip, current)
+                    return ok and spec or nil
+                end
+                return current.tooltip
+            end)
+            columnSlots[slotIndex] = slot
+        end
+        local colWidth = column._gridWidth or columnWidth
+        local colPadding = column._gridPadding or 4
+        local colAlign = column._gridAlign or "center"
+        local sortable = column.sortable == true
+        local title = tostring(column.label or column.title or column.key or slotIndex)
+        local hasHeaderIcon = column.icon ~= nil
+        local gridIconSize = column._gridIconSize or iconSize
+        local measured = 0
+        if sortable and not hasHeaderIcon and type(self.MeasureText) == "function" then
+            local ok, value = pcall(self.MeasureText, self, title, "columnHeader")
+            measured = ok and tonumber(value) or 0
+        end
+        local contentWidth = math.max(8, colWidth - colPadding * 2)
+        local labelWidth = contentWidth
+        local labelX = colPadding
+        local arrowX
+        if sortable and not hasHeaderIcon then
+            labelWidth = math.max(8, contentWidth - 9)
+            if colAlign == "right" then
+                arrowX = colWidth - colPadding - 7
+            elseif colAlign == "left" then
+                labelWidth = math.max(8, math.min(labelWidth, measured))
+                arrowX = colPadding + labelWidth + 2
+                arrowX = math.max(colPadding, math.min(arrowX,
+                    colWidth - colPadding - 7))
+            else
+                arrowX = colWidth - colPadding - 7
+            end
+        end
+        slot.column = column
+        slot.holder:ClearAllPoints()
+        slot.holder:SetPoint("LEFT", header, "LEFT", x, 0)
+        slot.holder:SetWidth(colWidth)
+        slot.holder:SetHeight(headerHeight)
+        slot.holder:Show()
+        slot.label:ClearAllPoints()
+        slot.label:SetPoint("LEFT", slot.holder, "LEFT", labelX, 0)
+        slot.label:SetWidth(labelWidth)
+        slot.label:SetJustifyH(colAlign == "right" and "RIGHT"
+            or (colAlign == "left" and "LEFT" or "CENTER"))
+        slot.label:SetText(title)
+        self:StyleText(slot.label, "columnHeader")
+        self:SetTextColor(slot.label, column.color or "muted")
+        if hasHeaderIcon then
+            if not slot.headerIcon then
+                slot.headerIcon = self:CreateIcon(slot.holder, {
+                    size = gridIconSize,
+                    point = "CENTER",
+                    relativePoint = "CENTER",
+                    x = 0,
+                    y = 0,
+                    icon = nil,
+                })
+            end
+            if slot.headerIcon.SetSize then
+                slot.headerIcon:SetSize(gridIconSize, gridIconSize)
+            end
+            local applied = slot.headerIcon:SetIcon(column.icon)
+            if applied then
+                slot.headerIcon:ClearAllPoints()
+                slot.headerIcon:SetPoint("CENTER", slot.holder, "CENTER", 0, 0)
+                slot.headerIcon:Show()
+                slot.label:Hide()
+            else
+                slot.headerIcon:Hide()
+                slot.label:Show()
+            end
+        else
+            if slot.headerIcon then
+                slot.headerIcon:Hide()
+            end
+            slot.label:Show()
+        end
+        if sortable and hasHeaderIcon then
+            if slot.arrowHolder then
+                slot.arrowHolder:Hide()
+            end
+            if not slot.iconSortIcon then
+                slot.iconSortIcon = self:CreateIcon(slot.holder, {
+                    size = 6,
+                    point = "TOPRIGHT",
+                    relativePoint = "TOPRIGHT",
+                    x = -1,
+                    y = -2,
+                    icon = sortUpIconPath,
+                    crop = false,
+                })
+                if slot.iconSortIcon.SetSize then
+                    pcall(slot.iconSortIcon.SetSize, slot.iconSortIcon, 6, 5)
+                end
+            end
+            local dir = column.sortDir
+            if dir == "asc" or dir == "desc" then
+                slot.iconSortIcon:SetIcon(dir == "asc" and sortUpIconPath or sortDownIconPath)
+                if type(self.SetTextureColor) == "function" and slot.iconSortIcon.texture then
+                    self:SetTextureColor(slot.iconSortIcon.texture, "accent")
+                end
+                slot.iconSortIcon:Show()
+            else
+                slot.iconSortIcon:Hide()
+            end
+            column._gridSortIcon = slot.iconSortIcon
+        elseif sortable then
+            if slot.iconSortIcon then
+                slot.iconSortIcon:Hide()
+            end
+            if not slot.arrowHolder then
+                local arrowHolder = self:CreatePanel(slot.holder, {
+                    variant = "transparent",
+                    width = 7,
+                    height = 12,
+                    point = "LEFT",
+                    relativePoint = "LEFT",
+                    x = 0,
+                    y = 0,
+                })
+                local upIcon = self:CreateIcon(arrowHolder, {
+                    size = 7,
+                    point = "TOPLEFT",
+                    relativePoint = "TOPLEFT",
+                    x = 0,
+                    y = 0,
+                    icon = sortUpIconPath,
+                    crop = false,
+                })
+                local downIcon = self:CreateIcon(arrowHolder, {
+                    size = 7,
+                    point = "TOPLEFT",
+                    relativePoint = "TOPLEFT",
+                    x = 0,
+                    y = -7,
+                    icon = sortDownIconPath,
+                    crop = false,
+                })
+                if upIcon.SetSize then
+                    pcall(upIcon.SetSize, upIcon, 7, 5)
+                end
+                if downIcon.SetSize then
+                    pcall(downIcon.SetSize, downIcon, 7, 5)
+                end
+                slot.arrowHolder = arrowHolder
+                slot.upIcon = upIcon
+                slot.downIcon = downIcon
+            end
+            slot.arrowHolder:ClearAllPoints()
+            slot.arrowHolder:SetPoint("LEFT", slot.holder, "LEFT",
+                math.floor(arrowX + 0.5), 0)
+            slot.arrowHolder:Show()
+            slot.upIcon:Show()
+            slot.downIcon:Show()
+            local dir = column.sortDir
+            local upKey = dir == "asc" and "accent" or "muted"
+            local downKey = dir == "desc" and "accent" or "muted"
+            if type(self.SetTextureColor) == "function" then
+                if slot.upIcon.texture then
+                    self:SetTextureColor(slot.upIcon.texture, upKey)
+                end
+                if slot.downIcon.texture then
+                    self:SetTextureColor(slot.downIcon.texture, downKey)
+                end
+            end
+            column._gridArrowHolder = slot.arrowHolder
+            column._gridUpIcon = slot.upIcon
+            column._gridDownIcon = slot.downIcon
+        else
+            if slot.arrowHolder then
+                slot.arrowHolder:Hide()
+            end
+            if slot.iconSortIcon then
+                slot.iconSortIcon:Hide()
+            end
+        end
+        column._gridHolder = slot.holder
+        column._gridLabel = slot.label
+        column._gridHeaderIcon = slot.headerIcon
+        header.columnLabels[slotIndex] = slot.label
+    end
+
+    local function ApplyLayout()
+        local columns = grid.columns
+        local pageSize = grid.pageSize
+        local startIndex = (grid.page - 1) * pageSize + 1
+        local visible = {}
+        local x = rowHeaderWidth
+        for slotIndex = 1, pageSize do
+            local column = columns[startIndex + slotIndex - 1]
+            if column then
+                local colWidth = tonumber(column.width) or columnWidth
+                local colPadding = tonumber(column.padding) or 4
+                local colAlign = column.align or "center"
+                column._gridX = x
+                column._gridWidth = colWidth
+                column._gridPadding = colPadding
+                column._gridAlign = colAlign
+                column._gridIconSize = tonumber(column.iconSize) or iconSize
+                ConfigureSlot(slotIndex, column, x)
+                visible[slotIndex] = column
+                x = x + colWidth
+            else
+                local slot = columnSlots[slotIndex]
+                if slot then
+                    slot.holder:Hide()
+                end
+                header.columnLabels[slotIndex] = nil
+            end
+        end
+        for slotIndex = pageSize + 1, #columnSlots do
+            local slot = columnSlots[slotIndex]
+            if slot then
+                slot.holder:Hide()
+            end
+            header.columnLabels[slotIndex] = nil
+        end
+        grid.visibleColumns = visible
+        list:SetData(grid.rows)
+    end
+
+    function grid:SetColumns(columns, resetPage)
+        self.columns = columns or {}
+        if resetPage then
+            self.page = 1
+        end
+        ComputePaging(self.columns)
+        ApplyLayout()
+    end
+    function grid:SetRows(rows)
+        self.rows = rows or {}
+        list:SetData(self.rows)
+    end
+    function grid:Configure(columns, rows, page)
+        self.columns = columns or {}
+        self.rows = rows or {}
+        if page ~= nil then
+            self.page = math.floor(tonumber(page) or 1)
+        end
+        ComputePaging(self.columns)
+        ApplyLayout()
+    end
+    function grid:SetPage(page)
+        page = math.floor(tonumber(page) or 1)
+        page = math.max(1, math.min(page, self.pageCount or 1))
+        if page == self.page then
+            return false
+        end
+        self.page = page
+        ApplyLayout()
+        return true
+    end
+    function grid:GetPageCount()
+        return self.pageCount or 1
+    end
+    function grid:SetRowHeaderSort(dir)
+        self.rowHeaderSortDir = dir
+        UpdateRowHeaderSort()
+        return self
+    end
+    grid:SetColumns(opts.columns or {}, true)
+    return grid
 end
 
 function UI:CreateTabButton(parent, labelOrOpts, onClick, height)
@@ -5776,11 +7221,471 @@ function UI:CreateCard(parent, opts)
     return card
 end
 
+-- Card background watermark: sized square artwork anchored flush to the card's
+-- top-right corner, faded diagonally from its bottom-left to top-right and
+-- rounded at the card corners. Callers size it relative to the leading icon
+-- (class/profession cards use 250% of the 20 px icon = 50 px) instead of
+-- stretching it to the full card height. The clip/fade is a single pre-baked
+-- mask texture (no multi-mask/sliced mask), and the diagonal scrim is a plain
+-- textured overlay so both render reliably in the retail client. The
+-- watermark's opacity can be updated with `SetWatermarkAlpha(alpha)` without
+-- affecting the scrim's blend strength.
+function UI:CreateCardWatermark(parent, opts)
+    opts = opts or {}
+    local media = self.Style.artwork or {}
+    local size = tonumber(opts.size) or 64
+    local watermark = self:CreateIcon(parent, {
+        size = size,
+        point = opts.point or "TOPRIGHT",
+        relativePoint = opts.relativePoint or opts.point or "TOPRIGHT",
+        relativeTo = opts.relativeTo or parent,
+        x = opts.x or 0,
+        y = opts.y or 0,
+        icon = opts.icon,
+        layer = opts.layer or "ARTWORK",
+    })
+    local fadeMask = opts.mask or media.watermarkFade or media.fadeDiagonal
+    if fadeMask then
+        watermark.maskTexture = self:ApplyTextureMask(watermark, watermark.texture, fadeMask)
+    end
+    local scrim = watermark:CreateTexture(nil, "ARTWORK", nil, 1)
+    scrim:SetAllPoints(watermark)
+    local scrimPath = opts.scrimMask or media.watermarkScrim or media.scrimDiagonal
+    if scrimPath and type(scrim.SetTexture) == "function" then
+        pcall(scrim.SetTexture, scrim, scrimPath)
+    end
+    self:SetTextureColor(scrim, opts.scrimColor or "surfacePanel")
+    watermark.scrim = scrim
+    if watermark.texture and type(watermark.texture.SetVertexColor) == "function" then
+        local tint = opts.tint or { 0.90, 0.86, 0.80 }
+        pcall(watermark.texture.SetVertexColor, watermark.texture,
+            tonumber(tint[1]) or 0.90, tonumber(tint[2]) or 0.86, tonumber(tint[3]) or 0.80, 1)
+    end
+    local baseAlpha = tonumber(opts.alpha) or 0.24
+    function watermark:SetWatermarkAlpha(value)
+        value = tonumber(value) or baseAlpha
+        self._watermarkAlpha = value
+        if self.texture and type(self.texture.SetAlpha) == "function" then
+            pcall(self.texture.SetAlpha, self.texture, value)
+        end
+        if self.scrim and type(self.scrim.SetAlpha) == "function" then
+            -- Keep the background-colored veil slightly stronger than the icon
+            -- so the faded bottom-left edge always meets the card surface tone.
+            pcall(self.scrim.SetAlpha, self.scrim, math.min(1, value + 0.10))
+        end
+        return self
+    end
+    watermark:SetWatermarkAlpha(baseAlpha)
+    return watermark
+end
+
+function UI:CreateGuideCard(parent, opts)
+    opts = opts or {}
+    local width = tonumber(opts.width) or 216
+    local height = tonumber(opts.height) or 56
+    local card = self:CreateCard(parent, {
+        width = width,
+        height = height,
+        x = opts.x,
+        y = opts.y,
+        point = opts.point,
+        relativeTo = opts.relativeTo,
+        relativePoint = opts.relativePoint,
+        selected = opts.selected,
+        tooltip = opts.tooltip,
+        onClick = opts.onClick,
+    })
+    local iconSize = tonumber(opts.iconSize) or 28
+    local padX = 10
+    local icon = self:CreateIcon(card, {
+        size = iconSize,
+        point = "LEFT",
+        relativePoint = "LEFT",
+        x = padX,
+        y = 0,
+    })
+    local labelX = padX + iconSize + 10
+    local hasMeta = opts.meta ~= nil or opts.subtitle ~= nil
+    local titleY = hasMeta and -10 or -math.max(2, math.floor((height - 16) / 2))
+    local title = self:CreateLabel(card, {
+        kind = "bodyStrong",
+        text = opts.title or "",
+        point = "TOPLEFT",
+        relativePoint = "TOPLEFT",
+        x = labelX,
+        y = titleY,
+        width = math.max(20, width - labelX - 18),
+        wrap = false,
+    })
+    local meta = self:CreateLabel(card, {
+        kind = "secondary",
+        color = "muted",
+        text = opts.meta or opts.subtitle or "",
+        point = "TOPLEFT",
+        relativePoint = "TOPLEFT",
+        x = labelX,
+        y = -28,
+        width = math.max(20, width - labelX - 18),
+        wrap = false,
+    })
+    local arrow = self:CreateLabel(card, {
+        kind = "secondary",
+        color = "muted",
+        text = opts.showArrow == false and "" or "›",
+        point = "RIGHT",
+        relativePoint = "RIGHT",
+        x = -10,
+        y = 0,
+        width = 12,
+        align = "right",
+        wrap = false,
+    })
+    card.icon = icon
+    card.titleLabel = title
+    card.metaLabel = meta
+    card.subtitleLabel = meta
+    card.arrowLabel = arrow
+    if not hasMeta then
+        meta:Hide()
+    end
+    if opts.icon ~= nil then
+        icon:SetIcon(opts.icon, opts.iconOpts)
+    end
+    function card:SetGuideData(data)
+        data = data or {}
+        self._guideData = data
+        if data.icon ~= nil then
+            self.icon:SetIcon(data.icon, data.iconOpts)
+        end
+        if data.title ~= nil then
+            self.titleLabel:SetText(tostring(data.title))
+        end
+        if data.meta ~= nil or data.subtitle ~= nil then
+            self.metaLabel:SetText(tostring(data.meta or data.subtitle or ""))
+        end
+        if data.dim ~= nil then
+            self:SetState(data.dim and "dim" or (data.selected and "selected" or "normal"))
+        else
+            self:SetSelected(data.selected and true or false)
+        end
+        return self
+    end
+    function card:GetGuideData()
+        return self._guideData or {}
+    end
+    return card
+end
+
+-- Artwork card: non-icon imagery (expansion banners, key art, scene photos)
+-- belongs behind the content as a fading background, never as a standalone
+-- thumbnail or inline glyph. This component owns the card surface, the flush
+-- background artwork layer (right-anchored by default, fading in from the
+-- flat surface through the mirrored fade-left mask), a single-line header
+-- foreground (localized title top-left as primary, compact ordinal/patch code
+-- top-right as secondary metadata) and the normal/hover/selected card states.
+-- Callers bind data with `SetArtwork(spec)` / `SetContent(title, meta)` /
+-- `SetState(state)`; missing artwork keeps the same header alignment.
+function UI:CreateArtworkCard(parent, opts)
+    opts = opts or {}
+    local width = tonumber(opts.width) or 196
+    local height = tonumber(opts.height) or 54
+    local media = self.Style.artwork or {}
+    local roundRadius = tonumber(opts.radius) or self.Style.radii.card or 4
+    local card = self:CreatePanel(parent, {
+        variant = opts.variant or "card",
+        width = width,
+        height = height,
+        x = opts.x,
+        y = opts.y,
+        point = opts.point,
+        relativeTo = opts.relativeTo,
+        relativePoint = opts.relativePoint,
+        anchor = opts.anchor,
+    })
+    -- Artwork is a full-bleed background flush to the card edges (no inset
+    -- gap), clipped to the rounded corners and faded diagonally from the
+    -- bottom-left into the top-right through an alpha mask, with a
+    -- background-colored diagonal scrim so the art fuses into the card surface
+    -- while text sits on the dark surface. Aspect is preserved by
+    -- SetArtworkTexture.
+    local artOnRight = opts.artPoint ~= "LEFT"
+    local artWidth = tonumber(opts.artWidth) or math.min(width, 112)
+    local artHeight = tonumber(opts.artHeight) or height
+    local art = card:CreateTexture(nil, "BORDER", nil, 1)
+    art:SetSize(artWidth, artHeight)
+    if artOnRight then
+        art:SetPoint("RIGHT", card, "RIGHT", 0, 0)
+    else
+        art:SetPoint("LEFT", card, "LEFT", 0, 0)
+    end
+    local maskPath = opts.mask
+    if maskPath == nil then
+        maskPath = media.artFade or media.fadeDiagonal
+    end
+    local artMask = nil
+    if maskPath ~= false and type(maskPath) == "string" then
+        artMask = self:ApplyTextureMask(card, art, maskPath)
+    end
+    -- Warm-tinted artwork followed by a background-colored diagonal scrim so
+    -- the fade edge blends into the card surface instead of ending abruptly.
+    if type(art.SetVertexColor) == "function" then
+        pcall(art.SetVertexColor, art, 0.92, 0.88, 0.82, 1)
+    end
+    local scrim = card:CreateTexture(nil, "BORDER", nil, 2)
+    scrim:SetSize(artWidth, artHeight)
+    if artOnRight then
+        scrim:SetPoint("RIGHT", card, "RIGHT", 0, 0)
+    else
+        scrim:SetPoint("LEFT", card, "LEFT", 0, 0)
+    end
+    local scrimPath = media.artScrim or media.scrimDiagonal
+    if scrimPath and type(scrim.SetTexture) == "function" then
+        pcall(scrim.SetTexture, scrim, scrimPath)
+    end
+    self:SetTextureColor(scrim, "surfacePanel")
+    local borderOverlay = self:ApplySurfaceBorderOverlay(card, roundRadius)
+    if borderOverlay then
+        self:SetTextureColor(borderOverlay, "border")
+    end
+    local titleX = tonumber(opts.titleX or opts.textX or opts.plainTextX) or 12
+    local rightPad = tonumber(opts.rightPadding) or 10
+    local metaWidth = tonumber(opts.metaWidth) or 24
+    local metaGap = tonumber(opts.metaGap) or 4
+    local metaY = tonumber(opts.metaY) or -10
+    local titleY = tonumber(opts.titleY) or -9
+    local titleWidth = math.max(20, width - titleX - rightPad - metaWidth - metaGap)
+    local metaLabel = self:CreateLabel(card, {
+        kind = opts.metaKind or "secondary",
+        color = opts.metaColor or "muted",
+        text = opts.meta or "",
+        point = "TOPRIGHT",
+        relativePoint = "TOPRIGHT",
+        x = -rightPad,
+        y = metaY,
+        width = metaWidth,
+        align = "right",
+        wrap = false,
+    })
+    local titleLabel = self:CreateLabel(card, {
+        kind = opts.titleKind or "bodyStrong",
+        color = opts.titleColor or "text",
+        text = opts.title or "",
+        point = "TOPLEFT",
+        relativePoint = "TOPLEFT",
+        x = titleX,
+        y = titleY,
+        width = titleWidth,
+        wrap = false,
+    })
+    if opts.textShadow ~= false then
+        for _, label in ipairs({ metaLabel, titleLabel }) do
+            if type(label.SetShadowColor) == "function" then
+                pcall(label.SetShadowColor, label, 0, 0, 0, 0.85)
+            end
+            if type(label.SetShadowOffset) == "function" then
+                pcall(label.SetShadowOffset, label, 1, -1)
+            end
+        end
+    end
+    card.artwork = art
+    card.artworkMask = artMask
+    card.artworkRoundMask = nil
+    card.artworkScrim = scrim
+    card.artworkScrimMask = nil
+    card.artworkScrimRoundMask = nil
+    card.artworkWidth = artWidth
+    card.artworkHeight = artHeight
+    card.artworkSpec = nil
+    card.metaLabel = metaLabel
+    card.titleLabel = titleLabel
+    card._artWidth = artWidth
+    card._artHeight = artHeight
+    card._artTextX = titleX
+    card._artPlainX = titleX
+    card._artRightPad = rightPad
+    card._artMetaY = metaY
+    card._artTitleY = titleY
+    card._artMetaWidth = metaWidth
+    card._artMetaGap = metaGap
+    card._artTitleWidth = titleWidth
+    card._artworkState = "normal"
+    function card:LayoutArtworkText(hasArt)
+        -- Title stays top-left and the ordinal/patch code stays top-right in
+        -- both artwork and plain states so the header never jumps when art is
+        -- missing; the artwork layer alone is hidden/shown.
+        if self.titleLabel and type(self.titleLabel.SetWidth) == "function" then
+            self.titleLabel:SetWidth(self._artTitleWidth)
+        end
+        if self.metaLabel and type(self.metaLabel.SetWidth) == "function" then
+            self.metaLabel:SetWidth(self._artMetaWidth)
+        end
+    end
+    function card:SetArtwork(spec)
+        if spec == nil then
+            self.artworkSpec = nil
+            if type(self.artwork.SetTexture) == "function" then
+                pcall(self.artwork.SetTexture, self.artwork, nil)
+            end
+            self.artwork:Hide()
+            self:LayoutArtworkText(false)
+            return false
+        end
+        local applied, normalized = UI:SetArtworkTexture(self.artwork, spec, {
+            targetWidth = self._artWidth,
+            targetHeight = self._artHeight,
+            sourceAspect = opts.sourceAspect,
+            baseTexCoord = opts.baseTexCoord,
+            alignX = opts.alignX,
+            alignY = opts.alignY,
+        })
+        if applied then
+            self.artworkSpec = normalized or spec
+            self.artwork:Show()
+            self:LayoutArtworkText(true)
+            self:SetState(self._artworkState or "normal")
+        else
+            self.artworkSpec = nil
+            self.artwork:Hide()
+            self:LayoutArtworkText(false)
+        end
+        return applied and true or false
+    end
+    function card:GetArtworkSpec()
+        return self.artworkSpec
+    end
+    function card:SetContent(titleText, metaText)
+        if self.titleLabel and type(self.titleLabel.SetText) == "function" then
+            self.titleLabel:SetText(tostring(titleText or ""))
+        end
+        if self.metaLabel and type(self.metaLabel.SetText) == "function" then
+            self.metaLabel:SetText(tostring(metaText or ""))
+        end
+        return self
+    end
+    function card:SetState(state)
+        state = state or "normal"
+        self._artworkState = state
+        local bgKey = "surfacePanel"
+        local borderKey = "border"
+        if state == "selected" then
+            bgKey = "surfaceSelected"
+            borderKey = "borderFocus"
+        elseif state == "hover" then
+            bgKey = "surfaceHover"
+            borderKey = "borderStrong"
+        elseif state == "dim" then
+            bgKey = "surfaceInset"
+            borderKey = "border"
+        end
+        UI:SetBackdropColors(self, bgKey, borderKey)
+        if self._wmBorderOverlay then
+            UI:SetTextureColor(self._wmBorderOverlay, borderKey)
+        end
+        if self.artworkScrim then
+            UI:SetTextureColor(self.artworkScrim, bgKey)
+        end
+        if self.artwork and type(self.artwork.SetAlpha) == "function" then
+            local base = tonumber(opts.artAlpha) or 0.58
+            local hover = tonumber(opts.hoverArtAlpha) or math.min(1, base + 0.06)
+            local selected = tonumber(opts.selectedArtAlpha) or 0.72
+            local alpha = state == "selected" and selected
+                or state == "hover" and hover
+                or state == "dim" and base * 0.55
+                or base
+            pcall(self.artwork.SetAlpha, self.artwork, alpha)
+        end
+        return self
+    end
+    card:SetState("normal")
+    if opts.art ~= nil then
+        card:SetArtwork(opts.art)
+    else
+        card:LayoutArtworkText(false)
+    end
+    return card
+end
+
+function UI:CreateIconValueChip(parent, opts)
+    opts = opts or {}
+    local width = tonumber(opts.width) or 44
+    local height = tonumber(opts.height) or 28
+    local chip = CreateFrame("Button", opts.name, parent)
+    chip:SetSize(width, height)
+    if opts.x or opts.y then
+        chip:SetPoint(opts.point or "TOPLEFT", opts.relativeTo or parent,
+            opts.relativePoint or (opts.point or "TOPLEFT"), opts.x or 0, opts.y or 0)
+    end
+    if chip.RegisterForClicks then
+        chip:RegisterForClicks("LeftButtonUp")
+    end
+    self:ApplySurface(chip, {
+        radius = self.Style.radii.card or 4,
+        bg = "surfaceInset",
+        border = false,
+        highlight = 0.45,
+        shadow = 0,
+    })
+    local iconSize = math.floor(height * 0.70)
+    chip.icon = self:CreateIcon(chip, {
+        size = iconSize,
+        point = "LEFT",
+        relativePoint = "LEFT",
+        x = 4,
+        y = 0,
+    })
+    if opts.icon then
+        chip.icon:SetIcon(opts.icon)
+    end
+    chip.valueLabel = self:CreateLabel(chip, {
+        kind = "bodyStrong",
+        text = opts.value ~= nil and tostring(opts.value) or "",
+        point = "RIGHT",
+        relativePoint = "RIGHT",
+        x = -4,
+        y = 0,
+        width = 18,
+        align = "right",
+        wrap = false,
+    })
+    chip:HookScript("OnEnter", function(self)
+        if not self._disabledHover then
+            UI:SetBackdropColors(self, "surfaceHover", false)
+        end
+    end)
+    chip:HookScript("OnLeave", function(self)
+        UI:SetBackdropColors(self, "surfaceInset", false)
+    end)
+    if opts.onClick then
+        chip:SetScript("OnClick", function(self) opts.onClick(self) end)
+    end
+    if opts.tooltip then
+        self:AttachTooltip(chip, opts.tooltip)
+    end
+    function chip:SetChipData(data)
+        data = data or {}
+        if data.icon ~= nil then
+            self.icon:SetIcon(data.icon)
+        end
+        if data.value ~= nil then
+            self.valueLabel:SetText(tostring(data.value))
+        end
+        local dim = data.dim and true or false
+        self._disabledHover = dim
+        self.icon:SetAlpha(dim and 0.35 or 1)
+        self.valueLabel:SetAlpha(dim and 0.55 or 1)
+        UI:SetTextColor(self.valueLabel, dim and "muted" or "text")
+        UI:SetBackdropColors(self, "surfaceInset", false)
+        return self
+    end
+    return chip
+end
+
 function UI:CreateProgressBar(parent, opts)
     opts = opts or {}
     local variant = opts.variant or "bar"
+    local isSkill = variant == "skill"
     local width = opts.width or 200
-    local height = opts.height or (variant == "pill" and 6 or 14)
+    local height = opts.height or (variant == "pill" and 6 or (isSkill and 8 or 14))
     local bar = self:CreatePanel(parent, {
         width = width,
         height = height,
@@ -5791,8 +7696,24 @@ function UI:CreateProgressBar(parent, opts)
         relativePoint = opts.relativePoint,
         variant = "transparent",
     })
-    local barRadius = variant == "pill" and (self.Style.radii.xs or 2) or (self.Style.radii.inset or 4)
-    if variant == "pill" then
+    local barRadius = tonumber(opts.radius)
+    if not barRadius then
+        if isSkill then
+            barRadius = math.max(2, math.min(4, math.floor(height / 2)))
+        elseif variant == "pill" then
+            barRadius = self.Style.radii.xs or 2
+        else
+            barRadius = self.Style.radii.inset or 4
+        end
+    end
+    if isSkill then
+        self:ApplySurface(bar, {
+            radius = barRadius,
+            bg = "skillProgressTrack",
+            border = "skillProgressTrackBorder",
+            highlight = 0.30,
+        })
+    elseif variant == "pill" then
         self:ApplySurface(bar, {
             radius = barRadius,
             bg = "progressTrack",
@@ -5811,9 +7732,15 @@ function UI:CreateProgressBar(parent, opts)
     fill:SetPoint("TOPLEFT", 1, -1)
     fill:SetPoint("BOTTOMLEFT", 1, 1)
     fill:SetWidth(1)
-    self:SetupRoundedTexture(fill, barRadius)
+    local fillRadius = barRadius
+    if isSkill then
+        fillRadius = math.max(2, barRadius - (height >= 8 and 1 or 0))
+    end
+    self:SetupRoundedTexture(fill, fillRadius)
     local fillToken = opts.color
-    if fillToken == nil or fillToken == "progressFill" then
+    if isSkill and (fillToken == nil or fillToken == "skillProgress") then
+        self:SetTextureGradient(fill, "VERTICAL", "skillProgressFillBottom", "skillProgressFillTop")
+    elseif fillToken == nil or fillToken == "progressFill" then
         self:SetTextureGradient(fill, "VERTICAL", "progressFillBottom", "progressFillTop")
     else
         local c = self:GetColor(fillToken)
@@ -5829,7 +7756,8 @@ function UI:CreateProgressBar(parent, opts)
     bar.fill = fill
     bar.label = label
     bar.variant = variant
-    if variant == "pill" and opts.text == nil then
+    bar.rounded = barRadius
+    if isSkill or (variant == "pill" and opts.text == nil) then
         label:Hide()
     end
     function bar:SetValue(value, text)
@@ -5839,7 +7767,11 @@ function UI:CreateProgressBar(parent, opts)
         self.fill:SetWidth(inner * value)
         if text ~= nil then
             self.label:SetText(tostring(text))
-            if variant == "pill" then
+            if isSkill then
+                self.label:Hide()
+            elseif variant == "pill" then
+                self.label:SetShown(tostring(text) ~= "")
+            elseif self.label.SetShown then
                 self.label:SetShown(tostring(text) ~= "")
             end
         end
@@ -5849,6 +7781,160 @@ function UI:CreateProgressBar(parent, opts)
         bar:SetValue(opts.value, opts.text)
     end
     return bar
+end
+
+-- Global inline progress component (UI_STANDARD): fixed-width track with a
+-- trailing value label (for example `75/100`), centered vertically on a
+-- button-height row and exposing a hover explanation tooltip. Callers place
+-- it inline with the row/card content instead of stretching a bar across the
+-- bottom of an entire row.
+local INLINE_PROGRESS_BAR_WIDTH = 120
+local INLINE_PROGRESS_VALUE_WIDTH = 54
+local INLINE_PROGRESS_GAP = 8
+local INLINE_PROGRESS_HEIGHT = 22
+
+function UI:CreateInlineProgress(parent, opts)
+    opts = opts or {}
+    local variant = opts.variant or "skill"
+    local barWidth = tonumber(opts.barWidth) or INLINE_PROGRESS_BAR_WIDTH
+    local valueWidth = tonumber(opts.valueWidth) or INLINE_PROGRESS_VALUE_WIDTH
+    local gap = tonumber(opts.gap) or INLINE_PROGRESS_GAP
+    local height = tonumber(opts.height) or INLINE_PROGRESS_HEIGHT
+    local barHeight = tonumber(opts.barHeight)
+    if not barHeight then
+        barHeight = variant == "skill" and 8 or 4
+    end
+    local totalWidth = tonumber(opts.width) or (barWidth + gap + valueWidth)
+    local frame = self:CreatePanel(parent, {
+        variant = "transparent",
+        name = opts.name,
+        width = totalWidth,
+        height = height,
+        point = opts.point,
+        relativeTo = opts.relativeTo,
+        relativePoint = opts.relativePoint,
+        x = opts.x,
+        y = opts.y,
+    })
+    frame._wmInlineProgress = true
+    if frame.EnableMouse then
+        pcall(frame.EnableMouse, frame, opts.mouse ~= false)
+    end
+    local bar = self:CreateProgressBar(frame, {
+        width = barWidth,
+        height = barHeight,
+        variant = variant,
+        color = opts.color,
+        value = 0,
+    })
+    if bar.ClearAllPoints then
+        pcall(bar.ClearAllPoints, bar)
+    end
+    bar:SetPoint("LEFT", frame, "LEFT", 0, 0)
+    local valueLabel = self:CreateLabel(frame, {
+        kind = opts.valueKind or "value",
+        text = "",
+        point = "RIGHT",
+        relativePoint = "RIGHT",
+        x = 0,
+        y = 0,
+        width = valueWidth,
+        align = opts.valueAlign or "right",
+        wrap = false,
+    })
+    frame.bar = bar
+    frame.track = bar
+    frame.fill = bar.fill
+    frame.valueLabel = valueLabel
+    frame.label = valueLabel
+    frame.variant = variant
+    frame.rounded = bar.rounded
+    frame.barWidth = barWidth
+    frame.valueWidth = valueWidth
+    frame._valueText = ""
+    frame._value = 0
+    frame._maximum = 0
+
+    local function defaultTooltip()
+        local title = ns.T("Skill Progress", "熟练度进度")
+        local description = ns.T(
+            "Shows current profession skill progress toward the expansion maximum.",
+            "显示当前专业在该资料片的熟练度进度。")
+        local valueText = frame._valueText or ""
+        if valueText ~= "" then
+            description = description .. "\n"
+                .. ns.T("Current progress: ", "当前进度：") .. valueText
+        end
+        return { title = title, description = description, width = 260 }
+    end
+    local function readTooltip()
+        local custom = opts.tooltip
+        if type(custom) == "function" then
+            local ok, value = pcall(custom, frame)
+            if ok and value ~= nil then
+                return value
+            end
+        elseif custom ~= nil then
+            return custom
+        end
+        return defaultTooltip()
+    end
+    self:AttachTooltip(frame, readTooltip)
+    if frame.SetScript then
+        frame:SetScript("OnMouseUp", function(clicked, button)
+            local target = clicked._wmClickTarget
+                or (type(clicked.GetParent) == "function" and clicked:GetParent())
+            if not target then
+                return
+            end
+            local handler = type(target.GetScript) == "function"
+                and target:GetScript("OnClick") or nil
+            if type(handler) == "function" then
+                pcall(handler, target, button or "LeftButton")
+            elseif type(target.Click) == "function" then
+                pcall(target.Click, target, button or "LeftButton")
+            end
+        end)
+    end
+    function frame:SetValue(value, total, text)
+        local fraction = 0
+        local display = text
+        local current, maximum
+        if total ~= nil then
+            current = tonumber(value) or 0
+            maximum = tonumber(total) or 0
+            fraction = maximum > 0 and (current / maximum) or 0
+            if display == nil then
+                if maximum > 0 then
+                    display = string.format("%d/%d", math.floor(current), math.floor(maximum))
+                else
+                    display = ""
+                end
+            end
+        else
+            fraction = tonumber(value) or 0
+            current = fraction
+            maximum = 1
+        end
+        self.bar:SetValue(fraction, "")
+        self._value = current
+        self._maximum = maximum
+        self._valueText = tostring(display or "")
+        self.valueLabel:SetText(self._valueText)
+        return self
+    end
+    frame.SetProgress = frame.SetValue
+    function frame:GetValueText()
+        return self._valueText or ""
+    end
+    if opts.value ~= nil or opts.total ~= nil or opts.text ~= nil then
+        if opts.total ~= nil then
+            frame:SetValue(opts.value or 0, opts.total, opts.text)
+        else
+            frame:SetValue(opts.value or 0, nil, opts.text)
+        end
+    end
+    return frame
 end
 
 function UI:CreateProgressStat(parent, opts)
@@ -6085,7 +8171,7 @@ function UI:CreateIconTile(parent, opts)
     tile.icon:SetPoint("TOPLEFT", 2, -2)
     tile.icon:SetPoint("BOTTOMRIGHT", -2, 2)
     tile.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    tile.icon:SetTexture(opts.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    tile.icon:SetTexture(opts.icon or UI:GetStyleTexture("official.defaultItemIcon"))
     tile.count = self:CreateLabel(tile, {
         kind = "value",
         point = "BOTTOMRIGHT",
@@ -6134,7 +8220,7 @@ function UI:CreateIconTile(parent, opts)
         end
     end
     function tile:SetIcon(texture)
-        self._icon = texture or "Interface\\Icons\\INV_Misc_QuestionMark"
+        self._icon = texture or UI:GetStyleTexture("official.defaultItemIcon")
         self.icon:SetTexture(self._icon)
         return self
     end
@@ -6413,10 +8499,571 @@ function UI:CreateIconGrid(parent, opts)
     return grid
 end
 
+-- Collection grid card: wide horizontal surface with strong outer border,
+-- icon zone (native preview tooltip) + name zone (extended detail tooltip),
+-- wishlist heart and collected dimming. The card is data-agnostic; callers
+-- bind entry fields and optional click handler.
+function UI:CreateCollectionCard(parent, opts)
+    opts = opts or {}
+    local width = tonumber(opts.width) or 216
+    local height = tonumber(opts.height) or 76
+    local card = self:CreateCard(parent, { width = width, height = height })
+    card._baseState = "collection"
+    card._entry = nil
+    card._collected = false
+    card._hovered = false
+    card._onClick = opts.onClick
+
+    local iconSize = math.max(28, math.min(40, height - 34))
+    local padX = 10
+    local labelX = padX + iconSize + 10
+
+    local iconButton = CreateFrame("Button", nil, card, "BackdropTemplate")
+    iconButton:SetSize(iconSize, iconSize)
+    iconButton:SetPoint("LEFT", card, "LEFT", padX, 0)
+    if iconButton.RegisterForClicks then
+        iconButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
+    self:ApplySurface(iconButton, {
+        radius = self.Style.radii.control or 2,
+        bg = "surfaceInset",
+        border = "border",
+        innerShadow = 1,
+    })
+    local icon = iconButton:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", 2, -2)
+    icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetTexture(UI:GetStyleTexture("official.defaultItemIcon"))
+    card.iconFrame = iconButton
+    card.iconButton = iconButton
+    card.icon = icon
+    card.iconTexture = icon
+
+    local statusGlyph = self:CreateLabel(iconButton, {
+        kind = "value",
+        text = "",
+        point = "BOTTOMRIGHT",
+        relativePoint = "BOTTOMRIGHT",
+        x = -2,
+        y = 2,
+        width = 16,
+        align = "right",
+        wrap = false,
+        color = "good",
+    })
+    if statusGlyph.SetDrawLayer then
+        statusGlyph:SetDrawLayer("OVERLAY", 3)
+    end
+    card.statusGlyph = statusGlyph
+
+    local favoriteLabel = self:CreateLabel(card, {
+        kind = "bodyStrong",
+        text = "",
+        point = "TOPRIGHT",
+        relativePoint = "TOPRIGHT",
+        x = -8,
+        y = -5,
+        width = 18,
+        align = "right",
+        wrap = false,
+        color = "bad",
+    })
+    card.favoriteLabel = favoriteLabel
+
+    local nameLabel = self:CreateLabel(card, {
+        kind = "bodyStrong",
+        text = "",
+        point = "LEFT",
+        relativePoint = "LEFT",
+        x = labelX,
+        y = 0,
+        width = math.max(20, width - labelX - 24),
+        height = math.max(20, height - 12),
+        wrap = true,
+    })
+    if nameLabel.SetJustifyV then
+        nameLabel:SetJustifyV("MIDDLE")
+    end
+    card.nameLabel = nameLabel
+
+    local textButton = CreateFrame("Button", nil, card)
+    textButton:SetPoint("TOPLEFT", card, "TOPLEFT", labelX - 6, -4)
+    textButton:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -4, 4)
+    if textButton.RegisterForClicks then
+        textButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
+    card.textButton = textButton
+
+    card._iconTooltip = nil
+    card._detailTooltip = nil
+
+    local function refreshIconVisual()
+        local collected = card._collected == true
+        if card.icon and card.icon.SetAlpha then
+            card.icon:SetAlpha(collected and 1 or (card._hovered and 0.68 or 0.42))
+        end
+        if card.icon and card.icon.SetDesaturated then
+            pcall(card.icon.SetDesaturated, card.icon, not collected)
+        end
+    end
+
+    local function setHover(inside)
+        card._hovered = inside and true or false
+        local state
+        if card._hovered then
+            state = card._baseState == "collectionDim" and "collectionDimHover" or "collectionHover"
+        else
+            state = card._baseState
+        end
+        self:ApplyCardState(card, state)
+        refreshIconVisual()
+    end
+    card._setHovered = setHover
+
+    card:SetScript("OnEnter", function() setHover(true) end)
+    card:SetScript("OnLeave", function() setHover(false) end)
+    iconButton:HookScript("OnEnter", function() setHover(true) end)
+    iconButton:HookScript("OnLeave", function() setHover(false) end)
+    textButton:HookScript("OnEnter", function() setHover(true) end)
+    textButton:HookScript("OnLeave", function() setHover(false) end)
+
+    self:AttachTooltip(iconButton, function()
+        return card._iconTooltip
+    end)
+    self:AttachTooltip(textButton, function()
+        return card._detailTooltip
+    end)
+    self:AttachTooltip(card, function()
+        return card._detailTooltip
+    end)
+
+    local function handleClick(mouseButton, down)
+        if type(card._onClick) == "function" then
+            card._onClick(card, card._entry, mouseButton or "LeftButton", down)
+        end
+    end
+    card:SetScript("OnClick", function(_, mouseButton, down)
+        handleClick(mouseButton, down)
+    end)
+    iconButton:SetScript("OnClick", function(_, mouseButton, down)
+        handleClick(mouseButton, down)
+    end)
+    textButton:SetScript("OnClick", function(_, mouseButton, down)
+        handleClick(mouseButton, down)
+    end)
+
+    function card:RefreshIconState()
+        refreshIconVisual()
+    end
+    function card:SetData(data)
+        data = type(data) == "table" and data or {}
+        self._entry = data.entry
+        self._collected = data.collected == true
+        self._unobtainable = data.unobtainable == true
+        self._isNew = data.isNew == true
+        self._favorite = data.favorite == true
+        self._baseState = self._collected and "collection" or "collectionDim"
+        self._qualityColor = data.qualityColor
+        local iconSpec = data.iconAtlas and { kind = "atlas", path = data.iconAtlas } or data.icon
+        if self.icon then
+            UI:SetIconTexture(self.icon, iconSpec, { crop = true, show = true })
+        end
+        if self.iconFrame then
+            if data.qualityColor then
+                UI:SetBackdropColors(self.iconFrame, "surfaceInset", data.qualityColor)
+            else
+                UI:SetBackdropColors(self.iconFrame, "surfaceInset", "border")
+            end
+        end
+        if self.nameLabel then
+            self.nameLabel:SetText(tostring(data.name or ""))
+            if data.nameColor and self._collected then
+                UI:SetTextColor(self.nameLabel, data.nameColor)
+            else
+                UI:SetTextColor(self.nameLabel, self._collected and "text" or "muted")
+            end
+        end
+        if self.favoriteLabel then
+            self.favoriteLabel:SetText(self._favorite and "♥" or "")
+        end
+        local glyph, glyphColor = "", "good"
+        if self._unobtainable and not self._collected then
+            glyph, glyphColor = "×", "bad"
+        elseif self._collected then
+            glyph, glyphColor = "✓", "good"
+        elseif self._isNew then
+            glyph, glyphColor = "★", "warn"
+        end
+        if self.statusGlyph then
+            self.statusGlyph:SetText(glyph)
+            UI:SetTextColor(self.statusGlyph, glyphColor)
+        end
+        self._iconTooltip = data.iconTooltip
+        self._detailTooltip = data.detailTooltip
+        if data.onClick ~= nil then
+            self._onClick = data.onClick
+        end
+        UI:ApplyCardState(self, self._baseState)
+        refreshIconVisual()
+        return self
+    end
+    function card:SetEntry(entry)
+        self._entry = entry
+        return self
+    end
+    function card:GetEntry()
+        return self._entry
+    end
+    function card:SetFavorite(isFavorite)
+        self._favorite = isFavorite and true or false
+        if self.favoriteLabel then
+            self.favoriteLabel:SetText(self._favorite and "♥" or "")
+        end
+        return self
+    end
+    function card:SetClickHandler(fn)
+        self._onClick = fn
+        return self
+    end
+    function card:SetIconTooltip(spec)
+        self._iconTooltip = spec
+        return self
+    end
+    function card:SetDetailTooltip(spec)
+        self._detailTooltip = spec
+        return self
+    end
+    function card:GetIconTooltip()
+        local spec = self._iconTooltip
+        if type(spec) == "function" then
+            local ok, value = pcall(spec)
+            return ok and value or nil
+        end
+        return spec
+    end
+    function card:GetDetailTooltip()
+        local spec = self._detailTooltip
+        if type(spec) == "function" then
+            local ok, value = pcall(spec)
+            return ok and value or nil
+        end
+        return spec
+    end
+
+    if opts.data then
+        card:SetData(opts.data)
+    end
+    return card
+end
+
+-- Virtualised 2-D card grid (fixed card size + gaps). Only visible rows plus
+-- overscan are pooled and rebound on scroll, mirroring CreateList's lifecycle.
+function UI:CreateCardGrid(parent, opts)
+    opts = opts or {}
+    local cardWidth = tonumber(opts.cardWidth) or 128
+    local cardHeight = tonumber(opts.cardHeight) or 118
+    local gapX = tonumber(opts.gapX) or 10
+    local gapY = tonumber(opts.gapY) or 10
+    local rightInset = tonumber(opts.rightInset) or 24
+    local virtual = opts.virtual ~= false
+    local overscanRows = tonumber(opts.overscanRows) or 2
+    local gridWidth = tonumber(opts.width) or 680
+    local scroll, child = self:CreateScrollFrame(parent, {
+        rightInset = rightInset,
+        status = opts.status,
+    })
+    local grid = {
+        scroll = scroll,
+        content = child,
+        name = opts.name or "cardgrid",
+        cardWidth = cardWidth,
+        cardHeight = cardHeight,
+        gapX = gapX,
+        gapY = gapY,
+        width = gridWidth,
+        rightInset = rightInset,
+        virtual = virtual,
+        entries = {},
+        cards = {},
+        status = opts.status,
+        onBind = opts.onBind,
+        onClick = opts.onClick,
+        onRightClick = opts.onRightClick,
+        createCard = opts.createCard,
+        selectedIndex = nil,
+        selectedKey = nil,
+    }
+    grid.rows = grid.cards
+    local empty = nil
+    if opts.emptyText then
+        empty = self:CreateLabel(parent, {
+            kind = "emptyState",
+            text = opts.emptyText,
+            point = "TOPLEFT",
+            x = opts.emptyX or 6,
+            y = opts.emptyY or -8,
+            width = opts.emptyWidth or 440,
+        })
+        self:StyleText(empty, "muted")
+        grid.empty = empty
+    end
+
+    local function GetColumns()
+        local usable = math.max(1, tonumber(grid.width) or 680)
+        return math.max(1, math.floor((usable + grid.gapX) / (grid.cardWidth + grid.gapX)))
+    end
+    function grid:GetColumns()
+        return GetColumns()
+    end
+
+    local function createCardInstance()
+        if type(grid.createCard) == "function" then
+            return grid.createCard(grid.content)
+        end
+        return UI:CreateCollectionCard(grid.content, {
+            width = grid.cardWidth,
+            height = grid.cardHeight,
+        })
+    end
+
+    local function ensureCard(poolIndex)
+        local card = grid.cards[poolIndex]
+        if card then
+            return card
+        end
+        card = createCardInstance()
+        if card.SetSize then
+            card:SetSize(grid.cardWidth, grid.cardHeight)
+        end
+        if type(card.SetClickHandler) == "function" then
+            card:SetClickHandler(function(cardFrame, entry, mouseButton, down)
+                if grid.selectedIndex ~= cardFrame.index then
+                    grid.selectedIndex = cardFrame.index
+                    grid.selectedKey = EntryKey(entry, cardFrame.index)
+                    if grid.status then
+                        grid.status.selectedKey = grid.selectedKey
+                    end
+                end
+                if type(grid.onClick) == "function" then
+                    grid.onClick(cardFrame, entry, cardFrame.index, mouseButton or "LeftButton", down)
+                elseif mouseButton == "RightButton" and type(grid.onRightClick) == "function" then
+                    grid.onRightClick(cardFrame, entry)
+                end
+            end)
+        end
+        grid.cards[poolIndex] = card
+        return card
+    end
+
+    local function bindCard(card, entryIndex)
+        local entry = grid.entries[entryIndex]
+        card.index = entryIndex
+        card._entry = entry
+        card._hovered = false
+        card:Show()
+        if type(grid.onBind) == "function" then
+            local ok, err = pcall(grid.onBind, card, entry, entryIndex)
+            if not ok then
+                ns:LogError("cardgrid:bind", tostring(err))
+            end
+        end
+    end
+
+    local function hideCard(card)
+        card:Hide()
+        card._entry = nil
+        card.index = nil
+        card._hovered = false
+    end
+
+    function grid:UpdateVirtualCards(force)
+        if not self.virtual then
+            return
+        end
+        local required = #self.entries
+        local cols = GetColumns()
+        local rowPitch = self.cardHeight + self.gapY
+        local viewHeight = tonumber(scroll:GetHeight()) or 0
+        local visibleRows = viewHeight > 0 and (math.ceil(viewHeight / rowPitch) + 1) or 4
+        local totalRows = required > 0 and math.ceil(required / cols) or 1
+        local poolRows = math.min(math.max(2, visibleRows) + overscanRows * 2,
+            math.max(2, totalRows + overscanRows * 2))
+        local poolSize = math.max(1, cols * poolRows)
+        for poolIndex = 1, poolSize do
+            ensureCard(poolIndex)
+        end
+        local offset = tonumber(scroll:GetVerticalScroll()) or 0
+        local firstRow = 1
+        if required > 0 then
+            firstRow = math.floor(math.max(0, offset) / rowPitch) + 1
+            local maxFirst = math.max(1, totalRows - poolRows + 1)
+            if firstRow > maxFirst then
+                firstRow = maxFirst
+            end
+            if firstRow < 1 then
+                firstRow = 1
+            end
+        end
+        if not force and self._virtualFirstRow == firstRow
+            and self._virtualPoolSize == poolSize and self._virtualColumns == cols
+        then
+            return
+        end
+        self._virtualFirstRow = firstRow
+        self._virtualPoolSize = poolSize
+        self._virtualColumns = cols
+        local slot = 0
+        for localRow = 0, poolRows - 1 do
+            local entryRow = firstRow + localRow
+            for col = 0, cols - 1 do
+                slot = slot + 1
+                local card = self.cards[slot]
+                if card then
+                    local entryIndex = (entryRow - 1) * cols + col + 1
+                    card:ClearAllPoints()
+                    card:SetPoint("TOPLEFT", self.content, "TOPLEFT",
+                        col * (self.cardWidth + self.gapX),
+                        -((entryRow - 1) * rowPitch))
+                    if entryIndex <= required then
+                        bindCard(card, entryIndex)
+                    else
+                        hideCard(card)
+                    end
+                end
+            end
+        end
+        for poolIndex = poolSize + 1, #self.cards do
+            hideCard(self.cards[poolIndex])
+        end
+    end
+
+    if virtual then
+        if scroll.SetScript then
+            scroll:SetScript("OnVerticalScroll", function()
+                grid:UpdateVirtualCards(false)
+            end)
+        end
+        if scroll.HookScript then
+            pcall(scroll.HookScript, scroll, "OnSizeChanged", function()
+                grid:UpdateVirtualCards(true)
+            end)
+        end
+    end
+
+    function grid:SetData(entries)
+        entries = entries or {}
+        local diagnostics = ns.Diagnostics
+        local started = diagnostics and diagnostics:Now() or nil
+        local previousRatio = scroll.GetScrollRatio and scroll:GetScrollRatio() or 0
+        local previousIndex = self.selectedIndex
+        local previousKey = self.selectedKey
+        if self.status and self.status.selectedKey ~= nil then
+            previousKey = self.status.selectedKey
+        end
+        self.entries = entries
+        local selectedIndex, selectedKey = nil, nil
+        if previousKey ~= nil then
+            for index, entry in ipairs(entries) do
+                if EntryKey(entry, index) == previousKey then
+                    selectedIndex, selectedKey = index, previousKey
+                    break
+                end
+            end
+        end
+        if not selectedIndex and previousIndex and previousIndex <= #entries
+            and not (self.status and self.status.selectedKey ~= nil)
+        then
+            selectedIndex = previousIndex
+            selectedKey = EntryKey(entries[previousIndex], previousIndex)
+        end
+        self.selectedIndex = selectedIndex
+        self.selectedKey = selectedKey
+        if self.status then
+            self.status.selectedKey = selectedKey
+        end
+        local cols = GetColumns()
+        local required = #entries
+        local totalRows = required > 0 and math.ceil(required / cols) or 1
+        local contentWidth = cols * self.cardWidth + math.max(0, cols - 1) * self.gapX
+        local contentHeight = math.max(1,
+            totalRows * self.cardHeight + math.max(0, totalRows - 1) * self.gapY + 4)
+        self.content:SetSize(contentWidth, contentHeight)
+        if empty then
+            empty:SetShown(required == 0)
+        end
+        local restoreRatio = self.status and tonumber(self.status.scroll) or previousRatio or 0
+        if required == 0 then
+            restoreRatio = 0
+        end
+        if scroll.SetScrollRatio then
+            scroll:SetScrollRatio(restoreRatio)
+        else
+            SafeSetVerticalScroll(scroll, math.max(0, restoreRatio * (scroll:GetVerticalScrollRange() or 0)))
+        end
+        if self.status then
+            self.status.scroll = restoreRatio
+        end
+        if self.virtual then
+            if required == 0 then
+                SafeSetVerticalScroll(scroll, 0)
+            end
+            self:UpdateVirtualCards(true)
+        else
+            for index = 1, required do
+                local card = ensureCard(index)
+                card:ClearAllPoints()
+                card:SetPoint("TOPLEFT", self.content, "TOPLEFT",
+                    ((index - 1) % cols) * (self.cardWidth + self.gapX),
+                    -(math.floor((index - 1) / cols) * (self.cardHeight + self.gapY)))
+                bindCard(card, index)
+            end
+            for index = required + 1, #self.cards do
+                hideCard(self.cards[index])
+            end
+        end
+        if scroll.ScheduleScrollBarUpdate then
+            scroll.ScheduleScrollBarUpdate()
+        elseif scroll.UpdateScrollBar then
+            scroll.UpdateScrollBar(true)
+        end
+        if diagnostics and started and diagnostics.AfterListSetData then
+            diagnostics:AfterListSetData(self.name, required, self.virtual,
+                diagnostics:Now() - started, #self.cards)
+        end
+        return self
+    end
+
+    function grid:GetSelectedIndex()
+        return self.selectedIndex
+    end
+    function grid:GetSelectedKey()
+        return self.selectedKey
+    end
+    function grid:GetEntryCount()
+        return #self.entries
+    end
+    function grid:ResetScroll()
+        self.status = nil
+        scroll._status = nil
+        self._virtualFirstRow = nil
+        if scroll.SetScrollRatio then
+            scroll:SetScrollRatio(0)
+        else
+            SafeSetVerticalScroll(scroll, 0)
+        end
+        if self.virtual then
+            self:UpdateVirtualCards(true)
+        end
+    end
+    return grid
+end
+
 function UI:CreateBadge(parent, opts)
     opts = opts or {}
+    local hasInitialIcon = opts.icon ~= nil or opts.atlas ~= nil
     local badge = self:CreatePanel(parent, {
-        width = opts.width or 56,
+        width = opts.width or (hasInitialIcon and 76 or 56),
         height = opts.height or 18,
         x = opts.x,
         y = opts.y,
@@ -6443,13 +9090,402 @@ function UI:CreateBadge(parent, opts)
     })
     self:SetTextColor(label, badgeColor)
     badge.label = label
+    badge.icon = self:CreateIcon(badge, {
+        size = opts.iconSize or 12,
+        point = "LEFT",
+        relativePoint = "LEFT",
+        x = 8,
+        y = 0,
+    })
+    local function layoutBadgeIcon(hasIcon)
+        if not badge.label then
+            return
+        end
+        if badge.label.ClearAllPoints then
+            badge.label:ClearAllPoints()
+        end
+        local width = tonumber(badge:GetWidth()) or 56
+        if hasIcon then
+            badge.label:SetPoint("LEFT", badge, "LEFT", 25, 0)
+            if badge.label.SetWidth then
+                badge.label:SetWidth(math.max(8, width - 33))
+            end
+            if badge.label.SetJustifyH then
+                badge.label:SetJustifyH("LEFT")
+            end
+        else
+            badge.label:SetPoint("CENTER", badge, "CENTER", 0, 0)
+            if badge.label.SetWidth then
+                badge.label:SetWidth(math.max(8, width - 12))
+            end
+            if badge.label.SetJustifyH then
+                badge.label:SetJustifyH("CENTER")
+            end
+        end
+    end
+    function badge:SetIcon(spec)
+        local shown = false
+        if spec ~= nil and spec ~= false then
+            shown = self.icon and self.icon:SetIcon(spec) or false
+        elseif self.icon then
+            self.icon:SetIcon(nil)
+        end
+        layoutBadgeIcon(shown)
+        return self
+    end
     function badge:SetText(text, color)
         self.label:SetText(tostring(text or ""))
         if color then
             UI:SetTextColor(self.label, color)
         end
     end
+    if opts.icon ~= nil or opts.atlas ~= nil then
+        badge:SetIcon(opts.icon or { kind = "atlas", path = opts.atlas })
+    end
     return badge
+end
+
+-- Compact single-line difficulty button shared by catalog rows and detail
+-- toolbars. The face shows only the difficulty name at a fixed width; the same
+-- hue family colors the border (darker), the base (dark) and the swept fill.
+-- Lockout cadence chooses the hue (None / Daily / Weekly / Once), while the
+-- collection fill advances in five discrete stages (0 / 25 / 50 / 75 / 100%).
+-- Detailed state, official lockout rule and unique loot progress live in the
+-- hover tooltip instead of crowding the face.
+function UI:CreateDifficultyButton(parent, opts)
+    opts = opts or {}
+    local width = tonumber(opts.width) or 80
+    local height = tonumber(opts.height) or self.Style.sizes.buttonHeight or 22
+    local radius = self.Style.radii.control or 4
+    local button = CreateFrame("Button", opts.name, parent, "BackdropTemplate")
+    button:SetSize(width, height)
+    if button.RegisterForClicks then
+        button:RegisterForClicks("LeftButtonUp")
+    end
+    if opts.point or opts.x or opts.y then
+        button:SetPoint(opts.point or "TOPLEFT", opts.relativeTo or parent,
+            opts.relativePoint or (opts.point or "TOPLEFT"), opts.x or 0, opts.y or 0)
+    end
+    self:ApplySurface(button, {
+        radius = radius,
+        bg = "surfaceInset",
+        border = "border",
+        highlight = 0.5,
+        innerShadow = 0.7,
+    })
+    local fill = button:CreateTexture(nil, "BACKGROUND", nil, 3)
+    fill:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
+    self:SetupRoundedTexture(fill, math.max(2, radius - 1))
+    fill:Hide()
+    button.progressFill = fill
+    button.nameLabel = self:CreateLabel(button, {
+        kind = "bodyStrong",
+        text = "",
+        point = "CENTER",
+        relativePoint = "CENTER",
+        x = 0,
+        y = 0,
+        width = math.max(20, width - 12),
+        align = "center",
+        wrap = false,
+    })
+    button.label = button.nameLabel
+    button._statusKind = "accent"
+    button._statusTint = "accent"
+    button._ruleKey = "none"
+    button._selected = false
+    button._hovered = false
+    button._total = 0
+    button._collected = 0
+    button._fillStage = 0
+    button._fillFraction = 0
+
+    local function RuleColor(ruleKey)
+        local palette = self.Style.colors and self.Style.colors.lockoutRule
+        if palette and palette[ruleKey] then
+            return palette[ruleKey]
+        end
+        if palette and palette.none then
+            return palette.none
+        end
+        return { 0.94, 0.74, 0.36 }
+    end
+
+    local function Tint(color, mul, add, alpha)
+        return {
+            math.min(1, (color[1] or 1) * mul + (add or 0)),
+            math.min(1, (color[2] or 1) * mul + (add or 0)),
+            math.min(1, (color[3] or 1) * mul + (add or 0)),
+            alpha or 1,
+        }
+    end
+
+    local function UpdateProgressVisual()
+        local w = tonumber(button:GetWidth()) or width
+        local h = tonumber(button:GetHeight()) or height
+        local innerWidth = math.max(0, w - 2)
+        local innerHeight = math.max(0, h - 2)
+        local fraction = tonumber(button._fillFraction) or 0
+        if fraction <= 0 or innerWidth <= 0 or innerHeight <= 0 then
+            fill:Hide()
+            return
+        end
+        local fillWidth = math.max(1, math.floor(innerWidth * fraction + 0.5))
+        fill:ClearAllPoints()
+        fill:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
+        fill:SetSize(fillWidth, innerHeight)
+        fill:Show()
+    end
+
+    local function Layout()
+        local w = tonumber(button:GetWidth()) or width
+        if button.nameLabel and button.nameLabel.SetWidth then
+            pcall(button.nameLabel.SetWidth, button.nameLabel, math.max(20, w - 12))
+        end
+        UpdateProgressVisual()
+    end
+
+    local function RefreshVisual()
+        local ruleColor = RuleColor(button._ruleKey)
+        local hovered = button._hovered and true or false
+        local selected = button._selected and true or false
+        local base = Tint(ruleColor, selected and 0.25 or (hovered and 0.22 or 0.16), 0.015, 0.97)
+        local border = Tint(ruleColor, selected and 0.66 or (hovered and 0.60 or 0.52), 0,
+            selected and 1 or (hovered and 0.98 or 0.92))
+        local fillBaseMul = selected and 0.92 or (hovered and 0.88 or 0.78)
+        local fillAlpha = selected and 0.98 or (hovered and 0.95 or 0.88)
+        local fillBright = Tint(ruleColor, fillBaseMul, 0, fillAlpha)
+        local fillDark = Tint(ruleColor, fillBaseMul * 0.82, 0, fillAlpha)
+        UI:SetBackdropColors(button, base, border)
+        if fill.SetGradient then
+            UI:SetTextureGradient(fill, "VERTICAL", fillDark, fillBright)
+        end
+        local nameColor = Tint(ruleColor, selected and 0.72 or (hovered and 0.68 or 0.64), 0.30, 1)
+        UI:SetTextColor(button.nameLabel, nameColor)
+        button._ruleColor = ruleColor
+        button._baseColor = base
+        button._borderColor = border
+        button._fillColor = fillBright
+        if type(UI.SetGlow) == "function" then
+            UI:SetGlow(button, selected and button._ruleKey or nil, selected and 0.22 or nil)
+        end
+    end
+
+    function button:SetDifficultyWidth(newWidth)
+        if type(newWidth) == "number" and newWidth > 0 then
+            self:SetWidth(newWidth)
+        end
+        Layout()
+    end
+
+    function button:SetDifficultyData(data)
+        data = data or {}
+        self._statusKind = data.stateKind or "accent"
+        self._statusTint = self._statusKind
+        self._ruleKey = tostring(data.ruleKey or "none")
+        local palette = UI.Style and UI.Style.colors and UI.Style.colors.lockoutRule
+        if not (palette and palette[self._ruleKey]) then
+            self._ruleKey = "none"
+        end
+        self._selected = data.selected and true or false
+        self._difficultyKey = data.key
+        self._titleText = tostring(data.label or "")
+        self._ruleText = tostring(data.ruleText or "")
+        self._statusText = tostring(data.statusText or "")
+        self._collectionText = tostring(data.collectionText or "")
+        self._tooltipSpec = data.tooltip
+        self._total = tonumber(data.total) or 0
+        self._collected = tonumber(data.collected) or 0
+        local stage = 0
+        if self._total > 0 then
+            local ratio = math.max(0, math.min(1, self._collected / self._total))
+            if ratio >= 1 then
+                stage = 4
+            else
+                stage = math.floor(ratio * 4 + 1e-9)
+            end
+        end
+        self._fillStage = stage
+        self._fillFraction = stage / 4
+        self.nameLabel:SetText(self._titleText)
+        if type(data.width) == "number" and data.width > 0 then
+            self:SetWidth(data.width)
+        end
+        Layout()
+        RefreshVisual()
+        return self
+    end
+
+    function button:SetDifficultySelected(selected)
+        self._selected = selected and true or false
+        RefreshVisual()
+        return self
+    end
+
+    function button:GetDifficultyData()
+        return {
+            key = self._difficultyKey,
+            label = self._titleText,
+            ruleKey = self._ruleKey,
+            ruleText = self._ruleText,
+            collected = self._collected,
+            total = self._total,
+            fillStage = self._fillStage,
+            fillFraction = self._fillFraction,
+            stateKind = self._statusKind,
+            selected = self._selected,
+        }
+    end
+
+    if opts.onClick then
+        button:SetScript("OnClick", function(clicked, mouseButton, down)
+            if opts.onClick then
+                opts.onClick(clicked, mouseButton, down)
+            end
+        end)
+    end
+    button:HookScript("OnEnter", function(clicked)
+        clicked._hovered = true
+        RefreshVisual()
+        if opts.onEnter then
+            pcall(opts.onEnter, clicked)
+        end
+    end)
+    button:HookScript("OnLeave", function(clicked)
+        clicked._hovered = false
+        RefreshVisual()
+        if opts.onLeave then
+            pcall(opts.onLeave, clicked)
+        end
+    end)
+    if self and type(self.AttachTooltip) == "function" then
+        self:AttachTooltip(button, function()
+            return button._tooltipSpec
+        end)
+    end
+    button:SetDifficultyData({
+        label = opts.label or "",
+        key = opts.key,
+        ruleKey = opts.ruleKey or "none",
+        ruleText = opts.ruleText or "",
+        collected = opts.collected or 0,
+        total = opts.total or 0,
+        stateKind = opts.stateKind or "accent",
+        selected = opts.selected,
+        statusText = opts.statusText,
+        collectionText = opts.collectionText,
+        tooltip = opts.tooltip,
+    })
+    return button
+end
+
+function UI:CreateIconStatCard(parent, opts)
+    opts = opts or {}
+    local width = tonumber(opts.width) or 111
+    local height = tonumber(opts.height) or 46
+    local card = self:CreateCard(parent, {
+        width = width,
+        height = height,
+        x = opts.x,
+        y = opts.y,
+        point = opts.point,
+        relativeTo = opts.relativeTo,
+        relativePoint = opts.relativePoint,
+        tooltip = opts.tooltip,
+        onClick = opts.onClick,
+    })
+    local iconSize = tonumber(opts.iconSize) or 22
+    local icon = self:CreateIcon(card, {
+        size = iconSize,
+        point = "TOPLEFT",
+        relativePoint = "TOPLEFT",
+        x = 8,
+        y = -7,
+    })
+    local labelX = 8 + iconSize + 5
+    local labelWidth = math.max(24, width - labelX - 6)
+    local title = self:CreateLabel(card, {
+        kind = "bodyStrong",
+        text = opts.title or "",
+        point = "TOPLEFT",
+        relativePoint = "TOPLEFT",
+        x = labelX,
+        y = -5,
+        width = labelWidth,
+        wrap = false,
+    })
+    local value = self:CreateLabel(card, {
+        kind = "value",
+        text = opts.value or "",
+        point = "TOPLEFT",
+        relativePoint = "TOPLEFT",
+        x = labelX,
+        y = -20,
+        width = labelWidth,
+        wrap = false,
+    })
+    local bar = self:CreateProgressBar(card, {
+        width = math.max(20, width - 16),
+        height = 3,
+        variant = "pill",
+        point = "BOTTOMLEFT",
+        relativePoint = "BOTTOMLEFT",
+        x = 8,
+        y = 8,
+        value = 0,
+        color = opts.color,
+    })
+    card.icon = icon
+    card.titleLabel = title
+    card.valueLabel = value
+    card.bar = bar
+    card._cardData = {}
+    function card:SetCardData(data)
+        data = data or {}
+        self._cardData = data
+        local titleText = tostring(data.title or opts.title or "")
+        local count = tonumber(data.count) or 0
+        local total = tonumber(data.total) or 0
+        local blank = count <= 0
+        self:SetIcon(data.icon or opts.icon)
+        self.titleLabel:SetText(titleText)
+        self.valueLabel:SetText(tostring(data.valueText or tostring(count)))
+        local color = data.color or opts.color
+        if blank then
+            UI:SetTextColor(self.titleLabel, "muted")
+        elseif type(color) == "table" or type(color) == "string" then
+            UI:SetTextColor(self.titleLabel, color)
+        else
+            UI:SetTextColor(self.titleLabel, "text")
+        end
+        UI:SetTextColor(self.valueLabel, blank and "muted" or "value")
+        if self.icon then
+            self.icon:SetAlpha(blank and 0.35 or 1)
+        end
+        local fraction = tonumber(data.fraction)
+        if fraction == nil then
+            fraction = total > 0 and (count / total) or 0
+        end
+        self.bar:SetValue(math.max(0, math.min(1, fraction)), "")
+        self:SetState(blank and "dim" or "normal")
+        return self
+    end
+    function card:SetIcon(spec)
+        return self.icon and self.icon:SetIcon(spec) or false
+    end
+    function card:GetCardData()
+        return self._cardData
+    end
+    card:SetCardData({
+        title = opts.title,
+        icon = opts.icon,
+        count = opts.count,
+        total = opts.total,
+        valueText = opts.value,
+        color = opts.color,
+        fraction = opts.fraction,
+    })
+    return card
 end
 
 function UI:CreateEmptyState(parent, opts)
@@ -6470,32 +9506,118 @@ function UI:CreateEmptyState(parent, opts)
     return label
 end
 
+function UI:CreateSectionBar(parent, opts)
+    if type(opts) == "string" then
+        opts = { title = opts }
+    end
+    opts = opts or {}
+    local spacing = self.Style.spacing or {}
+    local barHeight = tonumber(opts.height) or spacing.sectionBarHeight or 24
+    local width = tonumber(opts.width) or spacing.contentWidth or 948
+    local bar = CreateFrame("Frame", opts.name, parent)
+    bar:SetSize(width, barHeight)
+    local point = opts.point or "TOPLEFT"
+    local relativePoint = opts.relativePoint or point
+    bar:SetPoint(point, opts.relativeTo or parent, relativePoint, opts.x or 0, opts.y or 0)
+    bar.height = barHeight
+    bar.controls = {}
+    local titleKind = opts.titleKind or "sectionTitle"
+    local titleText = opts.title or opts.text or ""
+    local titleX = tonumber(opts.titleX) or 0
+    local title = self:CreateLabel(bar, {
+        kind = titleKind,
+        text = titleText,
+        point = "LEFT",
+        relativePoint = "LEFT",
+        x = titleX,
+        y = 0,
+        width = opts.titleWidth,
+        wrap = false,
+    })
+    bar.title = title
+    bar.titleText = title
+    local measured = self:MeasureText(titleText, titleKind)
+    if type(opts.titleWidth) == "number" and opts.titleWidth > 0 and opts.titleWidth < measured then
+        measured = opts.titleWidth
+    end
+    local statX = titleX + measured + (tonumber(opts.statGap) or 8)
+    local stat = self:CreateLabel(bar, {
+        kind = opts.statKind or "secondary",
+        text = opts.stat or "",
+        point = "LEFT",
+        relativePoint = "LEFT",
+        x = statX,
+        y = 0,
+        width = math.max(32, width - statX - 8),
+        wrap = false,
+    })
+    self:StyleText(stat, opts.statColor or "muted")
+    bar.stat = stat
+    bar.statLabel = stat
+    bar._statX = statX
+    bar._rightUsed = 0
+    function bar:SetTitle(text)
+        self.title:SetText(tostring(text or ""))
+    end
+    function bar:SetStat(text, color)
+        self.stat:SetText(tostring(text or ""))
+        if color then
+            UI:SetTextColor(self.stat, color)
+        else
+            UI:StyleText(self.stat, opts.statColor or "muted")
+        end
+    end
+    function bar:AddControl(control, gap)
+        if not control then
+            return nil
+        end
+        gap = tonumber(gap) or 6
+        UI:AddToolbarControl(self, control, gap)
+        local controlWidth = 0
+        if control.GetWidth then
+            local ok, value = pcall(control.GetWidth, control)
+            if ok then
+                controlWidth = tonumber(value) or 0
+            end
+        end
+        self._rightUsed = (self._rightUsed or 0) + controlWidth + gap
+        local available = math.max(24, width - self._statX - self._rightUsed - 8)
+        self.stat:SetWidth(available)
+        return control
+    end
+    return bar
+end
+
 function UI:AddPageHeader(parent, opts)
     if type(opts) == "string" then
         opts = { title = opts }
     end
     opts = opts or {}
+    local spacing = self.Style.spacing or {}
+    local titleOffset = tonumber(spacing.pageHeaderTitleOffset) or 4
+    local descriptionOffset = tonumber(spacing.pageHeaderDescriptionOffset) or 28
+    local toolbarOffset = tonumber(spacing.pageHeaderToolbarOffset) or titleOffset
     local title = self:CreateLabel(parent, {
         kind = "pageTitle",
         text = opts.title or "",
         x = 0,
-        y = 0,
+        y = -titleOffset,
     })
     parent.titleText = title
-    local headerWidth = opts.width or self.Style.spacing.contentWidth
+    local headerWidth = opts.width or spacing.contentWidth or 948
     if opts.description and opts.description ~= "" then
         local desc = self:CreateLabel(parent, {
             kind = "secondary",
             text = opts.description,
             x = 0,
-            y = -26,
+            y = -descriptionOffset,
             width = math.max(150, headerWidth),
         })
         self:StyleText(desc, "muted")
         parent.descriptionText = desc
     end
     local toolbar = CreateFrame("Frame", nil, parent)
-    toolbar:SetPoint("TOPRIGHT", parent, "TOPLEFT", headerWidth, 3)
+    toolbar:SetPoint("TOPRIGHT", parent, "TOPLEFT", headerWidth, -toolbarOffset)
     -- Keep a real header-sized rect so right-anchored header actions
     -- (reset/reload buttons) render reliably in the live client.
     toolbar:SetSize(headerWidth, opts.toolbarHeight or 22)
@@ -6569,20 +9691,57 @@ function UI:CreateSubTabBar(parent, tabs, onSelect, topOffset)
     local buttons = {}
     local previous
     local y = topOffset or -self.Style.spacing.subtabOffset
-    for _, tab in ipairs(tabs) do
+    local available = self.Style.spacing.contentWidth or 948
+    local gap = 8
+    local specs = {}
+    local totalDesired, totalMinimum = 0, 0
+    for index, tab in ipairs(tabs) do
+        local labelText = tab.label or tab.title or tab.key or tab.id or ""
+        local textWidth = self:MeasureText(labelText, "tab")
+        local desired = math.max(self.Style.sizes.tabMinWidth or 76,
+            math.min(self.Style.sizes.tabMaxWidth or 190, math.ceil(textWidth + 24)))
+        local minimum = math.min(desired, math.max(44, math.ceil(textWidth + 10)))
+        specs[index] = {
+            tab = tab,
+            label = labelText,
+            desired = desired,
+            minimum = minimum,
+        }
+        totalDesired = totalDesired + desired
+        totalMinimum = totalMinimum + minimum
+    end
+    if #specs > 1 and totalDesired + gap * (#specs - 1) > available then
+        gap = 4
+    end
+    local usable = math.max(40, available - math.max(0, #specs - 1) * gap)
+    if totalDesired > usable then
+        if totalMinimum >= usable then
+            local factor = usable / math.max(1, totalMinimum)
+            for _, spec in ipairs(specs) do
+                spec.width = math.max(28, math.floor(spec.minimum * factor))
+            end
+        else
+            local extra = (usable - totalMinimum) / math.max(1, totalDesired - totalMinimum)
+            for _, spec in ipairs(specs) do
+                spec.width = math.floor(spec.minimum + (spec.desired - spec.minimum) * extra)
+            end
+        end
+    else
+        for _, spec in ipairs(specs) do
+            spec.width = spec.desired
+        end
+    end
+    for _, spec in ipairs(specs) do
+        local tab = spec.tab
         local key = tab.key or tab.id
-        local button = self:CreateSubTabButton(parent, tab.label or tab.title or key, function()
+        local button = self:CreateSubTabButton(parent, spec.label, function()
             if onSelect then
                 onSelect(key)
             end
         end)
-        local labelText = tab.label or tab.title or key or ""
-        local width = math.max(self.Style.sizes.tabMinWidth or 76,
-            math.min(self.Style.sizes.tabMaxWidth or 190,
-                self:MeasureText(labelText, "tab") + 24))
-        button:SetSize(width, self.Style.sizes.tabHeight or 32)
+        button:SetSize(spec.width, self.Style.sizes.tabHeight or 32)
         if previous then
-            button:SetPoint("LEFT", previous, "RIGHT", 8, 0)
+            button:SetPoint("LEFT", previous, "RIGHT", gap, 0)
         else
             button:SetPoint("TOPLEFT", 0, y)
         end
@@ -6779,10 +9938,10 @@ function UI:CreateCloseButton(parent, opts)
     return button
 end
 
--- Error log viewer integration
+-- Log viewer integration
 ns.ErrorLog.ShowWindow = function(err)
     if ns.UI and ns.UI.ShowViewerWindow then
-        return ns.UI:ShowViewerWindow(ns.T("WarbandMate Errors", "WarbandMate 错误日志"), err:GetText())
+        return ns.UI:ShowViewerWindow(ns.T("WarbandMate Log", "WarbandMate 日志"), err:GetText())
     end
     ns:Print(err:GetText())
     return true

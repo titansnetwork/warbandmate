@@ -951,19 +951,18 @@ local function CreateSavedView(page, ctx)
         RequestUIRefresh()
     end
 
-    UI:CreateLabel(page, {
-        kind = "sectionTitle",
-        text = ns.T("Save Current Settings as a Profile", "保存当前设置为方案"),
-        x = 0,
+    local saveBar = UI:CreateSectionBar(page, {
+        title = ns.T("Save Current Settings as a Profile", "保存当前设置为方案"),
+        width = 924,
         y = 0,
-        width = 468,
     })
+    page.saveBar = saveBar
 
     local input = UI:CreateInput(page, {
         width = 320,
         height = 22,
         x = 0,
-        y = -26,
+        y = -32,
         placeholder = ns.T("Profile name", "方案名称"),
         onEnter = function(_, editbox)
             SubmitSave(editbox)
@@ -976,46 +975,36 @@ local function CreateSavedView(page, ctx)
         width = 120,
         height = 22,
         x = 330,
-        y = -26,
+        y = -32,
         onClick = function()
             SubmitSave(input)
         end,
     })
 
-    local summary = UI:CreateLabel(page, {
-        kind = "secondary",
-        color = "muted",
-        text = "",
-        x = 462,
-        y = -29,
-        width = 400,
+    local savedBar = UI:CreateSectionBar(page, {
+        title = ns.T("Saved Profiles", "已保存方案"),
+        stat = "",
+        width = 924,
+        y = -70,
     })
-    page.savedSummary = summary
-
-    UI:CreateLabel(page, {
-        kind = "sectionTitle",
-        text = ns.T("Saved Profiles", "已保存方案"),
-        x = 0,
-        y = -64,
-        width = 468,
-    })
-    local search = UI:CreateSearchBox(page, {
+    page.savedBar = savedBar
+    page.savedSummary = savedBar.stat
+    local search = UI:CreateSearchBox(savedBar, {
         width = 220,
         height = 22,
-        x = 728,
-        y = -64,
         placeholder = ns.T("Search profiles…", "搜索方案…"),
         onChange = function()
             RefreshSavedView(page)
         end,
     })
+    savedBar:AddControl(search, 0)
     page.savedSearch = search
 
     local listHolder = UI:CreatePanel(page, {
         width = 948,
-        height = 348,
+        height = 332,
         x = 0,
-        y = -86,
+        y = -102,
         variant = "transparent",
     })
 
@@ -1182,20 +1171,17 @@ end
 local function CreateBackupsView(page, ctx)
     local UI = ns.UI
 
-    UI:CreateLabel(page, {
-        kind = "sectionTitle",
-        text = ns.T("Manual Backup", "手动备份"),
-        x = 0,
+    local manualBar = UI:CreateSectionBar(page, {
+        title = ns.T("Manual Backup", "手动备份"),
+        width = 924,
         y = 0,
-        width = 468,
     })
+    page.backupsBar = manualBar
 
-    UI:CreateButton(page, {
+    local backupButton = UI:CreateButton(manualBar, {
         text = ns.T("Create Backup Now", "立即创建备份"),
         width = 150,
         height = 22,
-        x = 0,
-        y = -24,
         onClick = function()
             CreateBackup(ns.T("Manual Backup", "手动备份"))
             ns:Print(ns.T("Backup created.", "已创建备份。"))
@@ -1203,40 +1189,32 @@ local function CreateBackupsView(page, ctx)
             RequestUIRefresh()
         end,
     })
+    manualBar:AddControl(backupButton, 0)
 
-    local summary = UI:CreateLabel(page, {
-        kind = "secondary",
-        color = "muted",
-        text = "",
-        x = 162,
-        y = -27,
-        width = 520,
+    local listBar = UI:CreateSectionBar(page, {
+        title = ns.T("Backup List", "备份记录"),
+        stat = "",
+        width = 924,
+        y = -44,
     })
-    page.backupsSummary = summary
-
-    UI:CreateLabel(page, {
-        kind = "sectionTitle",
-        text = ns.T("Backup List", "备份记录"),
-        x = 0,
-        y = -60,
-        width = 468,
-    })
-    page.backupsSearch = UI:CreateSearchBox(page, {
+    page.backupsListBar = listBar
+    page.backupsSummary = listBar.stat
+    local backupsSearch = UI:CreateSearchBox(listBar, {
         width = 220,
         height = 22,
-        x = 728,
-        y = -60,
         placeholder = ns.T("Search backups…", "搜索备份…"),
         onChange = function()
             RefreshBackupsView(page)
         end,
     })
+    listBar:AddControl(backupsSearch, 0)
+    page.backupsSearch = backupsSearch
 
     local listHolder = UI:CreatePanel(page, {
         width = 948,
-        height = 352,
+        height = 336,
         x = 0,
-        y = -82,
+        y = -76,
         variant = "transparent",
     })
 
@@ -1398,84 +1376,66 @@ local function CreateSyncView(page, ctx)
         end
     end
 
-    UI:CreateLabel(page, {
-        kind = "sectionTitle",
-        text = ns.T("Export", "导出"),
+    local exportBar = UI:CreateSectionBar(page, {
+        title = ns.T("Export", "导出"),
+        width = 456,
         x = 0,
         y = 0,
-        width = 440,
     })
-    UI:CreateLabel(page, {
-        kind = "secondary",
-        color = "muted",
-        text = ns.T("Generate a deterministic text copy of all saved profiles and backups.",
-            "生成包含全部已保存方案与备份的文本副本，格式稳定，便于粘贴保存。"),
-        x = 0,
-        y = -24,
-        width = 440,
-        wrap = true,
-    })
+    page.syncExportBar = exportBar
+    UI:AttachTooltip(exportBar, function()
+        return {
+            title = ns.T("Export", "导出"),
+            description = ns.T("Generate a deterministic text copy of all saved profiles and backups. Text contains only saved profiles and backups; module settings are not included.",
+                "生成包含全部已保存方案与备份的文本副本，格式稳定，便于粘贴保存；文本仅包含方案与备份，不包含各模块设置。"),
+        }
+    end)
 
-    UI:CreateButton(page, {
-        text = ns.T("View Export Text", "查看导出文本"),
-        width = 140,
-        height = 22,
-        x = 0,
-        y = -68,
-        onClick = ShowExport,
-    })
-    UI:CreateButton(page, {
+    local copyButton = UI:CreateButton(exportBar, {
         text = ns.T("Copy Export Text", "复制导出文本"),
         width = 140,
         height = 22,
-        x = 148,
-        y = -68,
         onClick = CopyExport,
     })
+    exportBar:AddControl(copyButton, 6)
+    local viewButton = UI:CreateButton(exportBar, {
+        text = ns.T("View Export Text", "查看导出文本"),
+        width = 140,
+        height = 22,
+        onClick = ShowExport,
+    })
+    exportBar:AddControl(viewButton, 6)
 
     local stats = UI:CreateLabel(page, {
-        kind = "label",
+        kind = "secondary",
+        color = "muted",
         text = "",
         x = 0,
-        y = -102,
-        width = 440,
+        y = -32,
+        width = 456,
     })
     page.syncStats = stats
 
-    UI:CreateLabel(page, {
-        kind = "secondary",
-        color = "muted",
-        text = ns.T("Text contains only saved profiles and backups; module settings are not included.",
-            "文本仅包含方案与备份，不包含各模块设置。"),
-        x = 0,
-        y = -126,
-        width = 440,
-        wrap = true,
-    })
-
-    UI:CreateLabel(page, {
-        kind = "sectionTitle",
-        text = ns.T("Import", "导入"),
+    local importBar = UI:CreateSectionBar(page, {
+        title = ns.T("Import", "导入"),
+        width = 456,
         x = 492,
         y = 0,
-        width = 456,
     })
-    UI:CreateLabel(page, {
-        kind = "secondary",
-        color = "muted",
-        text = ns.T("Paste exported text below. Importing merges data: matching saved profiles are overwritten and existing backups are kept.",
-            "在下方粘贴导出的文本。导入将合并数据：同名方案会被覆盖，已有备份保持不变。"),
-        x = 492,
-        y = -24,
-        width = 456,
-        wrap = true,
-    })
+    page.syncImportBar = importBar
+    UI:AttachTooltip(importBar, function()
+        return {
+            title = ns.T("Import", "导入"),
+            description = ns.T("Paste exported text below. Importing merges data: matching saved profiles are overwritten and existing backups are kept.",
+                "在下方粘贴导出的文本。导入将合并数据：同名方案会被覆盖，已有备份保持不变。"),
+        }
+    end)
 
     local textArea = UI:CreateTextArea(page, {
         x = 492,
-        y = -76,
+        y = -32,
         width = 456,
-        height = 280,
+        height = 292,
     })
     local edit = textArea.edit
     page.importEdit = edit
@@ -1486,7 +1446,7 @@ local function CreateSyncView(page, ctx)
         color = "muted",
         text = "",
         x = 492,
-        y = -392,
+        y = -360,
         width = 456,
         wrap = true,
     })
@@ -1497,7 +1457,7 @@ local function CreateSyncView(page, ctx)
         width = 120,
         height = 22,
         x = 492,
-        y = -364,
+        y = -332,
         onClick = function()
             local text = textArea:GetText() or ""
             if TrimText(text) == "" then
@@ -1524,7 +1484,7 @@ local function CreateSyncView(page, ctx)
         width = 100,
         height = 22,
         x = 620,
-        y = -364,
+        y = -332,
         onClick = function()
             textArea:SetText("")
             if edit.ClearFocus then
@@ -1580,8 +1540,8 @@ local manifest = {
     title = ns.T("Profiles", "配置方案"),
     description = ns.T("Save, restore, back up and transfer configuration profiles.",
         "保存、恢复、备份与迁移配置方案。"),
-    category = "character",
-    order = 70,
+    category = "settings",
+    order = 15,
     keywords = { "配置方案", "profiles", "profile", "方案", "备份", "backup", "同步", "sync" },
     hasSettings = true,
     views = {

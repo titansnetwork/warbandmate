@@ -47,17 +47,14 @@ local function MergeDefaults(dst, src)
 end
 
 local function FormatMoney(copper)
-    copper = math.floor(tonumber(copper) or 0)
-    if type(GetMoneyString) == "function" then
-        local ok, text = pcall(GetMoneyString, copper)
+    local UI = ns.UI
+    if UI and type(UI.FormatMoney) == "function" then
+        local ok, text = pcall(UI.FormatMoney, UI, copper)
         if ok and type(text) == "string" and text ~= "" then
             return text
         end
     end
-    local gold = math.floor(copper / 10000)
-    local silver = math.floor((copper % 10000) / 100)
-    local rest = copper % 100
-    return string.format("%dG %dS %dC", gold, silver, rest)
+    return tostring(math.floor(tonumber(copper) or 0))
 end
 
 local function CopyEntry(entry)

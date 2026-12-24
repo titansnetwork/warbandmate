@@ -195,10 +195,13 @@ function Runtime:PrintHelp()
     local lines = {}
     for _, name in ipairs(self.commandOrder) do
         local spec = self.commands[name]
-        if spec and not spec.hidden then
+        if spec and not spec.hidden and not spec.pageOpener then
             lines[#lines + 1] = string.format("%s - %s", spec.usage or ("/wm " .. name), spec.help or "")
         end
     end
+    lines[#lines + 1] = ns.T(
+        "Page shortcuts: /wm <page id> (full list in About > Command Reference, or use /wm search).",
+        "页面快捷命令：/wm <页面ID>（完整列表见「关于 › 命令速查」，或使用 /wm search 搜索）。")
     ns:Print(table.concat(lines, "\n"))
 end
 
@@ -357,17 +360,27 @@ end
 
 -- Registry --------------------------------------------------------------------
 local CATEGORY_ORDER = {
-    "character", "profession", "interface", "gameplay", "social", "quests", "other", "settings",
+    "character", "items", "adventure", "collection", "interface", "macros", "profession", "other", "settings",
 }
 local CATEGORY_LABELS = {
+    adventure = { en = "Explore", zh = "探索" },
     character = { en = "Character", zh = "角色" },
+    items = { en = "Items", zh = "物品" },
+    collection = { en = "Collection", zh = "藏品" },
     profession = { en = "Professions", zh = "专业" },
     interface = { en = "Interface", zh = "界面" },
-    gameplay = { en = "Gameplay", zh = "游戏" },
-    social = { en = "Social", zh = "社交" },
-    quests = { en = "Quests", zh = "任务" },
+    macros = { en = "Macros", zh = "宏" },
     other = { en = "Other", zh = "其他" },
     settings = { en = "Settings", zh = "设置" },
+}
+local CATEGORY_ALIASES = {
+    gameplay = "adventure",
+    quests = "adventure",
+    explore = "adventure",
+    social = "interface",
+}
+local GROUP_ALIASES = {
+    navigation = "maps",
 }
 local CATEGORY_RANK = {}
 for index, key in ipairs(CATEGORY_ORDER) do
@@ -379,6 +392,24 @@ ns.CATEGORY_LABELS = CATEGORY_LABELS
 -- Official-style page groups for dense categories. Each group is one top tab;
 -- grouped settings are merged inside that tab (never page-header sibling tabs).
 local CATEGORY_GROUPS = {
+    character = {
+        { key = "warband", en = "Warband Summary", zh = "战团汇总", order = 20,
+          descEn = "Review class/race distributions, character snapshots, mail and auction activity, equipment, currencies, professions, Mythic+, reputation and achievement category grids.",
+          descZh = "查看职业与种族分布、角色快照、邮件与拍卖活动，以及装备、货币、专业、史诗钥石、声望与成就分类矩阵。" },
+    },
+    items = {
+        { key = "bags", en = "Bags & Items", zh = "背包与物品", order = 10,
+          descEn = "Cross-character item search, currencies, guild banks, shopping list and item level display.",
+          descZh = "跨角色物品搜索、货币、公会银行、采购清单与物品等级显示。" },
+        { key = "economy", en = "Gold & Ledger", zh = "金币与账本", order = 40,
+          descEn = "Warband gold balances, transaction ledger, auction history and merchant records.",
+          descZh = "战团金币余额、交易流水、拍卖行与商人往来记录。" },
+    },
+    adventure = {
+        { key = "travel", en = "Maps & Travel", zh = "地图与传送", order = 40,
+          descEn = "Teleport destinations, map markers and waypoints for exploration.",
+          descZh = "传送目的地、地图标记与路径点，服务探索与刷幻化。" },
+    },
     interface = {
         { key = "tooltip", en = "Tooltips", zh = "提示信息", order = 10,
           descEn = "Tooltip content, cursor placement and fade behavior.",
@@ -389,26 +420,15 @@ local CATEGORY_GROUPS = {
         { key = "units", en = "Units & Nameplates", zh = "单位与姓名板", order = 30,
           descEn = "Unit frames, resource bars, nameplates and the stats panel.",
           descZh = "单位框架、资源条、姓名板与属性面板。" },
-        { key = "gear", en = "Bags & Items", zh = "背包与物品", order = 40,
-          descEn = "Inventory tools and item level overlays.",
-          descZh = "背包工具与物品等级显示。" },
-        { key = "maps", en = "Maps", zh = "地图", order = 50,
-          descEn = "Minimap controls and world map options.",
-          descZh = "小地图控制与世界地图选项。" },
-        { key = "visuals", en = "Display & Interface", zh = "画面与界面", order = 60,
+        { key = "maps", en = "Minimap & World Map", zh = "小地图与世界地图", order = 40,
+          descEn = "Minimap zoom and chrome, world map coordinates, fade and fog.",
+          descZh = "小地图缩放与装饰、世界地图坐标、淡入淡出与去雾。" },
+        { key = "chat", en = "Chat", zh = "聊天", order = 50,
+          descEn = "Quick channel switching, timestamps, chat copy, input history and message filters.",
+          descZh = "快速频道切换、时间戳、聊天记录复制、输入历史与消息过滤。" },
+        { key = "visuals", en = "Display & Windows", zh = "画面与窗口", order = 70,
           descEn = "Camera, display effects, interface elements and window movement.",
           descZh = "镜头、画面效果、界面元素与窗口移动。" },
-    },
-    gameplay = {
-        { key = "lootvendor", en = "Loot & Vendors", zh = "拾取与商人", order = 10,
-          descEn = "Auto loot, recent loot, restock list, vendor alerts and merchant automation.",
-          descZh = "自动拾取、最近拾取、补货清单、商人提醒与自动化。" },
-        { key = "autointeraction", en = "Auto Interaction", zh = "自动交互", order = 20,
-          descEn = "Automatic summon, resurrect, release, confirm and invite prompts.",
-          descZh = "自动召唤、复活、释放灵魂、确认与邀请提示。" },
-        { key = "navigation", en = "Navigation", zh = "导航", order = 30,
-          descEn = "Teleport locations, waypoints and the in-world navigation marker.",
-          descZh = "传送地点、路径点与世界内导航标记。" },
     },
 }
 
@@ -416,6 +436,8 @@ local function FindGroupSpec(category, groupKey)
     if type(groupKey) ~= "string" or groupKey == "" then
         return nil
     end
+    category = CATEGORY_ALIASES[category] or category
+    groupKey = GROUP_ALIASES[groupKey] or groupKey
     local specs = CATEGORY_GROUPS[category]
     if not specs then
         return nil
@@ -459,6 +481,7 @@ Registry.controlOwner = {}
 Registry.finalized = false
 
 local function CategoryLabel(key)
+    key = CATEGORY_ALIASES[key] or key
     local item = CATEGORY_LABELS[key] or CATEGORY_LABELS.other
     if ns.isZh then
         return item.zh
@@ -466,6 +489,20 @@ local function CategoryLabel(key)
     return item.en
 end
 Registry.CategoryLabel = CategoryLabel
+
+local function NormalizeCategory(key)
+    if type(key) ~= "string" or key == "" then
+        return "other"
+    end
+    key = CATEGORY_ALIASES[key] or key
+    if CATEGORY_RANK[key] then
+        return key
+    end
+    return "other"
+end
+Registry.NormalizeCategory = function(_, key)
+    return NormalizeCategory(key)
+end
 
 local function NormalizeSearch(text)
     text = tostring(text or ""):lower()
@@ -489,6 +526,7 @@ function Registry:DefineModule(manifest)
         return false, "duplicate module id: " .. id
     end
     local category = manifest.category or "other"
+    category = CATEGORY_ALIASES[category] or category
     if not CATEGORY_RANK[category] then
         category = "other"
     end
@@ -500,6 +538,7 @@ function Registry:DefineModule(manifest)
     module.group = type(manifest.group) == "string" and manifest.group ~= "" and manifest.group or nil
     module.title = manifest.title or id
     module.description = manifest.description or ""
+    module.hidden = manifest.hidden == true
     module.keywords = manifest.keywords or {}
     module.owns = manifest.owns or {}
     module.requires = manifest.requires or {}
@@ -546,14 +585,15 @@ function Registry:DefineModule(manifest)
             if cmdName == module.id then
                 ns.Runtime:RegisterCommand(module.id, {
                     usage = cmd.usage or ("/wm " .. module.id),
-                    help = cmd.help or (ns.T("Open ", "打开 ") .. module.title),
+                    help = cmd.help or (ns.T("Open ", "打开") .. module.title),
                     aliases = cmd.aliases,
                     run = cmd.run or function()
                         if ns.UI then
                             ns.UI:OpenTab(module.id)
                         end
                     end,
-                    hidden = cmd.hidden,
+                    hidden = cmd.hidden ~= nil and cmd.hidden or module.hidden or nil,
+                    pageOpener = (cmd.usage == nil and cmd.help == nil and cmd.run == nil) or nil,
                 })
                 module._defaultCommandRegistered = true
             else
@@ -563,12 +603,14 @@ function Registry:DefineModule(manifest)
         if not module._defaultCommandRegistered and not ns.Runtime.commands[module.id] then
             ns.Runtime:RegisterCommand(module.id, {
                 usage = "/wm " .. module.id,
-                help = ns.T("Open ", "打开 ") .. module.title,
+                help = ns.T("Open ", "打开") .. module.title,
                 run = function()
                     if ns.UI then
                         ns.UI:OpenTab(module.id)
                     end
                 end,
+                hidden = module.hidden or nil,
+                pageOpener = not module.hidden or nil,
             })
         end
     end
@@ -587,6 +629,7 @@ function Registry:GetModuleGroup(module)
     if not module then
         return nil
     end
+    module.category = NormalizeCategory(module.category)
     local spec = FindGroupSpec(module.category, module.group)
     if spec then
         return {
@@ -609,7 +652,9 @@ end
 function Registry:GetModules()
     local sorted = {}
     for _, module in ipairs(self.order) do
-        sorted[#sorted + 1] = module
+        if not module.hidden then
+            sorted[#sorted + 1] = module
+        end
     end
     table.sort(sorted, function(a, b)
         local rankA, rankB = CATEGORY_RANK[a.category] or 99, CATEGORY_RANK[b.category] or 99
@@ -634,6 +679,7 @@ function Registry:GetModules()
 end
 
 function Registry:GetCategoryModules(category)
+    category = NormalizeCategory(category)
     local list = {}
     for _, module in ipairs(self:GetModules()) do
         if module.category == category then
@@ -644,6 +690,7 @@ function Registry:GetCategoryModules(category)
 end
 
 function Registry:GetCategoryGroups(category)
+    category = NormalizeCategory(category)
     local groups = {}
     local byKey = {}
     for _, module in ipairs(self:GetCategoryModules(category)) do
@@ -672,6 +719,7 @@ function Registry:GetCategoryGroup(category, groupKey)
     if type(groupKey) ~= "string" or groupKey == "" then
         return nil
     end
+    groupKey = GROUP_ALIASES[groupKey] or groupKey
     for _, group in ipairs(self:GetCategoryGroups(category)) do
         if group.key == groupKey then
             return group
@@ -694,6 +742,27 @@ function Registry:BuildControls(module)
         end
         return tostring(a.id) < tostring(b.id)
     end)
+    -- Keep same-group features contiguous so each classification header is
+    -- rendered once, ordered by the first feature of that group.
+    local groupedFeatures = {}
+    local buckets = {}
+    for _, feature in ipairs(features) do
+        local bucketKey = feature.group and ("g:" .. tostring(feature.group))
+            or ("u:" .. tostring(feature.id))
+        local bucket = buckets[bucketKey]
+        if not bucket then
+            bucket = {}
+            buckets[bucketKey] = bucket
+            groupedFeatures[#groupedFeatures + 1] = bucket
+        end
+        bucket[#bucket + 1] = feature
+    end
+    features = {}
+    for _, bucket in ipairs(groupedFeatures) do
+        for _, feature in ipairs(bucket) do
+            features[#features + 1] = feature
+        end
+    end
     local lastGroup = nil
     for _, feature in ipairs(features) do
         if feature.group and feature.group ~= lastGroup then
@@ -714,6 +783,8 @@ function Registry:BuildControls(module)
             keywords = feature.keywords or {},
             default = feature.default and true or false,
             order = feature.order,
+            panel = feature.panel == true or feature.hasPanel == true or nil,
+            reload = feature.reload == true or feature.requiresReload == true or nil,
             _moduleId = module.id,
             _generated = true,
         }
@@ -721,12 +792,36 @@ function Registry:BuildControls(module)
         for _, option in ipairs(feature.options or {}) do
             options[#options + 1] = option
         end
+        local optionKeys = {}
         for _, option in ipairs(options) do
+            optionKeys[tostring(option.key)] = true
+        end
+        for _, option in ipairs(options) do
+            -- Settings hierarchy is capped at two levels: classification header
+            -- plus feature/option parent-child. A sibling option reference keeps
+            -- its logic dependency through dependsOn while the visual parent
+            -- stays the owning feature.
+            local parentKey = feature.id
+            local siblingDependsOn
+            if type(option.parent) == "string" and option.parent ~= "" then
+                if option.parent:find("%.") then
+                    parentKey = option.parent
+                elseif optionKeys[option.parent] then
+                    siblingDependsOn = tostring(feature.id) .. "." .. option.parent
+                else
+                    parentKey = tostring(feature.id) .. "." .. option.parent
+                end
+            end
+            local dependsOn = option.dependsOn or siblingDependsOn
+            if type(dependsOn) == "string" and dependsOn ~= "" and not dependsOn:find("%.") then
+                dependsOn = tostring(feature.id) .. "." .. dependsOn
+            end
             controls[#controls + 1] = {
                 type = "option",
                 key = tostring(feature.id) .. "." .. tostring(option.key),
                 feature = feature,
                 option = option,
+                hidden = option.hidden,
                 optionType = option.type or "boolean",
                 name = option.name or option.key,
                 description = option.description or "",
@@ -736,8 +831,12 @@ function Registry:BuildControls(module)
                 max = option.max,
                 step = option.step,
                 choices = option.choices,
-                parent = feature.id,
+                parent = parentKey,
+                dependsOn = dependsOn,
                 indent = true,
+                panel = option.panel == true or option.hasPanel == true or nil,
+                reload = option.reload == true or option.requiresReload == true
+                    or feature.reload == true or feature.requiresReload == true or nil,
                 _moduleId = module.id,
                 _generated = true,
             }
@@ -851,22 +950,57 @@ function Registry:RebuildSearchIndex()
         local groupLabel = groupInfo and groupInfo.label
         local pagePath = categoryLabel
         local basePath = categoryLabel .. " › " .. module.title
-        if groupInfo and groupInfo.defined and groupLabel and groupLabel ~= module.title then
+        if groupInfo and groupInfo.defined and groupLabel then
             pagePath = categoryLabel .. " › " .. groupLabel
             basePath = categoryLabel .. " › " .. groupLabel .. " › " .. module.title
+        end
+        local visibleViews = {}
+        for _, view in ipairs(module.views or {}) do
+            if not view.hidden then
+                visibleViews[#visibleViews + 1] = view
+            end
+        end
+        local pageKeywords = {}
+        for _, keyword in ipairs(module.keywords or {}) do
+            pageKeywords[#pageKeywords + 1] = keyword
+        end
+        if #visibleViews == 1 then
+            local view = visibleViews[1]
+            if type(view.title) == "string" and view.title ~= "" then
+                pageKeywords[#pageKeywords + 1] = view.title
+            end
+            for _, keyword in ipairs(view.keywords or {}) do
+                pageKeywords[#pageKeywords + 1] = keyword
+            end
         end
         entries[#entries + 1] = {
             kind = "page",
             name = module.title,
             description = module.description or "",
-            keywords = table.concat(module.keywords or {}, " "),
+            keywords = table.concat(pageKeywords, " "),
             path = pagePath,
             moduleId = module.id,
             tabId = module.id,
-            openSettings = module.configOnly or module.hasSettings,
+            openSettings = module.configOnly,
         }
+        if #visibleViews > 1 then
+            local viewPath = (groupInfo and groupInfo.defined) and pagePath or basePath
+            for _, view in ipairs(visibleViews) do
+                entries[#entries + 1] = {
+                    kind = "view",
+                    name = view.title or module.title,
+                    description = "",
+                    keywords = table.concat(view.keywords or {}, " "),
+                    path = viewPath,
+                    moduleId = module.id,
+                    tabId = module.id,
+                    viewId = view.id,
+                    openSettings = false,
+                }
+            end
+        end
         for _, control in ipairs(module._controls or {}) do
-            if control.type ~= "header" and control.name then
+            if control.type ~= "header" and control.name and control.hidden ~= true then
                 entries[#entries + 1] = {
                     kind = "control",
                     name = control.name,
@@ -923,6 +1057,8 @@ function Registry:Search(query)
             end
             if entry.kind == "page" then
                 score = score + 2
+            elseif entry.kind == "view" then
+                score = score + 4
             end
             results[#results + 1] = { entry = entry, score = score }
         end
@@ -1264,7 +1400,7 @@ function Lifecycle:EnableAll()
     end
     self.active = true
     ns.enabled = true
-    for _, module in ipairs(Registry:GetModules()) do
+    for _, module in ipairs(Registry.order) do
         self:EnableModule(module)
     end
 end
@@ -1326,18 +1462,97 @@ Runtime:RegisterCommand("settings", {
         end
     end,
 })
+local function OpenInventorySearch(query, includeRecipes)
+    if not ns.UI or type(ns.UI.OpenTab) ~= "function" then
+        return false
+    end
+    local module = Registry:GetModule("inventory")
+    if not module then
+        return false
+    end
+    if ns.UI.searchFrame and type(ns.UI.searchFrame.IsShown) == "function"
+        and ns.UI.searchFrame:IsShown()
+    then
+        pcall(ns.UI.searchFrame.Hide, ns.UI.searchFrame)
+    end
+    ns.UI:OpenTab("inventory")
+    if type(ns.UI.ShowModuleSubtab) == "function" then
+        pcall(ns.UI.ShowModuleSubtab, ns.UI, module, "inventory.search")
+    end
+    local page = module._subtabFrames and module._subtabFrames["inventory.search"] or nil
+    if not page then
+        return false
+    end
+    page.searchText = query or ""
+    page.includeRecipes = includeRecipes == true
+    if page.searchBox and type(page.searchBox.SetText) == "function" then
+        pcall(page.searchBox.SetText, page.searchBox, page.searchText)
+    end
+    if page.includeRecipesCheckbox
+        and type(page.includeRecipesCheckbox.SetChecked) == "function"
+    then
+        pcall(page.includeRecipesCheckbox.SetChecked, page.includeRecipesCheckbox,
+            page.includeRecipes)
+    end
+    for _, view in ipairs(module.views or {}) do
+        if view.id == "inventory.search" and type(view.refresh) == "function" then
+            pcall(view.refresh, page, module._viewContext)
+            break
+        end
+    end
+    return true
+end
+
 Runtime:RegisterCommand("search", {
     usage = "/wm search <text>",
-    help = ns.T("Search pages and settings.", "搜索页面与设置项。"),
+    help = ns.T("Search pages, settings and inventory items.", "搜索页面、设置项与背包物品。"),
     run = function(rest)
-        if ns.UI then
-            ns.UI:OpenSearch(rest)
+        if not ns.UI then
+            return
         end
+        local query = Runtime:Trim(rest)
+        if query == "" then
+            ns.UI:OpenSearch(rest)
+            return
+        end
+        local items = Services:Get("items")
+        local itemHit = false
+        if items then
+            if type(items.Query) == "function" then
+                local ok, result = pcall(items.Query, items, {
+                    search = query, sort = "count", limit = 1,
+                })
+                if ok and type(result) == "table" and #result > 0 then
+                    itemHit = true
+                end
+            end
+            if not itemHit and tonumber(query) and type(items.Find) == "function" then
+                local ok, row = pcall(items.Find, items, tonumber(query))
+                if ok and type(row) == "table" then
+                    itemHit = true
+                end
+            end
+        end
+        local recipeHit = false
+        if not itemHit then
+            local professions = Services:Get("professions")
+            if professions and type(professions.SearchRecipes) == "function" then
+                local ok, result = pcall(professions.SearchRecipes, professions,
+                    query, { limit = 1 })
+                if ok and type(result) == "table" and #result > 0 then
+                    recipeHit = true
+                end
+            end
+        end
+        if (itemHit or recipeHit) and OpenInventorySearch(query, recipeHit) then
+            return
+        end
+        ns.UI:OpenSearch(rest)
     end,
 })
 Runtime:RegisterCommand("errors", {
     usage = "/wm errors [show|clear|copy]",
-    help = ns.T("Show, clear or copy the error log.", "查看、清除或复制错误日志。"),
+    help = ns.T("Show, clear or copy the log.", "查看、清除或复制日志。"),
     run = function(rest)
         local sub = Runtime:Trim(rest):lower()
         local err = ns.ErrorLog
@@ -1346,7 +1561,7 @@ Runtime:RegisterCommand("errors", {
         end
         if sub == "clear" then
             err:Clear()
-            ns:Print(ns.T("Error log cleared.", "错误日志已清除。"))
+            ns:Print(ns.T("Log cleared.", "日志已清除。"))
         elseif sub == "copy" then
             err:Copy()
         elseif sub == "show" or sub == "" then
@@ -1367,7 +1582,7 @@ Runtime:RegisterCommand("version", {
         local count = summary.totalCharacters or 0
         local errors = ns.db and ns.db.errors and #ns.db.errors or 0
         ns:Print(string.format(
-            "%s %s | Client %s | Interface %s | Max Level %s | Max Level Characters %s | Schema %s | Characters %d | Errors %d",
+            "%s %s | Client %s | Interface %s | Max Level %s | Max Level Characters %s | Schema %s | Characters %d | Logs %d",
             ns.name, ns.version, tostring(constants.clientVersion or "?"), tostring(interface),
             tostring(constants.maxLevel or 0), tostring(summary.maxLevelCount or 0),
             tostring(schema), count, errors))
